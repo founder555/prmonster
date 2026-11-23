@@ -130,3 +130,20 @@ api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   if (!c.env.INNGEST_SIGNING_KEY && c.env.INNGEST_DEV !== "1") return c.json({ error: "durable_engine_not_connected", detail: "Set INNGEST_SIGNING_KEY and INNGEST_EVENT_KEY, then sync this URL in Inngest." }, 503);
   return inngestHandler(c);
 });
+
+/** TEMP operator diagnostics, guarded by DEBUG_TOKEN secret. Removed after debugging. */
+api.get("/_debug/inngest", async (c) => {
+  const env = c.env as Env & { DEBUG_TOKEN?: string; INNGEST_ENV?: string };
+  if (!env.DEBUG_TOKEN || c.req.header("x-debug-token") !== env.DEBUG_TOKEN) return c.json({ error: "not_found" }, 404);
+  const sk = env.INNGEST_SIGNING_KEY ?? ""; const auth = { authorization: `Bearer ${sk}` };
+  const out: Record<string, unknown> = { signing_prefix: sk.slice(0, 13), signing_len: sk.length, event_key_len: (env.INNGEST_EVENT_KEY ?? "").length,
+    INNGEST_DEV: env.INNGEST_DEV ?? null, INNGEST_ENV: env.INNGEST_ENV ?? null };
+  const ev = c.req.query("event");
+  if (ev) { const r = await fetch(`https://api.inngest.com/v1/events/${ev}/runs`, { headers: auth }); out.runs = { status: r.status, body: (await r.text()).slice(0, 3000) }; }
+  const path = c.req.query("path");
+  if (path) { const r = await fetch(`https://api.inngest.com${path}`, { method: c.req.query("method") ?? "GET", headers: { ...auth, "content-type": "application/json" }, body: c.req.query("body") || undefined }); out.proxy = { status: r.status, body: (await r.text()).slice(0, 60000) }; }
+  const name = c.req.query("name");
+  if (name) { const r = await fetch(`https://api.inngest.com/v1/events?name=${encodeURIComponent(name)}&limit=5`, { headers: auth }); out.events = { status: r.status, body: (await r.text()).slice(0, 3000) }; }
+  if (c.req.query("send") === "1") { try { out.send = await inngest.send({ name: "prmonster/debug.ping", data: { at: Date.now() } }); } catch (e) { out.send_error = String(e); } }
+  return c.json(out, 200, PRIVATE);
+});

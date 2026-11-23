@@ -3,6 +3,7 @@ import type { Exa, ExaResult, ExaSearch } from "../lib/exa";
 import type { Llm, JsonRequest } from "../lib/llm";
 import { ROLES, assertOwns, assertTool, type Role, type RoleId } from "./roles";
 import { canonicalize } from "./sources";
+import { condenseEvidence } from "./condense";
 
 export type DeskId = "identity" | "coverage" | "work_evidence" | "opportunity" | "comparable";
 export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[] }
@@ -64,6 +65,7 @@ export async function runDesk(desk: Desk, subject: Subject, deps: RunDeps): Prom
       throw e;
     }
   }
+  out = { ...out, evidence: await condenseEvidence(out.evidence, subject, deps.llm) };
   await persist(desk, role, subject, job.id, out, deps.db);
   await deps.db.update("desk_jobs", `id=eq.${job.id}`, { state: out.state, output: { summary: out.summary, gaps: out.gaps, counts: { evidence: out.evidence.length } }, finished_at: new Date().toISOString() });
   return { ...out, jobId: job.id };
