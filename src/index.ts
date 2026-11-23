@@ -1,11 +1,9 @@
 import { Hono } from "hono";
+import { homepage } from "./pages/home";
 
-type Env = { ASSETS: Fetcher };
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono();
 
 app.get("/api/health", (c) => c.json({ ok: true, service: "prmonster" }));
-
-// Everything else is the static site (homepage, scan UI).
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+app.get("/", (c) => c.html(homepage));
 
 export default app;

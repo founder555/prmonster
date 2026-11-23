@@ -2,6 +2,6 @@
   "name": "prmonster",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": "./public", "binding": "ASSETS" }
+  "compatibility_flags": ["nodejs_compat"]
+  // Static assets binding disabled: deploy proxy rewrites the asset-upload JWT. Pages are served from the Worker for now.
 }
