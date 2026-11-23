@@ -1,0 +1,15 @@
+import { Inngest } from "inngest";
+import type { Env } from "../env";
+
+export const inngest = new Inngest({ id: "prmonster" });
+
+/** Workers have no process.env: the serve route stores the bindings here before any function runs. Values are identical across requests. */
+let runtimeEnv: Env | null = null;
+export function setRuntimeEnv(env: Env) { runtimeEnv = env; inngest.setEnvVars(env as unknown as Record<string, string>); }
+export function getRuntimeEnv(): Env { if (!runtimeEnv) throw new Error("runtime env not initialised"); return runtimeEnv; }
+
+export const EVENTS = {
+  scanRequested: "prmonster/scan.requested",
+  scanCancelled: "prmonster/scan.cancelled",
+  identityProvided: "prmonster/scan.identity_provided",
+} as const;

@@ -1,0 +1,46 @@
+import type { Env } from "../env";
+
+/** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
+export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto";
+export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
+export interface JsonRequest { alias: Alias; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; maxTokens?: number; neverDowngrade?: boolean }
+export interface LlmResult<T> { data: T; model: string | null; downgraded: boolean }
+export class LlmNotConfigured extends Error { constructor() { super("starouter_not_configured"); } }
+
+export interface Llm {
+  readonly configured: boolean;
+  json<T>(req: JsonRequest): Promise<LlmResult<T>>;
+}
+
+export class StaRouter implements Llm {
+  readonly configured = true;
+  constructor(private key: string, private base = "https://starouter.lovable.app/api/public/v1", private timeoutMs = 45_000) {}
+  async json<T>(req: JsonRequest): Promise<LlmResult<T>> {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    try {
+      const r = await fetch(`${this.base}/chat/completions`, {
+        method: "POST", signal: ctrl.signal,
+        headers: { authorization: `Bearer ${this.key}`, "content-type": "application/json", ...(req.neverDowngrade ? { "x-starouter-never-downgrade": "true" } : {}) },
+        body: JSON.stringify({
+          model: req.alias, messages: req.messages, max_tokens: req.maxTokens ?? 1200, temperature: 0,
+          response_format: { type: "json_schema", json_schema: { name: req.schemaName, strict: true, schema: req.schema } },
+        }),
+      });
+      if (!r.ok) throw new Error(`starouter_${r.status}`);
+      const body = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+      const content = body.choices?.[0]?.message?.content;
+      if (!content) throw new Error("starouter_empty");
+      return { data: JSON.parse(content) as T, model: r.headers.get("x-starouter-model"), downgraded: r.headers.get("x-starouter-downgraded") === "true" };
+    } finally { clearTimeout(t); }
+  }
+}
+
+/** Used until an sr_ key exists. Callers must degrade honestly (deterministic path), never fabricate. */
+export class NullLlm implements Llm {
+  readonly configured = false;
+  async json<T>(): Promise<LlmResult<T>> { throw new LlmNotConfigured(); }
+}
+
+export function makeLlm(env: Env): Llm {
+  return env.STAROUTER_API_KEY ? new StaRouter(env.STAROUTER_API_KEY, env.STAROUTER_BASE_URL || undefined) : new NullLlm();
+}
