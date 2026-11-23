@@ -1,5 +1,5 @@
 import type { Desk, DeskOutput, EvidenceDraft, OpportunityDraft } from "../desk";
-import { highlightEvidence, hostOf, label, mentionsSubject } from "./common";
+import { highlightEvidence, hostOf, label, mentionsSubject, originOf } from "./common";
 
 const notConnected = (what: string): DeskOutput => ({ state: "skipped", summary: "Research provider not connected.", evidence: [], gaps: [`${what} not checked: public research is not connected yet.`] });
 
@@ -11,7 +11,7 @@ export const coverageDesk: Desk = {
     const exclude = s.host ? [s.host] : undefined;
     const hits = await t.search({ query: `"${label(s)}"`, numResults: 10, type: "auto", highlights: true, excludeDomains: exclude });
     const matched = hits.filter((h) => mentionsSubject(h, s));
-    const evidence: EvidenceDraft[] = matched.flatMap((h) => highlightEvidence(h, s, "fact", "unknown", "exa.search"));
+    const evidence: EvidenceDraft[] = matched.flatMap((h) => highlightEvidence(h, s, "fact", originOf(h.url, s), "exa.search"));
     const gaps = matched.length ? [] : [`No third-party pages mentioning ${label(s)} were found in this pass. That is not proof of zero coverage.`];
     return { state: "succeeded", summary: `${matched.length} pages mention the subject (of ${hits.length} checked)`, evidence, gaps };
   },

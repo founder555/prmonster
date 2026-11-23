@@ -22,3 +22,17 @@ export function highlightEvidence(r: ExaResult, s: Subject, kind: EvidenceDraft[
   }));
 }
 export const label = (s: Subject) => s.name ?? s.host ?? s.input;
+
+const PROFILE = ["linkedin.com","x.com","twitter.com","facebook.com","instagram.com","github.com","youtube.com","tiktok.com","threads.net","medium.com","substack.com","about.me","linktr.ee","behance.net","dribbble.com"];
+const DIRECTORY = ["crunchbase.com","f6s.com","clutch.co","producthunt.com","wellfound.com","angel.co","pitchbook.com","tracxn.com","g2.com","capterra.com","dnb.com","zoominfo.com","rocketreach.co","opencorporates.com"];
+const WIRE = ["prnewswire.com","businesswire.com","globenewswire.com","einpresswire.com","accesswire.com","openpr.com","prweb.com","newswire.com","issuewire.com"];
+const onHost = (h: string, list: string[]) => list.some((d) => h === d || h.endsWith("." + d));
+/** Origin label for a page about the subject: owned / profile / directory / paid (wire) / earned (everything else, unconfirmed). */
+export function originOf(url: string, s: Subject): string {
+  const h = hostOf(url); if (!h) return "unknown";
+  if (s.host && (h === s.host || h.endsWith("." + s.host))) return "owned";
+  if (onHost(h, PROFILE)) return "profile";
+  if (onHost(h, DIRECTORY)) return "directory";
+  if (onHost(h, WIRE)) return "paid";
+  return "earned_reported";
+}

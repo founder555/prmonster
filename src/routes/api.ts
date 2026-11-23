@@ -6,6 +6,7 @@ import { newToken, newTraceId, sha256Hex } from "../lib/crypto";
 import { parseScanInput } from "../lib/input";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
+import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
 type C = Context<{ Bindings: Env }>;
 export const api = new Hono<{ Bindings: Env }>();
@@ -123,6 +124,45 @@ api.post("/scans/:id/cancel", async (c) => {
   await a.db.rpc("append_scan_event", { p_scan: a.scan.id, p_kind: "state", p_stage: "pipeline", p_message: "Cancelled", p_data: { state: "cancelled" } });
   if (inngestReady(c.env)) await inngest.send({ name: EVENTS.scanCancelled, data: { scan_id: a.scan.id } });
   return c.json({ ok: true }, 200, PRIVATE);
+});
+
+
+// ---- Accounts: passwordless sign-in, session, claim ----
+api.post("/auth/start", async (c) => {
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `auth:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const { email } = await c.req.json<{ email?: string }>().catch(() => ({ email: undefined }));
+  if (!validEmail(email)) return c.json({ error: "email_invalid" }, 400, PRIVATE);
+  const r = await startSignIn(c.env, email.trim().toLowerCase(), new URL(c.req.url).origin);
+  return r.ok ? c.json({ ok: true }, 200, PRIVATE) : c.json({ error: r.error }, r.error === "email_rate_limited" ? 429 : 502, PRIVATE);
+});
+api.post("/auth/session", async (c) => {
+  const b = await c.req.json<{ access_token?: string; refresh_token?: string; expires_in?: number }>().catch(() => ({} as Record<string, never>));
+  if (!b.access_token || !b.refresh_token) return c.json({ error: "tokens_required" }, 400, PRIVATE);
+  const u = await setSession(c, b.access_token, b.refresh_token, Number(b.expires_in) || 3600);
+  if (!u) return c.json({ error: "invalid_session" }, 401, PRIVATE);
+  const db = new Db(c.env); await audit(db, { actor: `user:${u.id}`, action: "auth.signed_in", entity: "user", entity_id: u.id });
+  return c.json({ email: u.email }, 200, PRIVATE);
+});
+api.post("/auth/signout", (c) => { clearSession(c); return c.json({ ok: true }, 200, PRIVATE); });
+api.get("/me", async (c) => {
+  const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
+  const scans = await new Db(c.env).rpc("scans_for_user", { p_user: u.id });
+  return c.json({ email: u.email, scans }, 200, PRIVATE);
+});
+api.post("/scans/:id/claim", async (c) => {
+  const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
+  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const verified = a.scan.input_raw ? emailMatchesHost(u.email, a.scan.input_raw.startsWith("http") ? a.scan.input_raw : `https://${a.scan.input_raw}`) : false;
+  try {
+    const [r] = await a.db.rpc<{ scan_id: string; subject_id: string | null; subject_owned: boolean }[]>("claim_scan",
+      { p_scan: a.scan.id, p_token_hash: await sha256Hex(c.req.header("x-scan-token") ?? c.req.query("t") ?? ""), p_user: u.id, p_verified: verified });
+    return c.json({ ok: true, verified, subject_owned: r?.subject_owned ?? false }, 200, PRIVATE);
+  } catch (e) {
+    if (e instanceof DbError && e.code === "PM409") return c.json({ error: "claimed_by_other" }, 409, PRIVATE);
+    if (e instanceof DbError && e.code === "PM404") return c.json({ error: "not_found" }, 404, PRIVATE);
+    throw e;
+  }
 });
 
 const inngestHandler = serve({ client: inngest, functions });

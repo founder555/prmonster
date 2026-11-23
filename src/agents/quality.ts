@@ -2,7 +2,7 @@ import type { Db } from "../lib/db";
 import { ROLES, assertOwns } from "./roles";
 
 interface EvRow { id: string; kind: string; claim: string; supporting_passage: string | null; entity_match: string; verification: string; source_id: string | null;
-  published_at: string | null; sources: { url: string; family_key: string; domain: string; title: string | null } | null; desk_jobs: { desk_id: string } | null }
+  published_at: string | null; sources: { url: string; family_key: string; domain: string; title: string | null; origin_class?: string } | null; desk_jobs: { desk_id: string } | null }
 
 export type BriefState = "complete" | "partial" | "ambiguous" | "sparse" | "failed";
 
@@ -11,9 +11,11 @@ export type BriefState = "complete" | "partial" | "ambiguous" | "sparse" | "fail
  * only matched-entity facts become 'supported', unknown stays unknown. Then writes the brief (Fact-checker owns briefs).
  * No scores, ranks, probabilities, or unverified stats are produced.
  */
+const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile", directory: "Directory listing", paid: "Paid (press wire)", syndicated: "Syndicated", earned_reported: "Earned", earned_contributed: "Earned (contributed)", partner: "Partner", unknown: "Unlabelled" };
+
 export async function qualityGateAndBrief(db: Db, scanId: string, ctx: { gaps: string[]; deskStates: Record<string, string>; ambiguous: boolean; subjectName: string | null }) {
   const role = ROLES.fact_checker; assertOwns(role, "evidence_items"); assertOwns(role, "briefs");
-  const rows = await db.select<EvRow>("evidence_items", `scan_id=eq.${scanId}&select=id,kind,claim,supporting_passage,entity_match,verification,source_id,published_at,sources(url,family_key,domain,title),desk_jobs(desk_id)&order=created_at.asc&limit=500`);
+  const rows = await db.select<EvRow>("evidence_items", `scan_id=eq.${scanId}&select=id,kind,claim,supporting_passage,entity_match,verification,source_id,published_at,sources(url,family_key,domain,title,origin_class),desk_jobs(desk_id)&order=created_at.asc&limit=500`);
   const seenFamily = new Set<string>(); const supported: string[] = []; const keep: EvRow[] = []; let duplicates = 0;
   for (const r of rows) {
     const fam = r.sources?.family_key;
@@ -28,9 +30,11 @@ export async function qualityGateAndBrief(db: Db, scanId: string, ctx: { gaps: s
 
   const pick = (desk: string, pred: (r: EvRow) => boolean = () => true) => keep.filter((r) => r.desk_jobs?.desk_id === desk && pred(r))
     .map((r) => ({ evidence_id: r.id, claim: r.claim, passage: r.supporting_passage, url: r.sources?.url ?? null, source_title: r.sources?.title ?? null,
-      published_at: r.published_at, verification: r.verification, entity_match: r.entity_match }));
+      published_at: r.published_at, verification: r.verification, entity_match: r.entity_match, origin: r.sources?.origin_class ?? "unknown", label: LABEL[r.sources?.origin_class ?? "unknown"] ?? "Unlabelled" }));
   const identity = pick("identity");
-  const coverage = pick("coverage", (r) => r.verification === "supported");
+  const OWNED = ["owned", "profile", "directory"];
+  const coverage = pick("coverage", (r) => r.verification === "supported" && !OWNED.includes(r.sources?.origin_class ?? ""));
+  const presence = pick("coverage", (r) => r.verification === "supported" && OWNED.includes(r.sources?.origin_class ?? ""));
   const work = pick("work_evidence", (r) => r.verification === "supported");
   const routes = pick("opportunity");
   const comparables = pick("comparable");
@@ -47,7 +51,7 @@ export async function qualityGateAndBrief(db: Db, scanId: string, ctx: { gaps: s
   const content = {
     subject: ctx.subjectName,
     sections: {
-      identity, identities: { confirmed: ids.filter((i) => i.state === "confirmed"), uncertain: ids.filter((i) => i.state === "candidate") }, coverage, work,
+      identity, identities: { confirmed: ids.filter((i) => i.state === "confirmed"), uncertain: ids.filter((i) => i.state === "candidate") }, coverage, presence, work,
       routes: opps.map((o) => ({ opportunity_id: o.id, name: o.name, url: o.url, readiness: o.readiness, note: "Candidate route: rules, fees and deadline not yet checked." })),
       route_evidence: routes, comparables,
     },
@@ -57,8 +61,8 @@ export async function qualityGateAndBrief(db: Db, scanId: string, ctx: { gaps: s
     disclaimers: ["Findings are what this pass could verify from public sources, with links. Nothing here is a guarantee of coverage or placement.",
       "An empty section means nothing was verified in this pass, not that nothing exists."],
   };
-  const evidenceIds = [...identity, ...coverage, ...work, ...routes, ...comparables].map((e) => e.evidence_id);
+  const evidenceIds = [...identity, ...coverage, ...presence, ...work, ...routes, ...comparables].map((e) => e.evidence_id);
   const existing = await db.select<{ version: number }>("briefs", `scan_id=eq.${scanId}&select=version&order=version.desc&limit=1`);
   const [brief] = await db.insert<{ id: string }>("briefs", { scan_id: scanId, version: (existing[0]?.version ?? 0) + 1, state, content, evidence_ids: evidenceIds });
-  return { briefId: brief.id, state, counts: { identity: identity.length, coverage: coverage.length, work: work.length, routes: opps.length, comparables: comparables.length, duplicates } };
+  return { briefId: brief.id, state, counts: { identity: identity.length, coverage: coverage.length, presence: presence.length, work: work.length, routes: opps.length, comparables: comparables.length, duplicates } };
 }
