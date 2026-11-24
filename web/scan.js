@@ -43,7 +43,7 @@
       var line = li.querySelector(".desk__line");
       if (st[k].line && line.getAttribute("data-l") !== st[k].line) { line.setAttribute("data-l", st[k].line); line.textContent = humanLine(k, st[k].line); line.classList.remove("settle"); void line.offsetWidth; line.classList.add("settle"); }
     });
-    $("#th-stage").textContent = d.scan.state === "awaiting_information" ? "Waiting for your link" : (STAGE_LINE[lastStage] || "Working");
+    $("#th-stage").textContent = d.scan.state === "awaiting_information" ? "Waiting for you to pick" : (STAGE_LINE[lastStage] || "Working");
     var L = d.live || {};
     PM.count($('[data-k="mentions"]'), L.mentions); PM.count($('[data-k="profiles"]'), L.profiles); PM.count($('[data-k="work"]'), L.work);
     var m = $('[data-k="matched"]');
@@ -55,6 +55,7 @@
       outs.forEach(function (h) { if (have.indexOf(h) < 0) { var li = document.createElement("li"); li.setAttribute("data-h", h); li.className = "settle"; li.textContent = h; seen.appendChild(li); } });
     }
     var ask = $("#ask"); ask.hidden = d.scan.state !== "awaiting_information";
+    if (d.scan.state === "awaiting_information") renderCands(d.candidates || []);
     if (d.scan.state === "awaiting_information") $("#th-lede").textContent = "We paused to make sure we research the right person.";
   }
   function humanLine(k, s) {
@@ -65,12 +66,31 @@
     return s.length > 80 ? s.slice(0, 78) + "…" : s;
   }
 
+  var candKey = null, sentIdentity = false;
+  function renderCands(cs) {
+    var key = JSON.stringify(cs.map(function (c) { return c.url; })); if (key === candKey || sentIdentity) return; candKey = key;
+    var ul = $("#cands");
+    if (!cs.length) { ul.innerHTML = ""; $("#cand-none").hidden = true; $("#ask-f").hidden = false; return; }
+    ul.innerHTML = cs.map(function (c, i) {
+      return '<li><button class="cand" type="button" data-i="' + i + '"><b>' + esc(c.name) + "</b>" + (c.what ? "<span>" + esc(c.what) + "</span>" : "") + "<small>" + esc(c.source) + '</small><i aria-hidden="true">→</i></button></li>';
+    }).join("");
+    $$(".cand", ul).forEach(function (b) { b.addEventListener("click", function () { b.classList.add("is-picked"); ul.classList.add("is-busy"); sendIdentity({ pick: +b.getAttribute("data-i") }, "Got it. Researching that one."); }); });
+  }
+  function sendIdentity(body, okMsg) {
+    var m = $("#ask-m"); m.className = "field-msg"; m.textContent = "One moment…";
+    api("/identity", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) {
+        if (r.ok) { sentIdentity = true; m.textContent = okMsg; }
+        else { m.textContent = "That did not go through. Try again."; m.className = "field-msg is-err"; $("#cands").classList.remove("is-busy"); $$(".cand.is-picked").forEach(function (x) { x.classList.remove("is-picked"); }); }
+      });
+  }
+  $("#cand-none").addEventListener("click", function () { $("#cand-none").hidden = true; $("#ask-f").hidden = false; $("#ask-in").focus(); });
+  $("#cand-skip").addEventListener("click", function () { sendIdentity({ skip: true }, "Continuing. Uncertain matches stay separate."); });
   $("#ask-f").addEventListener("submit", function (e) {
     e.preventDefault(); var v = $("#ask-in").value.trim(), m = $("#ask-m");
-    if (!/^https?:\/\/\S+\.\S+/.test(v)) { m.textContent = "Use a full link, starting with https://"; m.className = "field-msg is-err"; return; }
-    m.className = "field-msg"; m.textContent = "Continuing with that link…";
-    api("/identity", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: v }) })
-      .then(function (r) { m.textContent = r.ok ? "Thanks. The desks are back at work." : "That did not work. Check the link and send it again."; });
+    if (!/^https?:\/\//i.test(v) && /\S+\.\S+/.test(v)) v = "https://" + v;
+    if (!/^https?:\/\/\S+\.\S+/.test(v)) { m.textContent = "That doesn't look like a link. Try something like linkedin.com/in/you"; m.className = "field-msg is-err"; return; }
+    sendIdentity({ url: v }, "Thanks. The desks are back at work.");
   });
 
   /* ---------------- Reveal: the press report (one reading column, five chapters) ---------------- */

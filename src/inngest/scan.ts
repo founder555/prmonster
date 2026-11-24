@@ -82,11 +82,18 @@ export const freeScan = inngest.createFunction(
 
     if (ambiguous) {
       await step.run("await-identity", async () => { const { db } = deps(scanId, attempt, traceId);
-        await setState(db, scanId, "awaiting_information", "Several matches found. Share one link that identifies you."); });
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { candidates: ident.candidates ?? [] });
+        await setState(db, scanId, "awaiting_information", "Several matches found. Pick the one that is you."); });
       const reply = await step.waitForEvent("identity-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
-      const url = (reply?.data as { url?: string } | undefined)?.url;
+      const rd = (reply?.data ?? {}) as { url?: string; picked?: boolean };
+      const url = rd.url;
       if (url) {
-        s = { ...s, inputKind: "url", input: url, host: new URL(url).hostname.replace(/^www\./, "") };
+        const host = new URL(url).hostname.replace(/^www\./, "");
+        // A picked result on a platform (LinkedIn, X, a news site) anchors the name; a personal site becomes the subject's own site.
+        const platform = rd.picked && /(^|\.)(linkedin|x|twitter|github|instagram|facebook|youtube|tiktok|medium|substack|crunchbase|wikipedia|imdb|researchgate|orcid|scholar\.google|behance|dribbble|soundcloud|spotify|goodreads|amazon)\./i.test(host + ".");
+        s = platform || (rd.picked && s.inputKind === "name" && !/^[^/]+\/?$/.test(url.replace(/^https?:\/\//, "")) )
+          ? { ...s, anchor: url }
+          : { ...s, inputKind: "url", input: url, host };
         const again = await step.run("desk-identity-2", async () => { const d = deps(scanId, attempt, traceId);
           await setState(d.db, scanId, "running", "Thanks. Continuing with that link.");
           return slim(await runDesk(FREE_SCAN_DESKS.identity, s, d)); });
@@ -146,5 +153,5 @@ export const scanSweeper = inngest.createFunction(
   },
 );
 
-function slim(o: DeskOutput) { return { state: o.state, summary: o.summary, gaps: o.gaps, patch: o.subjectPatch ?? null }; }
+function slim(o: DeskOutput) { return { state: o.state, summary: o.summary, gaps: o.gaps, patch: o.subjectPatch ?? null, candidates: o.candidates ?? [] }; }
 export const functions = [freeScan, scanSweeper];

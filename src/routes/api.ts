@@ -118,7 +118,10 @@ api.get("/scans/:id", async (c) => {
     outlets,
   };
   const { id, state, state_reason, input_raw, created_at, completed_at } = a.scan;
+  const candEv = state === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
+  const candidates = (candEv?.data?.candidates ?? []) as { name: string; what: string; url: string; source: string }[];
   return c.json({
+    candidates,
     scan: { id, state, state_reason, input_raw, created_at, completed_at },
     events: events.map((e) => ({ seq: e.seq, kind: e.kind, stage: e.stage, message: e.message, data: e.data?.state ? { state: e.data.state } : {}, created_at: e.created_at })),
     live, access: v.access, locked: v.access !== "paid", viewer: { signed_in: v.signedIn, claimed: v.claimed },
@@ -149,11 +152,20 @@ api.get("/scans/:id/events", async (c) => {
 
 api.post("/scans/:id/identity", async (c) => {
   const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const { url } = await c.req.json<{ url?: string }>().catch(() => ({ url: undefined }));
-  const input = parseScanInput(url); if ("error" in input || input.kind !== "url") return c.json({ error: "url_required" }, 400, PRIVATE);
+  const body = await c.req.json<{ url?: string; pick?: number; skip?: boolean }>().catch(() => ({} as { url?: string; pick?: number; skip?: boolean }));
   if (a.scan.state !== "awaiting_information") return c.json({ error: "not_waiting" }, 409, PRIVATE);
   if (!inngestReady(c.env)) return c.json({ error: "durable_engine_not_connected" }, 503, PRIVATE);
-  await inngest.send({ name: EVENTS.identityProvided, data: { scan_id: a.scan.id, url: input.normalized } });
+  let data: { scan_id: string; url?: string; picked?: boolean } = { scan_id: a.scan.id };
+  if (typeof body.pick === "number") {
+    // Only a url we showed can be picked.
+    const rows = await a.db.select<{ data: any }>("scan_events", `scan_id=eq.${a.scan.id}&stage=eq.identity_candidates&select=data&order=seq.desc&limit=1`);
+    const cand = rows[0]?.data?.candidates?.[body.pick]; if (!cand?.url) return c.json({ error: "bad_pick" }, 400, PRIVATE);
+    data = { ...data, url: cand.url, picked: true };
+  } else if (!body.skip) {
+    const input = parseScanInput(body.url); if ("error" in input || input.kind !== "url") return c.json({ error: "url_required" }, 400, PRIVATE);
+    data = { ...data, url: input.normalized };
+  }
+  await inngest.send({ name: EVENTS.identityProvided, data });
   await audit(a.db, { actor: "visitor:capability", action: "scan.identity_provided", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
   return c.json({ ok: true }, 202, PRIVATE);
 });

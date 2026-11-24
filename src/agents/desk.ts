@@ -6,7 +6,7 @@ import { canonicalize } from "./sources";
 import { condenseEvidence } from "./condense";
 
 export type DeskId = "identity" | "coverage" | "work_evidence" | "opportunity" | "comparable";
-export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[] }
+export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string }
 export interface Limits { maxIterations: number; maxSources: number; maxProviderCalls: number }
 
 export interface EvidenceDraft {
@@ -21,7 +21,9 @@ export interface DeskOutput {
   state: "succeeded" | "partial" | "skipped" | "failed";
   summary: string; evidence: EvidenceDraft[]; identities?: IdentityDraft[]; opportunities?: OpportunityDraft[];
   subjectPatch?: { displayName?: string; kind?: string; aliases?: string[]; themes?: string[] }; gaps: string[];
+  candidates?: IdentityCandidate[];
 }
+export interface IdentityCandidate { name: string; what: string; url: string; source: string }
 
 /** Tool handle bound to one role: every call is checked against the role's allowlist and call budget. */
 export class DeskTools {

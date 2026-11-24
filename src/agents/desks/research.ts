@@ -9,7 +9,9 @@ export const coverageDesk: Desk = {
   async run(s, t) {
     if (!t.research) return notConnected("Coverage");
     const exclude = s.host ? [s.host] : undefined;
-    const hits = await t.search({ query: `"${label(s)}"`, numResults: 10, type: "auto", highlights: true, excludeDomains: exclude });
+    // A visitor-picked anchor means namesakes exist: add what the chosen page says they do.
+    const ctx = s.anchor && s.themes.length ? " " + s.themes.slice(0, 2).join(" ") : "";
+    const hits = await t.search({ query: `"${label(s)}"${ctx}`, numResults: 10, type: "auto", highlights: true, excludeDomains: exclude });
     const matched = hits.filter((h) => mentionsSubject(h, s));
     const evidence: EvidenceDraft[] = matched.flatMap((h) => highlightEvidence(h, s, "fact", originOf(h.url, s), "exa.search"));
     const gaps = matched.length ? [] : [`No third-party pages mentioning ${label(s)} were found in this pass. That is not proof of zero coverage.`];

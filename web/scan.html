@@ -62,6 +62,18 @@
 .ask { margin-top: 32px; padding: 28px; }
 .ask .h3 { margin-bottom: 6px; }
 .ask form { margin-top: 18px; max-width: 560px; }
+.cands { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+.cand { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; text-align: left; padding: 16px 18px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; font: inherit; color: var(--ink); transition: box-shadow 200ms var(--ease), transform 200ms var(--ease); }
+.cand:hover, .cand:focus-visible { box-shadow: inset 0 0 0 1.5px var(--ink); transform: translateY(-1px); outline: none; }
+.cand b { font: 600 16px/1.3 var(--sans); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.cand span { grid-column: 1; font-size: 14px; line-height: 1.45; color: var(--body); }
+.cand small { grid-column: 1; font-size: 12.5px; color: var(--muted); }
+.cand i { grid-column: 2; grid-row: 1 / span 3; font-style: normal; font-weight: 600; font-size: 14px; color: var(--muted); }
+.cand.is-picked { box-shadow: inset 0 0 0 2px var(--red); } .cands.is-busy .cand:not(.is-picked) { opacity: .4; pointer-events: none; }
+.cand-none { margin-top: 12px; border: 0; background: none; padding: 8px 0; font: 600 14px/1 var(--sans); color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.cand-none:hover { color: var(--red); }
+#ask-f .small { margin: 14px 0 0; }
+
 @media (max-width: 960px) {
   .th__grid { grid-template-columns: 1fr; gap: 0; }
   .th__copy { display: contents; }
@@ -357,8 +369,11 @@ body.has-sheet { padding-bottom: 150px; }
         <p class="th__foot"><span><b id="clock">0:00</b> elapsed</span><span id="th-stage">Opening your file</span></p>
         <div class="ask card" id="ask" hidden>
           <p class="h3">Which one is you?</p>
-          <p class="small">We found more than one match, so we paused instead of guessing. Share one link that is yours.</p>
-          <form id="ask-f" novalidate><div class="field"><input id="ask-in" type="url" inputmode="url" placeholder="https://yoursite.com" aria-label="A link that identifies you" required><button class="btn btn--ink">Continue</button></div><p class="field-msg" id="ask-m" aria-live="polite"></p></form>
+          <p class="small">More than one match came up, so we paused instead of guessing. Tap yours.</p>
+          <ul class="cands" id="cands"></ul>
+          <button class="cand-none" type="button" id="cand-none">None of these</button>
+          <form id="ask-f" novalidate hidden><p class="small">Paste any page that is about you: your website, LinkedIn, a profile or an article.</p><div class="field"><input id="ask-in" type="url" inputmode="url" placeholder="https://linkedin.com/in/you" aria-label="A page about you" required><button class="btn btn--ink">Continue</button></div><button class="cand-none" type="button" id="cand-skip">Skip and continue without it</button></form>
+          <p class="field-msg" id="ask-m" aria-live="polite"></p>
         </div>
       </div>
       <div class="stage paper" id="stage" aria-hidden="true">
