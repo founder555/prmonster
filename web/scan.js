@@ -73,9 +73,9 @@
       .then(function (r) { m.textContent = r.ok ? "Thanks. The desks are back at work." : "That did not work. Check the link and send it again."; });
   });
 
-  /* ---------------- Reveal: the application workspace ---------------- */
+  /* ---------------- Reveal: the press report (one reading column, five chapters) ---------------- */
   var ORIGIN = { earned_reported: ["Earned", "#E8201B"], earned_contributed: ["Earned, contributed", "#F2746F"], syndicated: ["Syndicated", "#B8B2A7"], paid: ["Paid", "#E0A33A"],
-    owned: ["Owned", "#111111"], profile: ["Owned profile", "#5A5A5A"], directory: ["Directory", "#9A958C"], partner: ["Partner", "#C9C4BB"], unknown: ["Unlabelled", "#DDD8CF"] };
+    owned: ["Owned", "#111111"], profile: ["Owned profile", "#6B6B6B"], directory: ["Directory", "#9A958C"], partner: ["Partner", "#C9C4BB"], unknown: ["Unlabelled", "#DDD8CF"] };
   function chip(origin, label) {
     var cls = /^earned/.test(origin) ? "chip--earned" : origin === "paid" ? "chip--paid" : "chip--owned";
     return '<span class="chip ' + cls + '"><i></i>' + esc(label || (ORIGIN[origin] || ORIGIN.unknown)[0]) + "</span>";
@@ -83,18 +83,11 @@
   var OUT = { earned: "Earned feature", contributed: "Contributed article", owned: "Owned channel", directory: "Directory listing", award: "Award", podcast: "Podcast", list: "List", paid: "Paid placement", partner: "Partner", review: "Review platform" };
   function outLabel(c) { return OUT[c] || (c ? String(c).replace(/_/g, " ").replace(/^./, function (x) { return x.toUpperCase(); }) : "Destination"); }
   function ph(n, w) { var s = ""; for (var i = 0; i < n; i++) s += '<span class="ph" style="width:' + (w && w[i] || (60 + ((i * 37) % 38))) + '%"></span>'; return s; }
-  function lockBadge(title, sub) { return '<div class="lock__badge"><div class="lock__txt">' + esc(title) + "<span>" + esc(sub) + '</span></div><span class="lock__icon">' + PM.lockIcon + "</span></div>"; }
   function ul(cls) { return justUnlocked ? cls + " unlock-in" : cls; }
-  var I = {
-    overview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
-    mentions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>',
-    opps: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
-    angles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 6l3 3"/></svg>',
-    cred: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
-    route: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg>'
-  };
-  var VIEWS = [["overview", "Overview"], ["mentions", "Mentions"], ["opps", "Opportunities"], ["angles", "Angles & Pitches"], ["cred", "Credibility"], ["route", "Route"]];
-  var current = "overview";
+  var WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+  function word(n, lower) { var w = WORDS[n] || String(n); return lower ? w.toLowerCase() : w; }
+  function pl(n, one, many) { return n === 1 ? one : many; }
+  function no(i) { return String(i + 1).padStart(2, "0"); }
 
   function render(d) {
     var c = d.brief.content, s = c.sections || {}, g = c.strategy || {}, free = d.access !== "anon";
@@ -105,206 +98,216 @@
     function cites(ids) { return (ids || []).filter(function (i) { return U[i] && PM.safeUrl(U[i].url); }).slice(0, 4).map(function (i, n) { return '<a class="cite" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(PM.safeUrl(U[i].url)) + '" title="' + esc(U[i].claim) + '">' + (n + 1) + "</a>"; }).join(""); }
     function srcLink(u) { u = PM.safeUrl(u); return u ? '<a class="go" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '" aria-label="Open source">' + PM.arrowOut + "</a>" : ""; }
     var subj = c.subject || d.scan.input_raw;
-    var who = (s.identity || []).filter(function (x) { return x.claim; }).slice(0, 2).map(function (x) { return x.claim.replace(/^Works on:\s*/i, "Works on "); });
-    var mix = {}; [].concat(coverage, presence, work).forEach(function (x) { var o = x.origin || "unknown"; mix[o] = (mix[o] || 0) + 1; });
-    var outlets = (d.live && d.live.outlets) || [];
+    var E = coverage.length, O = presence.length + work.length, D = dests.length;
     var gaps = c.gaps || [];
-    var lockT = free ? "Unlock with your firm" : "Save your brief to unlock";
-    var counts = { mentions: coverage.length + presence.length + work.length, opps: dests.length, angles: dirs.length, cred: gaps.length };
-    var partial = d.scan.state !== "succeeded";
-
-    /* App bar context */
-    $("#ab-ctx").innerHTML = '<span class="ab__subj">' + esc(subj) + '</span><span class="pill' + (partial ? " pill--warn" : "") + '"><i></i>' + (partial ? "Ready, partial" : "Ready") + '</span><span class="pill pill--muted">' + (free ? "Free brief" : "Preview") + "</span>";
-
-    var h = '<div class="app"><nav class="rail" role="tablist" aria-label="Brief sections"><p class="rail__lbl">Brief</p>' +
-      VIEWS.map(function (v) {
-        var n = counts[v[0]]; var locked = v[0] === "route";
-        return '<button class="tab" role="tab" type="button" data-v="' + v[0] + '" aria-selected="' + (v[0] === current) + '">' + I[v[0]] + "<span>" + v[1] + "</span>" +
-          (locked ? '<span class="lk">' + PM.lockIcon + "</span>" : n != null ? '<span class="cnt">' + n + "</span>" : "") + "</button>";
-      }).join("") +
-      '<p class="rail__foot">Scanned ' + esc(fmtWhen(d.scan.created_at)) + ". Research is kept 30 days.</p></nav><div class=\"content\">";
-
-    /* ---- Overview ---- */
-    h += view("overview", "Overview", who.length ? who.join(". ") : "What the public record shows, and where your work belongs next.",
-      '<div class="cols">' +
-      '<section class="pnl pnl--flush c12"><div class="kpis">' +
-        kpi(coverage.length, "Earned mentions", "Verified") + kpi(presence.length, "Profiles you own", "Verified") + kpi(work.length, "Pages of your work", "Verified") +
-        kpi(dirs.length, "Story angles", free ? "1 unlocked" : "Locked") + kpi(dests.length, "Destinations matched", free ? "1 unlocked" : "Locked") + "</div></section>" +
-      '<section class="pnl c7">' + head("Lead opportunity", "Opportunity Radar") + oppCard(dests[0], 0, true) + "</section>" +
-      '<section class="pnl c5">' + head("What we found", "Only what we verified") + mixHtml() + (outlets.length ? '<p class="evhead" style="margin-top:18px">Seen on</p><div class="tags">' + outlets.slice(0, 8).map(function (o) { return '<span class="tag">' + esc(o) + "</span>"; }).join("") + "</div>" : "") + "</section>" +
-      '<section class="pnl c7">' + head("Lead angle", "Story Engine") + angleCard(dirs[0], 0, true) + "</section>" +
-      '<section class="pnl c5">' + head("What your firm did", fmtDur(d)) + feedHtml(d) + "</section>" +
-      (g.next_move ? '<section class="pnl c12 ' + (g.next_move.locked ? "lock lk-card" : "") + '"' + (g.next_move.locked ? " data-unlock" : "") + ">" + head("Your free next move", "Do it yourself today") +
-        (g.next_move.locked ? '<div class="blurred" aria-hidden="true">' + ph(2, [62, 40]) + "</div>" + lockBadge(lockT, "One concrete move you can make today")
-          : '<div class="feat"><h2>' + esc(g.next_move.action) + "</h2><p>" + esc(g.next_move.why) + '</p><div class="acts"><button class="btn btn--ghost btn--sm" type="button" data-pay>Have your firm do it</button></div></div>') + "</section>" : "") +
-      "</div>");
-
-    /* ---- Mentions ---- */
-    var rows = [].concat(coverage.map(function (x) { return [x, "coverage"]; }), presence.map(function (x) { return [x, "presence"]; }), work.map(function (x) { return [x, "work"]; }));
-    h += view("mentions", "Mentions", "Every mention and profile we verified, labelled earned, owned or paid.",
-      '<section class="pnl pnl--flush"><div class="filters" role="group" aria-label="Filter">' +
-      fbtn("all", "All", rows.length, true) + fbtn("coverage", "Coverage", coverage.length) + fbtn("presence", "Your channels", presence.length) + fbtn("work", "Your work", work.length) + "</div>" +
-      (rows.length ? '<table class="tbl" id="mtbl"><thead><tr><th>Source</th><th>What it says</th><th class="hide-sm">Label</th><th class="r"></th></tr></thead><tbody>' +
-        rows.map(function (r) { var x = r[0];
-          if (x.locked) return '<tr class="is-lk" data-g="' + r[1] + '"><td class="src">' + esc(x.domain || "Source") + '</td><td><div class="blurred" aria-hidden="true">' + ph(1, [55 + (x.w || 0)]) + '</div></td><td class="hide-sm">' + chip(x.origin, x.label) + '</td><td class="r"><span class="lock__icon lock__icon--sm" style="display:inline-flex">' + PM.lockIcon + "</span></td></tr>";
-          return '<tr class="' + ul("") + '" data-g="' + r[1] + '"><td class="src">' + esc(PM.host(x.url) || "Source") + (x.source_title ? "<small>" + esc(String(x.source_title).slice(0, 40)) + "</small>" : "") + '</td><td class="txt">' + esc(x.claim) + '</td><td class="hide-sm">' + chip(x.origin, x.label) + '</td><td class="r">' + srcLink(x.url) + "</td></tr>";
-        }).join("") + "</tbody></table>" : '<p class="empty-s">No mentions verified in this pass. That is exactly what your firm goes after.</p>') +
-      (rows.length && rows[0][0].locked ? lockbar("Sources are visible. Save your brief to read every line.") : "") + "</section>");
-
-    /* ---- Opportunities ---- */
-    h += view("opps", "Opportunities", "Matched to your verified work. Rules and deadlines are rechecked before anything goes out.",
-      '<section class="pnl pnl--flush">' + (dests.length ? '<table class="tbl"><thead><tr><th>#</th><th>Destination</th><th>Type</th><th class="hide-sm">Status</th><th class="r"></th></tr></thead><tbody>' +
-        dests.map(function (x, i) {
-          if (x.locked) return '<tr class="is-lk lk-row" data-unlock style="cursor:pointer"><td>' + (i + 1) + '</td><td><div class="blurred" aria-hidden="true">' + ph(1, [70]) + "</div></td><td>" + chip("owned", outLabel(x.output_class)) + '</td><td class="hide-sm">Locked</td><td class="r"><span class="lock__icon lock__icon--sm" style="display:inline-flex">' + PM.lockIcon + "</span></td></tr>";
-          return '<tr class="' + ul("") + '"><td>' + (i + 1) + '</td><td class="src">' + esc(x.name) + "</td><td>" + chip("owned", outLabel(x.output_class)) + '</td><td class="hide-sm"><span class="pill pill--muted"><i></i>Candidate</span></td><td class="r">' + srcLink(x.url) + "</td></tr>";
-        }).join("") + "</tbody></table>" + (dests.some(function (x) { return x.locked; }) ? lockbar(free ? "Your firm unlocks every match and works them weekly." : "Save your brief to see names, fit and a drafted pitch.") : "")
-        : '<p class="empty-s">No destination matched strongly enough yet. Your firm keeps the Radar running.</p>') + "</section>" +
-      (dests[0] && !dests[0].locked ? '<div class="cols" style="margin-top:16px"><section class="pnl c12">' + head(dests[0].name, "Opportunity 01") + oppCard(dests[0], 0, false) + "</section></div>" : ""));
-
-    /* ---- Angles & Pitches ---- */
-    h += view("angles", "Angles & Pitches", "Story angles drawn from your own work, and pitches drafted in your voice.",
-      '<div class="cols">' + (dirs.length ? dirs.map(function (x, i) { return '<section class="pnl ' + (i === 0 && !x.locked ? "c12" : "c6") + (x.locked ? " lock lk-card" : "") + '"' + (x.locked ? " data-unlock" : "") + ">" + head("Angle " + String(i + 1).padStart(2, "0"), x.locked ? "" : "Story Engine") + angleCard(x, i, false) + "</section>"; }).join("")
-        : '<section class="pnl c12"><p class="empty-s">Not enough verified evidence for an angle yet.</p></section>') +
-      '<div class="c12" id="pitch-slot">' + (c.pitch && !c.pitch.locked ? pitchHtml(c.pitch, dests[0]) : (dests[0] && !dests[0].locked ? '<section class="pnl">' + head("Pitch to " + dests[0].name, "Draft") + '<p class="small" style="margin:0 0 14px">One short pitch in your voice, grounded only in what we verified. Nothing is sent without your approval.</p><button class="btn btn--ink btn--sm" type="button" data-pitch>Draft my pitch <span class="arr">→</span></button></section>' : "")) + "</div>" +
-      '<div class="c12" id="pack-slot">' + (c.artifact && !c.artifact.locked ? packHtml(c.artifact) : "") + "</div></div>");
-
-    /* ---- Credibility ---- */
     var conf = (s.identities && s.identities.confirmed) || [];
-    h += view("cred", "Credibility", "The gaps between you and the places you belong.",
-      '<div class="cols"><section class="pnl c7">' + head("Credibility gaps", gaps.length + " found") +
-        (gaps.length ? gaps.map(function (x, i) { return typeof x === "string" ? '<div class="gap-row ' + ul("") + '"><span class="n">' + (i + 1) + "</span><span>" + esc(x) + "</span></div>"
-          : '<div class="gap-row lk-card" data-unlock><span class="n">' + (i + 1) + '</span><div class="blurred" aria-hidden="true" style="margin:0">' + ph(2, [88, 54]) + "</div></div>"; }).join("") : '<p class="small">No gaps flagged in this pass.</p>') +
-        (dests[0] && !dests[0].locked && dests[0].missing_proof ? '<div class="gap-row"><span class="n">' + (gaps.length + 1) + "</span><span>For " + esc(dests[0].name) + ": " + esc(dests[0].missing_proof) + "</span></div>" : "") +
-        (gaps.length && typeof gaps[0] !== "string" ? lockbar(lockT) : "") + "</section>" +
-      '<section class="pnl c5">' + head("Profile mix", "Earned · owned · paid") + mixHtml() +
-        '<p class="evhead" style="margin-top:18px">Confirmed identity</p>' + (conf.length ? '<div class="tags">' + conf.map(function (i) { return '<span class="tag">' + esc(i.value || i.kind) + "</span>"; }).join("") + "</div>" : '<p class="small" style="margin:0">Add one link that is yours to confirm it.</p>') + "</section></div>");
+    var dur = fmtDur(d);
+    var lockBtn = free ? "Hire your PR firm" : "Save my report";
 
-    /* ---- Route ---- */
-    var lanes = [["Now", "This week"], ["Prepare next", "Material in your words"], ["After your approval", "Pitches and submissions"], ["Monitor", "Placement Proof"]];
-    h += view("route", "Route", "The plan your firm runs for you, week after week.",
-      '<div class="board">' + lanes.map(function (l) { return '<div class="lane"><h3>' + l[0] + "<span>" + l[1] + "</span></h3>" + '<div class="card-s"><div class="blurred" aria-hidden="true">' + ph(2, [80, 50]) + '</div></div><div class="card-s"><div class="blurred" aria-hidden="true">' + ph(2, [64, 40]) + "</div></div></div>"; }).join("") +
-      '<div class="board__lock"><div class="pnl"><span class="lock__icon" style="margin:0 auto 12px">' + PM.lockIcon + '</span><h2 style="font:700 18px/1.3 var(--sans);margin:0 0 6px;letter-spacing:-.015em">Your firm runs this route</h2><p class="small" style="margin:0 0 16px">Every week it moves each item from Now to Verified. You approve anything that goes out.</p><button class="btn btn--sm" type="button" data-pay>Hire your PR firm <span class="arr">→</span></button></div></div></div>');
+    /* Header context */
+    var ctx = $("#ab-ctx"); ctx.innerHTML = '<span class="rh__subj">' + esc(subj) + '</span><span class="rh__tag">' + (free ? "Your press report" : "Press report · preview") + "</span>"; ctx.classList.add("is-on");
 
-    h += '<p class="disc">' + (c.disclaimers || []).map(esc).join(" ") + "</p></div>";
+    var h = '<article class="rp">';
 
-    /* ---- Right rail ---- */
-    h += '<aside class="side" aria-label="Your firm">' +
-      (free ? "" : '<section class="pnl savep" id="savep"><div class="savep__top"><img src="/a/prmonster-monster-512.webp" alt=""><h2>Your brief is ready. Save it to unlock.</h2></div><p>Free. A one-tap link to your inbox, no password.</p><form id="savep-f" novalidate><div class="field"><input id="savep-em" type="email" autocomplete="email" placeholder="you@yourdomain.com" aria-label="Email address" required><button class="btn">Unlock my brief</button></div><p class="field-msg" id="savep-m" aria-live="polite"></p></form></section>') +
-      '<section class="hire"><img class="hire__mon" src="/a/prmonster-monster-512.webp" alt=""><p class="eyebrow">Hire your PR firm</p><h2>This was one scan. Imagine it every week.</h2><p>Your firm finds where you belong, writes it in your words, pitches it and proves what lands.</p>' +
-        '<div class="tier"><b>Starter</b><span class="pr">$25<small>/mo</small></span><span>Radar, pitches to approve, profile upgrades, Placement Proof</span></div>' +
-        '<div class="tier"><b>Pro</b><span class="pr">$100<small>/mo</small></span><span>Plus autonomous outreach, expert quotes, backlinks, AI citations</span></div>' +
-        '<button class="btn" type="button" data-pay>Hire your PR firm <span class="arr">→</span></button><p class="hire__terms">No guaranteed coverage. Nothing goes out without your approval. Cancel anytime.</p></section>' +
-      '<section class="pnl">' + head("Your firm's desks", "") + '<ul class="powers-s">' +
-        pw("Press Scan", "Ran just now", "chip--live") + pw("Opportunity Radar", "Starter") + pw("Story Engine", free ? "1 angle free" : "Starter") + pw("Autonomous Outreach", "Pro") + pw("Placement Proof", "Starter") + pw("Credibility Builder", "Starter") + "</ul></section></aside></div>";
+    /* ---- Cover ---- */
+    var h1 = E === 0 ? esc(subj) + " isn\u2019t in the press yet." + '<span class="g"> ' + (D ? word(D) + " " + pl(D, "place", "places") + " could change that." : "Your firm starts there.") + "</span>"
+      : esc(subj) + " has " + word(E, true) + " earned " + pl(E, "mention", "mentions") + "." + '<span class="g"> ' + (D ? word(D) + " more " + pl(D, "place", "places") + " could carry you next." : "Your firm finds the next ones.") + "</span>";
+    h += '<header class="cover rw">' +
+      '<div class="mast"><span><i class="dot"></i>Press report</span><span>' + esc(fmtDay(d.scan.completed_at || d.scan.created_at)) + '</span><span class="mast__r">' + (free ? "Saved to your account" : "Preview") + "</span></div>" +
+      '<h1 class="rp-h1">' + h1 + "</h1>" +
+      '<p class="rp-stand">We read ' + (E + O) + " " + pl(E + O, "page", "pages") + " on the public record" + (dur ? " in " + dur : "") + ". Here is what already exists, where you could appear, and the story to lead with.</p>" +
+      '<dl class="ledger">' + led(E, "Earned mentions", "Written by others") + led(O, "Pages you own", "Site, profiles and work") + led(D, "Places matched", D ? (free ? "First one open" : "Save to open") : "Radar keeps looking", true) + "</dl>" +
+      '<a class="jump" href="#ch-1"><i>\u2193</i>Read your report</a></header>';
+
+    /* ---- 01 Who we found ---- */
+    var whoRows = (s.identity || []).filter(function (x) { return x.claim; }).slice(0, 3).map(function (x) {
+      var m = /^([^:]{2,24}):\s*(.+)$/.exec(x.claim); return m ? [m[1], m[2]] : ["On record", x.claim]; });
+    if (conf.length) whoRows.push(["Confirmed", conf.map(function (i) { return i.value || (i.kind === "domain" ? "Your domain" : i.kind); }).join(", ")]);
+    h += chapter(1, "Who we found", conf.length ? "We confirmed it\u2019s you." : "We found you.", "Then we read everything with your name on it.", "",
+      (whoRows.length ? '<ul class="who">' + whoRows.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></li>"; }).join("") + "</ul>" : "") +
+      '<div class="blk"><p class="blk__t">How your file was built<span>' + esc(dur ? "Finished in " + dur : "Five desks") + "</span></p>" + logHtml(d) + "</div>");
+
+    /* ---- 02 What already exists ---- */
+    var rowsE = coverage, rowsO = presence.concat(work);
+    var hostsE = uniq(rowsE.map(hostOf)), hostsO = uniq(rowsO.map(hostOf)).filter(function (x) { return hostsE.indexOf(x) < 0; });
+    var mix = {}; rowsE.concat(rowsO).forEach(function (x) { var o = x.origin || "unknown"; mix[o] = (mix[o] || 0) + 1; });
+    var h2b = E ? word(E) + " " + pl(E, "piece", "pieces") + " written about you." : "No one has written about you yet.";
+    var h2g = E ? (O ? O + " more you published yourself." : "") : (O ? "Everything we found, you published yourself." : "That is exactly what your firm goes after.");
+    h += chapter(2, "What already exists", h2b, h2g, "",
+      (E + O ? '<div class="blk" style="margin-top:36px"><div class="split" role="img" aria-label="Earned versus owned">' + Object.keys(ORIGIN).filter(function (k) { return mix[k]; }).map(function (k) { return '<span style="flex:' + mix[k] + ";background:" + ORIGIN[k][1] + '"></span>'; }).join("") +
+        '</div><ul class="key">' + Object.keys(ORIGIN).filter(function (k) { return mix[k]; }).map(function (k) { return '<li><i style="background:' + ORIGIN[k][1] + '"></i>' + esc(ORIGIN[k][0]) + " <b>" + mix[k] + "</b></li>"; }).join("") + "</ul></div>" : "") +
+      (hostsE.length + hostsO.length ? '<div class="blk"><p class="blk__t">Where you appear<span>' + (hostsE.length ? "Earned in ink, yours in grey" : "All yours so far") + '</span></p><ul class="outlets">' +
+        hostsE.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + hostsO.slice(0, 8).map(function (x) { return '<li class="o-own">' + esc(x) + "</li>"; }).join("") + "</ul></div>" : "") +
+      (rowsE.length ? '<div class="blk"><p class="blk__t">Written about you<span>' + rowsE.length + "</span></p>" + rowsHtml(rowsE, 99) + "</div>" : "") +
+      (rowsO.length ? '<div class="blk"><p class="blk__t">Yours<span>' + rowsO.length + "</span></p>" + rowsHtml(rowsO, 5) + "</div>" : "") +
+      (!free && E + O ? lockline("Sources are visible. Save your report to read every line.", "Save my report") : ""));
+
+    /* ---- 03 Where you could appear ---- */
+    var open0 = dests[0] && !dests[0].locked ? dests[0] : null;
+    var h3b = D ? word(D) + " " + pl(D, "place fits", "places fit") + " your work." : "No place matched strongly enough yet.";
+    var h3g = D ? (open0 ? (D > 1 ? "The first one is open." : "It\u2019s open.") : "Save your report to see which.") : "Your firm keeps looking every day.";
+    var body3 = "";
+    if (!free) body3 += saveCard();
+    if (open0) body3 += placeCard(open0);
+    var lockedDests = dests.map(function (x, i) { return [x, i]; }).filter(function (p) { return p[0].locked; });
+    if (lockedDests.length) body3 += '<div class="stack"' + (open0 || !free ? ' style="margin-top:' + (open0 ? 14 : 18) + 'px"' : "") + ">" + lockedDests.map(function (p) { return ghost(p[1], outLabel(p[0].output_class), free ? "Opens when you hire your firm" : "Name, fit and a drafted pitch"); }).join("") + "</div>" +
+      (free ? lockline(lockedDests.length + " more " + pl(lockedDests.length, "match", "matches") + ". Your firm opens every one and works them weekly.", "Hire your PR firm") : "");
+    var gapsReal = gaps.filter(function (x) { return typeof x === "string"; });
+    if (free && gapsReal.length) body3 += '<div class="blk"><p class="blk__t">Before you pitch<span>' + gapsReal.length + '</span></p><ul class="who">' + gapsReal.map(function (x, i) { return "<li><span>" + no(i) + "</span><b style=\"font-weight:500\">" + esc(x) + "</b></li>"; }).join("") + "</ul></div>";
+    h += chapter(3, "Where you could appear", h3b, h3g, "Matched to what we verified about you. Rules and deadlines are rechecked before anything goes out.", body3, "paper");
+
+    /* ---- 04 Your story ---- */
+    var a0 = dirs[0] && !dirs[0].locked ? dirs[0] : null;
+    var body4 = "";
+    if (a0) {
+      var ev = (a0.evidence_ids || []).filter(function (k) { return U[k]; }).slice(0, 4);
+      body4 += '<div class="angle ' + ul("") + '"><p class="evhead">Angle 01</p><h3>' + esc(a0.headline) + "</h3><p>" + esc(a0.why) + cites(a0.evidence_ids) + "</p>" +
+        (a0.question ? '<div class="ask-q"><b>Answer in your own words</b>' + esc(a0.question) + "</div>" : "") +
+        (ev.length ? '<div class="blk" style="margin-top:28px"><p class="evhead">The evidence</p><ul class="evl">' + ev.map(function (k) { var e = U[k], u = PM.safeUrl(e.url); return "<li>" + esc(e.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul></div>" : "") +
+        "</div>";
+      body4 += '<div id="pitch-slot">' + (c.pitch && !c.pitch.locked ? pitchHtml(c.pitch, open0) : open0 ? draftCard(open0) : "") + "</div>";
+      body4 += '<div class="packrow"><div><p class="blk__t" style="margin:0">Evidence pack<span>&nbsp;Free</span></p><p class="meta" style="margin:4px 0 0">An outline and the questions only you can answer, built from what we verified.</p></div><button class="btn btn--ghost btn--sm" type="button" data-pack' + (c.artifact && !c.artifact.locked ? " data-open" : "") + ">" + (c.artifact && !c.artifact.locked ? "Open the evidence pack" : "Build my evidence pack") + "</button></div>" +
+        '<div id="pack-slot"' + (c.artifact && !c.artifact.locked ? " hidden" : "") + ">" + (c.artifact && !c.artifact.locked ? packHtml(c.artifact) : "") + "</div>";
+    } else if (dirs.length) {
+      body4 += '<div class="angle lock" data-unlock><p class="evhead">Angle 01</p><div class="blurred" aria-hidden="true"><span class="ph ph--title" style="width:84%;height:30px"></span><span class="ph ph--title" style="width:52%;height:30px"></span>' + ph(3, [96, 90, 64]) + "</div></div>" +
+        '<div class="letter letter--lk" data-unlock><div class="letter__mast"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" alt="PRmonster"><span class="chip chip--draft"><i></i>Draft</span></div>' +
+        '<dl class="letter__to"><dt>To</dt><dd><span class="blurred" style="display:inline-block"><span class="ph" style="width:140px;margin:4px 0"></span></span></dd><dt>Subject</dt><dd><span class="blurred" style="display:block"><span class="ph" style="width:80%;margin:4px 0"></span></span></dd></dl>' +
+        '<div class="letter__body"><div class="blurred" aria-hidden="true">' + ph(4, [92, 98, 86, 40]) + '<div style="height:14px"></div>' + ph(3, [96, 88, 60]) + '</div><div class="lockover"><button class="btn" type="button">Save to read your pitch <span class="arr">\u2192</span></button></div></div></div>';
+    } else body4 += '<p class="ch__p">Not enough verified evidence for an angle yet. Your firm builds one with you.</p>';
+    var moreA = dirs.slice(1).filter(function (x) { return x.locked; }).length;
+    if (a0 && moreA) body4 += '<div class="stack" style="margin-top:28px">' + dirs.slice(1).map(function (x, i) { return ghost(i + 1, "Angle", "Headline and the evidence behind it"); }).join("") + "</div>";
+    if (free && g.next_move && !g.next_move.locked) body4 += '<p class="today"><b>Do this today</b><span>' + esc(g.next_move.action) + "</span></p>";
+    h += chapter(4, "Your story", a0 || dirs.length ? "The story to lead with." : "Your story starts here.", a0 ? "Drawn from your own work, pitched in your voice." : dirs.length ? "Save your report to read it, and the pitch we drafted." : "", "", body4);
+
+    /* ---- 05 Hire your PR firm ---- */
+    var POW = [["Press Scan", "Every mention, profile and gap, found in about a minute.", "Done", true], ["Opportunity Radar", "Journalist requests, podcasts, awards, lists and directories matched to you daily.", "Starter"],
+      ["Story Engine", "Angles, pitches, bylines and quotes drafted in your voice from your real work.", free ? "1 free" : "Starter"], ["Autonomous Outreach", "Pitches, submissions and follow-ups sent for you. One tap to approve each.", "Pro"],
+      ["Placement Proof", "Every feature, quote and backlink verified with the live link. AI-answer citations tracked.", "Starter"], ["Credibility Builder", "Profiles, directories and owned pages brought up to standard.", "Starter"]];
+    h += '<section class="hire-ch dark" id="hire"><img class="hire-mon" src="/a/prmonster-monster-512.webp" alt="" width="160" height="160"><div class="rw rw--wide">' +
+      '<p class="ch__n rise"><b>05</b>Hire your PR firm</p><h2 class="ch__h rise" style="max-width:20ch">This was one scan.<span class="g"> Your firm runs it every week.</span></h2>' +
+      '<p class="ch__p rise">It finds where you belong, writes it in your words, pitches it and proves what lands. You approve everything before it goes out.</p>' +
+      '<ul class="powers rise">' + POW.map(function (p, i) { return '<li><span class="pn">' + no(i) + "</span><b>" + esc(p[0]) + "<small" + (p[3] ? ' class="is-done"' : "") + ">" + esc(p[2]) + "</small></b><span>" + esc(p[1]) + "</span></li>"; }).join("") + "</ul>" +
+      '<div class="tiers rise"><div class="tierc"><div class="tierc__n">Starter</div><p class="tierc__p">$25<small>/ month</small></p><p>Opportunity Radar, pitches drafted in your voice to approve, profile and directory upgrades, Placement Proof.</p><button class="btn btn--light" type="button" data-pay>Choose Starter</button></div>' +
+      '<div class="tierc tierc--pro"><div class="tierc__n">Pro<span class="chip chip--earned"><i></i>The full firm</span></div><p class="tierc__p">$100<small>/ month</small></p><p>Everything in Starter, plus outreach and follow-ups sent for you, expert quotes, backlink campaigns and AI-citation tracking.</p><button class="btn" type="button" data-pay>Choose Pro <span class="arr">\u2192</span></button></div></div>' +
+      '<p class="terms">No guaranteed coverage. Nothing goes out without your approval. Cancel anytime.</p>' +
+      '<div class="rfoot"><div>' + (c.disclaimers || []).map(function (x) { return '<p class="disc">' + esc(x) + "</p>"; }).join("") + '<p class="disc">Scan research is kept for 30 days, then deleted. \u00a9 2026 PRmonster</p></div><nav><a href="/#scan">New scan</a><a href="/account" id="rf-acc">' + (me ? "Account" : "Sign in") + "</a></nav></div></div></section>";
+    h += "</article>";
 
     var R = $("#reveal"); R.innerHTML = h;
-    document.body.classList.add("is-app");
+    document.body.classList.add("is-report");
     wire(d);
 
-    function view(k, title, sub, body) { return '<section class="view" data-view="' + k + '" role="tabpanel"' + (k === current ? "" : " hidden") + '><div class="vh"><div><h1>' + esc(title) + "</h1><p>" + esc(sub) + "</p></div></div>" + body + "</section>"; }
-    function head(t, m) { return '<div class="pnl__h"><h3 class="pnl__t">' + esc(t) + '</h3><span class="pnl__m">' + esc(m || "") + "</span></div>"; }
-    function kpi(n, l, sub) { return '<div class="kpi"><div class="kpi__v" data-to="' + (+n || 0) + '">0</div><div class="kpi__l">' + esc(l) + '</div><div class="kpi__s">' + esc(sub) + "</div></div>"; }
-    function fbtn(k, l, n, on) { return '<button class="fbtn" type="button" data-f="' + k + '" aria-pressed="' + !!on + '">' + esc(l) + "<b>" + n + "</b></button>"; }
-    function lockbar(t) { return '<div class="lockbar"><p><span class="lock__icon lock__icon--sm">' + PM.lockIcon + "</span>" + esc(t) + '</p><button class="btn btn--ink btn--sm" type="button" data-unlock>' + (free ? "Hire your PR firm" : "Unlock my brief") + "</button></div>"; }
-    function pw(n, t, cls) { return "<li><span>" + esc(n) + '</span><span class="chip ' + (cls || "") + '">' + esc(t) + "</span></li>"; }
-    function mixHtml() {
-      var keys = Object.keys(ORIGIN).filter(function (k) { return mix[k]; });
-      if (!keys.length) return '<p class="small" style="margin:0">Nothing verified yet.</p>';
-      return '<div class="mix__bar" role="img" aria-label="Mix of what we found">' + keys.map(function (k) { return '<span style="flex:' + mix[k] + ";background:" + ORIGIN[k][1] + '"></span>'; }).join("") + '</div><ul class="legend">' +
-        keys.map(function (k) { return '<li><i style="background:' + ORIGIN[k][1] + '"></i>' + esc(ORIGIN[k][0]) + "<b>" + mix[k] + "</b></li>"; }).join("") + "</ul>";
+    function chapter(n, label, ink, grey, para, body, tone) {
+      return '<section class="ch' + (tone ? " ch--" + tone : "") + '" id="ch-' + n + '"><div class="rw"><p class="ch__n rise"><b>' + no(n - 1) + "</b>" + esc(label) + '</p><h2 class="ch__h rise">' + esc(ink) + (grey ? '<span class="g"> ' + esc(grey) + "</span>" : "") + "</h2>" +
+        (para ? '<p class="ch__p rise">' + esc(para) + "</p>" : "") + '<div class="ch__b rise">' + body + "</div></div></section>";
     }
-    function oppCard(x, i, compact) {
-      if (!x) return '<p class="small" style="margin:0">No destination matched strongly enough yet.</p>';
-      if (x.locked) return '<div class="lock lk-card" data-unlock style="min-height:150px">' + chip("owned", outLabel(x.output_class)) + '<div class="blurred" aria-hidden="true" style="margin-top:14px"><span class="ph ph--title" style="width:56%"></span>' + ph(2) + "</div>" + lockBadge(lockT, "Name, fit and a drafted pitch") + "</div>";
+    function led(n, l, sub, red) { return '<div><dt>' + esc(l) + '</dt><dd class="lv' + (red ? " is-red" : "") + '" data-to="' + (+n || 0) + '">0</dd><dd class="ls">' + esc(sub) + "</dd></div>"; }
+    function hostOf(x) { return x.locked ? x.domain : PM.host(x.url); }
+    function uniq(a) { var o = []; a.forEach(function (x) { if (x && o.indexOf(x) < 0) o.push(x); }); return o; }
+    function rowsHtml(list, cap) {
+      return '<ul class="rows">' + list.map(function (x, i) {
+        var hide = i >= cap ? " hidden data-more" : "";
+        if (x.locked) return '<li class="row lk-row" data-unlock' + hide + '><span class="row__src">' + esc(x.domain || "Source") + '</span><div class="row__txt"><div class="blurred" aria-hidden="true">' + ph(1, [55 + (x.w || 0)]) + '</div></div><span class="row__end">' + chip(x.origin, x.label) + '<span class="lock__icon" style="width:30px;height:30px;box-shadow:none">' + PM.lockIcon + "</span></span></li>";
+        return '<li class="row ' + ul("") + '"' + hide + '><span class="row__src">' + esc(PM.host(x.url) || "Source") + (x.source_title ? '<small class="meta">' + esc(String(x.source_title).replace(/[\uD800-\uDFFF\u2600-\u27BF\uFE0F]/g, "").trim().slice(0, 48)) + "</small>" : "") + '</span><span class="row__txt">' + esc(x.claim) + '</span><span class="row__end">' + chip(x.origin, x.label) + srcLink(x.url) + "</span></li>";
+      }).join("") + "</ul>" + (list.length > cap ? '<button class="more" type="button" data-more-b>Show all ' + list.length + " <span>\u2193</span></button>" : "");
+    }
+    function lockline(t, btn) { return '<div class="lockline"><p><span class="lock__icon">' + PM.lockIcon + "</span>" + esc(t) + '</p><button class="btn btn--ink btn--sm" type="button" data-unlock>' + esc(btn || lockBtn) + "</button></div>"; }
+    function ghost(i, kind, sub) { return '<div class="ghost" data-unlock><span class="place__no">' + no(i) + '</span><div><span class="chip chip--owned" style="margin-bottom:8px"><i></i>' + esc(kind) + '</span><div class="blurred" aria-hidden="true">' + ph(1, [48 + (i * 13) % 30]) + '</div><span class="meta">' + esc(sub) + '</span></div><span class="lock__icon">' + PM.lockIcon + "</span></div>"; }
+    function saveCard() {
+      return '<div class="save-c" id="savep"><img src="/a/prmonster-monster-512.webp" alt="" width="88" height="88"><div><h3>Your report is ready. Save it to open every match.</h3><p>Free. We email you a one-tap link, no password. You come straight back here.</p></div>' +
+        '<form id="savep-f" novalidate><div class="field"><input id="savep-em" type="email" autocomplete="email" placeholder="you@yourdomain.com" aria-label="Email address" required><button class="btn">Save my report <span class="arr">\u2192</span></button></div><p class="field-msg" id="savep-m" aria-live="polite"></p></form></div>';
+    }
+    function placeCard(x) {
       var url = PM.safeUrl(x.url);
-      return '<div class="feat ' + ul("") + '">' + chip("owned", outLabel(x.output_class)) + (compact ? "<h2>" + esc(x.name) + "</h2>" : '<div style="height:10px"></div>') + "<p>" + esc(x.fit_reason) + cites(x.evidence_ids) + "</p>" +
-        (compact ? "" : '<dl class="kv"><dt>Still needed</dt><dd>' + esc(x.missing_proof) + "</dd>" + (x.access ? "<dt>Access</dt><dd>" + esc(x.access) + "</dd>" : "") + "<dt>Status</dt><dd>" + esc(x.note || "Candidate") + "</dd></dl>") +
-        '<div class="acts"><button class="btn btn--ink btn--sm" type="button" data-pitch>' + (c.pitch && !c.pitch.locked ? "Open the drafted pitch" : "Draft my pitch") + ' <span class="arr">→</span></button>' + (url ? '<a class="link small" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(url) + '">Their guidelines</a>' : "") + "</div></div>";
-    }
-    function angleCard(x, i, compact) {
-      if (!x) return '<p class="small" style="margin:0">Not enough verified evidence for an angle yet.</p>';
-      if (x.locked) return (compact ? '<div class="lock lk-card" data-unlock style="min-height:150px">' : "<div>") + '<div class="blurred" aria-hidden="true"><span class="ph ph--title" style="width:78%"></span>' + ph(2) + "</div>" + lockBadge(lockT, "Headline and the evidence behind it") + "</div>";
-      var ev = (x.evidence_ids || []).filter(function (k) { return U[k]; }).slice(0, compact ? 0 : 4);
-      return '<div class="feat ' + ul("") + '"><h2>' + esc(x.headline) + "</h2><p>" + esc(x.why) + cites(x.evidence_ids) + "</p>" +
-        (compact ? "" : '<div class="q"><b>In your own words</b>' + esc(x.question) + "</div>" + (ev.length ? '<p class="evhead" style="margin-top:16px">The evidence</p><ul class="evlist">' + ev.map(function (k) { var e = U[k], u = PM.safeUrl(e.url); return "<li>" + esc(e.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul>" : "")) +
-        '<div class="acts">' + (compact ? '<button class="btn btn--ghost btn--sm" type="button" data-go="angles">Open angle</button>' : '<button class="btn btn--ghost btn--sm" type="button" data-pack>' + (c.artifact && !c.artifact.locked ? "Rebuild the evidence pack" : "Build my evidence pack") + "</button>") + "</div></div>";
+      return '<div class="place ' + ul("") + '"><div class="place__top"><span class="place__no">01</span>' + chip("owned", outLabel(x.output_class)) + "</div><h3>" + esc(x.name) + "</h3><p>" + esc(x.fit_reason) + cites(x.evidence_ids) + "</p>" +
+        '<dl class="facts">' + (x.missing_proof ? "<dt>Still needed</dt><dd>" + esc(x.missing_proof) + "</dd>" : "") + (x.access ? "<dt>Access</dt><dd>" + esc(x.access) + "</dd>" : "") + "<dt>Status</dt><dd>" + esc(x.note || "Candidate") + "</dd></dl>" +
+        '<div class="acts"><button class="btn btn--ink btn--sm" type="button" data-pitch>' + (c.pitch && !c.pitch.locked ? "Read the drafted pitch" : "Draft my pitch") + ' <span class="arr">\u2192</span></button>' + (url ? '<a class="link small" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(url) + '">Their guidelines</a>' : "") + "</div></div>";
     }
   }
-  function fmtWhen(iso) { var t = Date.parse(iso); if (isNaN(t)) return "recently"; var dt = new Date(t); return dt.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ", " + dt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); }
-  function fmtDur(d) { var a = Date.parse(d.scan.created_at), b = Date.parse(d.scan.completed_at); return !isNaN(a) && !isNaN(b) && b > a ? "Finished in " + fmtClock(b - a) : "Five desks"; }
-  function feedHtml(d) {
+  function draftCard(dest) { return '<div class="draft-c"><div><h3>Your pitch to ' + esc(dest.name) + "</h3><p>One short pitch in your voice, grounded only in what we verified. Free.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
+  function fmtDay(iso) { var t = Date.parse(iso); if (isNaN(t)) return "Today"; return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }); }
+  function fmtDur(d) { var a = Date.parse(d.scan.created_at), b = Date.parse(d.scan.completed_at); return !isNaN(a) && !isNaN(b) && b > a && b - a < 3600000 ? fmtClock(b - a) : ""; }
+  function logHtml(d) {
     var t0 = Date.parse(d.scan.created_at);
-    var NAMES = { identity: "Identity desk", coverage: "Press desk", work_evidence: "Archive desk", opportunity: "Radar desk", comparable: "Benchmark desk", result: "Brief written" };
-    var items = (d.events || []).filter(function (e) { return (e.data && e.data.state && NAMES[e.stage]) || e.kind === "result"; }).slice(-7);
-    if (!items.length) return '<p class="small" style="margin:0">The desks finished this scan.</p>';
-    return '<ul class="feed">' + items.map(function (e) { var tt = Date.parse(e.created_at);
-      return "<li><time>" + (!isNaN(t0) && !isNaN(tt) ? fmtClock(tt - t0) : "") + '</time><span class="ok">' + PM.check + "</span><div><b>" + esc(NAMES[e.stage] || "Brief") + "</b> <span>" + esc(e.kind === "result" ? "Your brief is ready" : humanLine(e.stage, e.message)) + "</span></div></li>"; }).join("") + "</ul>";
+    var NAMES = { identity: "Identity", coverage: "Press", work_evidence: "Archive", opportunity: "Radar", comparable: "Benchmark" };
+    var items = (d.events || []).filter(function (e) { return e.data && e.data.state && NAMES[e.stage]; }).slice(-5);
+    if (!items.length) return '<p class="meta" style="margin:0">Five desks finished this scan.</p>';
+    return '<ol class="log">' + items.map(function (e) { var tt = Date.parse(e.created_at);
+      return "<li><time>" + (!isNaN(t0) && !isNaN(tt) ? fmtClock(tt - t0) : "") + "</time><b><i>" + PM.check + "</i>" + esc(NAMES[e.stage]) + "</b><span>" + esc(humanLine(e.stage, e.message)) + "</span></li>"; }).join("") + "</ol>";
   }
 
   function pitchHtml(p, dest) {
     var paras = String(p.body || "").split(/\n{2,}|\n/).filter(Boolean).map(function (x) { return "<p>" + esc(x).replace(/\[([^\]]{1,80})\]/g, "<mark>[$1]</mark>") + "</p>"; }).join("");
-    return '<section class="pnl settle" id="pitch"><div class="pnl__h"><h3 class="pnl__t">Pitch to ' + esc(dest && dest.name || p.destination || "") + '</h3><span class="chip chip--draft"><i></i>Draft · awaiting your approval</span></div>' +
-      '<p class="pitch__subj"><span>Subject</span>' + esc(p.subject) + '</p><div class="pitch__text">' + paras + "</div>" +
-      ((p.cites || []).length ? '<p class="evhead" style="margin-top:18px">Grounded in</p><ul class="evlist">' + p.cites.map(function (e) { var u = PM.safeUrl(e.url); return "<li>" + esc(e.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul>" : "") +
-      '<div class="acts"><button class="btn btn--sm" type="button" data-pay data-why="send">Approve and send <span class="arr">→</span></button><button class="btn btn--ghost btn--sm" type="button" id="copy-b">Copy draft</button><button class="btn btn--ghost btn--sm" type="button" data-pitch>Redraft</button><span class="meta">Highlighted brackets are yours to fill. ' + esc(p.note || "") + "</span></div></section>";
+    return '<div class="letter settle" id="pitch"><div class="letter__mast"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" alt="PRmonster"><span class="chip chip--draft"><i></i>Draft \u00b7 awaiting your approval</span></div>' +
+      '<dl class="letter__to"><dt>To</dt><dd>' + esc(dest && dest.name || p.destination || "") + "</dd><dt>Subject</dt><dd>" + esc(p.subject) + "</dd></dl>" +
+      '<div class="letter__body">' + paras + "</div>" +
+      ((p.cites || []).length ? '<div class="blk" style="margin-top:28px"><p class="evhead">Grounded in</p><ul class="evl">' + p.cites.map(function (e) { var u = PM.safeUrl(e.url); return "<li>" + esc(e.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul></div>" : "") +
+      '<div class="letter__foot"><button class="btn btn--sm" type="button" data-pay data-why="send">Approve and send <span class="arr">\u2192</span></button><button class="btn btn--ghost btn--sm" type="button" id="copy-b">Copy draft</button><button class="btn btn--ghost btn--sm" type="button" data-pitch data-redraft>Redraft</button><span class="meta">Highlighted brackets are yours to fill. ' + esc(p.note || "") + "</span></div></div>";
   }
   function packHtml(A) {
-    return '<section class="pnl pack settle" id="pack"><div class="pnl__h"><h3 class="pnl__t">Evidence pack · ' + esc(A.title) + '</h3><span class="pnl__m">Free</span></div><p class="small" style="margin:0 0 16px;color:var(--body)">' + esc(A.angle) + '</p><div class="cols">' +
-      '<div class="c6"><p class="evhead">What you can already show</p><ul class="evlist">' + (A.can_show || []).map(function (x) { var u = PM.safeUrl(x.url); return "<li>" + esc(x.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul>" +
-      '<p class="evhead" style="margin-top:18px">Answer in your own words</p><ol>' + (A.questions || []).map(function (q) { return "<li><span>" + esc(q) + "</span></li>"; }).join("") + "</ol></div>" +
-      '<div class="c6"><p class="evhead">Outline</p><ol>' + (A.outline || []).map(function (o) { return "<li><span><b>" + esc(o.heading) + "</b>" + (o.needs_input ? ' <span class="chip chip--draft" style="height:20px;font-size:11px">needs your input</span>' : "") + "<br>" + esc(o.contents) + "</span></li>"; }).join("") + "</ol></div></div>" +
-      '<p class="meta" style="margin:14px 0 0">' + esc(A.note || "") + "</p></section>";
+    return '<div class="pack settle" id="pack"><p class="evhead">Evidence pack \u00b7 free</p><h4>' + esc(A.title) + '</h4><p class="small" style="margin:0;color:var(--body)">' + esc(A.angle) + '</p><div class="cols2">' +
+      '<div><p class="evhead">What you can already show</p><ul class="evl">' + (A.can_show || []).map(function (x) { var u = PM.safeUrl(x.url); return "<li>" + esc(x.claim) + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(PM.host(u)) + " " + PM.arrowOut + "</a>" : "") + "</li>"; }).join("") + "</ul>" +
+      '<p class="evhead" style="margin-top:20px">Answer in your own words</p><ol>' + (A.questions || []).map(function (q) { return "<li><span>" + esc(q) + "</span></li>"; }).join("") + "</ol></div>" +
+      '<div><p class="evhead">Outline</p><ol>' + (A.outline || []).map(function (o) { return "<li><span><b>" + esc(o.heading) + "</b>" + (o.needs_input ? ' <span class="chip chip--draft" style="height:20px;font-size:11px">needs your input</span>' : "") + "<br>" + esc(o.contents) + "</span></li>"; }).join("") + "</ol></div></div>" +
+      '<p class="meta" style="margin:16px 0 0">' + esc(A.note || "") + "</p></div>";
   }
 
-  function go(v) {
-    current = v;
-    $$(".tab").forEach(function (t) { t.setAttribute("aria-selected", String(t.getAttribute("data-v") === v)); });
-    $$(".view").forEach(function (s) { s.hidden = s.getAttribute("data-view") !== v; });
-    var tab = $('.tab[data-v="' + v + '"]'); if (tab && tab.scrollIntoView && window.innerWidth < 861) tab.scrollIntoView({ inline: "center", block: "nearest" });
-    window.scrollTo({ top: 0, behavior: PM.reduce ? "auto" : "smooth" });
-  }
   function wire(d) {
     var free = d.access !== "anon";
-    $$(".kpi__v").forEach(function (n, i) { setTimeout(function () { PM.count(n, n.getAttribute("data-to")); }, PM.reduce ? 0 : 150 + i * 80); });
-    $$(".tab").forEach(function (t) { t.addEventListener("click", function () { go(t.getAttribute("data-v")); }); });
-    $$("[data-go]").forEach(function (b) { b.addEventListener("click", function () { go(b.getAttribute("data-go")); }); });
-    $$(".fbtn").forEach(function (b) { b.addEventListener("click", function () { var f = b.getAttribute("data-f");
-      $$(".fbtn").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      $$("#mtbl tbody tr").forEach(function (r) { r.hidden = f !== "all" && r.getAttribute("data-g") !== f; }); }); });
+    $$(".ledger .lv").forEach(function (n, i) { setTimeout(function () { PM.count(n, n.getAttribute("data-to")); }, PM.reduce ? 0 : 250 + i * 120); });
+    PM.rise($("#reveal"));
+    $$("[data-more-b]").forEach(function (b) { b.addEventListener("click", function () { $$("[data-more]", b.previousElementSibling).forEach(function (r) { r.hidden = false; }); b.remove(); }); });
+    var j = $(".jump"); if (j) j.addEventListener("click", function (e) { e.preventDefault(); $("#ch-1").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); });
     $$("[data-unlock]").forEach(function (el) {
-      var fn = function (e) { if (e.target.closest("a")) return; free ? openPay() : nudgeSave(); };
-      el.addEventListener("click", fn); if (!/BUTTON|TR/.test(el.tagName)) { el.setAttribute("tabindex", "0"); el.setAttribute("role", "button"); }
+      var fn = function (e) { if (e.target.closest("a")) return; e.stopPropagation(); free ? openPay() : nudgeSave(); };
+      el.addEventListener("click", fn); if (el.tagName !== "BUTTON") { el.setAttribute("tabindex", "0"); el.setAttribute("role", "button"); }
       el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); } });
     });
     $$("#reveal [data-pay]").forEach(function (b) { b.addEventListener("click", function () { openPay(b.getAttribute("data-why")); }); });
-    $$("[data-pack]").forEach(function (pb) { pb.addEventListener("click", function () { busy(pb, "Building your evidence pack");
+    $$("[data-pack]").forEach(function (pb) { pb.addEventListener("click", function () {
+      if (pb.hasAttribute("data-open")) { var sl = $("#pack-slot"); sl.hidden = !sl.hidden; pb.textContent = sl.hidden ? "Open the evidence pack" : "Hide the evidence pack"; if (!sl.hidden) $("#pack").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); return; }
+      busy(pb, "Building your evidence pack");
       api("/direction", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ index: 0 }) }).then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); })
-        .then(function (x) { if (x.r.ok && x.j.artifact) { $("#pack-slot").innerHTML = packHtml(x.j.artifact); done(pb, "Rebuild the evidence pack"); $("#pack").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
-          else { done(pb, "Build my evidence pack"); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 403 ? "Save your brief first." : "We could not build it just now. Try again."); } })
+        .then(function (x) { if (x.r.ok && x.j.artifact) { $("#pack-slot").innerHTML = packHtml(x.j.artifact); $("#pack-slot").hidden = false; pb.setAttribute("data-open", ""); done(pb, "Hide the evidence pack"); $("#pack").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
+          else { done(pb, "Build my evidence pack"); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 403 ? "Save your report first." : "We could not build it just now. Try again."); } })
         .catch(function () { done(pb, "Build my evidence pack"); PM.toast("Network hiccup. Try again."); }); }); });
     wirePitch(d);
-    if (!free) { if (window.matchMedia("(max-width: 860px)").matches) showSave(); wireSaveForm("#savep-f", "#savep-em", "#savep-m", "#savep"); } else hideSave();
+    if (!free) { wireSaveForm("#savep-f", "#savep-em", "#savep-m"); watchSave(); } else hideSave();
   }
   function wirePitch(d) {
     $$("[data-pitch]").forEach(function (tb) { tb.onclick = function () {
-      if (d.brief.content.pitch && !d.brief.content.pitch.locked && tb.closest("[data-view='overview'],[data-view='opps']")) { go("angles"); setTimeout(function () { var p = $("#pitch"); if (p) p.scrollIntoView({ block: "start" }); }, 50); return; }
-      if (!$('[data-view="angles"]').hidden || true) go("angles");
-      var t2 = $("#pitch-slot [data-pitch]") || tb; busy(t2, "Drafting in your voice");
+      var p = d.brief.content.pitch;
+      if (p && !p.locked && !tb.hasAttribute("data-redraft")) { var el = $("#pitch"); if (el) el.scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); return; }
+      var t2 = $("#pitch-slot [data-pitch]") || tb;
+      if (t2 !== tb) $("#pitch-slot").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "center" });
+      busy(t2, "Drafting in your voice");
       api("/pitch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ index: 0 }) }).then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); })
-        .then(function (x) { if (x.r.ok && x.j.pitch) { d.brief.content.pitch = x.j.pitch; $("#pitch-slot").innerHTML = pitchHtml(x.j.pitch, (d.brief.content.strategy.destinations || [])[0]); wirePitch(d); $("#pitch").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
-          else { done(t2, "Draft my pitch"); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : "We could not draft it just now. Try again."); } })
+        .then(function (x) { if (x.r.ok && x.j.pitch) { d.brief.content.pitch = x.j.pitch; $("#pitch-slot").innerHTML = pitchHtml(x.j.pitch, (d.brief.content.strategy.destinations || [])[0]);
+            $$(".place [data-pitch]").forEach(function (b) { b.innerHTML = 'Read the drafted pitch <span class="arr">\u2192</span>'; }); wirePitch(d); $("#pitch").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
+          else { done(t2, t2.hasAttribute("data-redraft") ? "Redraft" : "Draft my pitch"); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 402 ? "More pitches open when you hire your firm." : "We could not draft it just now. Try again."); } })
         .catch(function () { done(t2, "Draft my pitch"); PM.toast("Network hiccup. Try again."); }); }; });
     $$("#pitch-slot [data-pay]").forEach(function (b) { b.onclick = function () { openPay("send"); }; });
-    var cb = $("#copy-b"); if (cb) cb.onclick = function () { var p = $("#pitch"); var txt = $(".pitch__subj", p).textContent.replace(/^Subject/, "Subject: ") + "\n\n" + $$(".pitch__text p", p).map(function (x) { return x.textContent; }).join("\n\n");
+    var cb = $("#copy-b"); if (cb) cb.onclick = function () { var p = $("#pitch"); var dd = $$(".letter__to dd", p); var txt = "Subject: " + (dd[1] ? dd[1].textContent : "") + "\n\n" + $$(".letter__body p", p).map(function (x) { return x.textContent; }).join("\n\n");
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { PM.toast("Draft copied."); }, function () { PM.toast("Select the text to copy it."); }); };
   }
-  function busy(b, label) { b.disabled = true; b._h = b.innerHTML; b.innerHTML = '<span class="spinner' + (/ghost/.test(b.className) ? " spinner--ink" : "") + '"></span>' + esc(label) + "…"; }
-  function done(b, label) { b.disabled = false; b.innerHTML = esc(label) + (/btn--ink/.test(b.className) ? ' <span class="arr">→</span>' : ""); }
+  function busy(b, label) { b.disabled = true; b._h = b.innerHTML; b.innerHTML = '<span class="spinner' + (/ghost/.test(b.className) ? " spinner--ink" : "") + '"></span>' + esc(label) + "\u2026"; }
+  function done(b, label) { b.disabled = false; b.innerHTML = esc(label) + (/btn--ink/.test(b.className) ? ' <span class="arr">\u2192</span>' : ""); }
+
+  /* The floating save sheet appears only while the inline save card is out of view (signed-out visitors). */
+  function watchSave() {
+    var card = $("#savep"); if (!card || !("IntersectionObserver" in window)) return;
+    var seen = false, past = false;
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { seen = e.isIntersecting; }); sync(); }, { threshold: 0.15 });
+    io.observe(card);
+    function sync() { if (card.classList.contains("is-sent")) { hideSave(); return; } if (!seen && past) showSave(); else hideSave(); }
+    window.addEventListener("scroll", function () { var p = window.scrollY > window.innerHeight * 0.9; if (p !== past) { past = p; sync(); } }, { passive: true });
+  }
 
   /* ---------------- Save sheet (anonymous) ---------------- */
-  function showSave() { var s = $("#save"); s.hidden = false; document.body.classList.add("has-sheet"); requestAnimationFrame(function () { requestAnimationFrame(function () { s.classList.add("is-open"); }); }); }
-  function hideSave() { var s = $("#save"); s.classList.remove("is-open"); document.body.classList.remove("has-sheet"); setTimeout(function () { s.hidden = true; }, 600); }
-  function nudgeSave() { var p = $("#savep"); if (p && p.offsetParent && window.innerWidth > 860) { p.classList.remove("settle"); void p.offsetWidth; p.classList.add("settle"); var i = $("#savep-em"); if (i) i.focus({ preventScroll: false }); return; } var s = $("#save"); s.classList.remove("pulse"); void s.offsetWidth; if (!PM.reduce) s.classList.add("pulse"); $("#save-em") && $("#save-em").focus({ preventScroll: true }); }
+  var sheetT = null;
+  function showSave() { var s = $("#save"); clearTimeout(sheetT); if (!s.hidden && s.classList.contains("is-open")) return; s.hidden = false; document.body.classList.add("has-sheet"); requestAnimationFrame(function () { requestAnimationFrame(function () { s.classList.add("is-open"); }); }); }
+  function hideSave() { var s = $("#save"); if (s.hidden) return; s.classList.remove("is-open"); document.body.classList.remove("has-sheet"); clearTimeout(sheetT); sheetT = setTimeout(function () { s.hidden = true; }, 600); }
+  function nudgeSave() { var p = $("#savep"); if (p) { p.scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "center" }); var i = $("#savep-em"); if (i) setTimeout(function () { i.focus({ preventScroll: true }); }, PM.reduce ? 0 : 450); p.classList.remove("settle"); void p.offsetWidth; p.classList.add("settle"); return; } var s = $("#save"); s.classList.remove("pulse"); void s.offsetWidth; if (!PM.reduce) s.classList.add("pulse"); $("#save-em") && $("#save-em").focus({ preventScroll: true }); }
   function wireSaveForm(fsel, esel, msel, boxSel) {
     var f = $(fsel); if (!f || f._w) return; f._w = true;
     f.addEventListener("submit", function (e) {
@@ -315,7 +318,8 @@
       fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) })
         .then(function (r) {
           if (r.ok) { $$("#save-in, #savep").forEach(function (box) { box.classList.add("is-sent");
-            box.innerHTML = '<div class="savep__top settle"><img src="/a/obj-verified-hd.webp" alt="" style="width:44px;height:auto"><div><h2 style="font:700 17px/1.25 var(--sans);margin:0">Check your inbox.</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">We sent a one-tap link to ' + esc(em) + ". It brings you right back here, unlocked.</p></div></div>"; }); }
+            box.innerHTML = box.id === "savep" ? '<img class="settle" src="/a/obj-verified-hd.webp" alt=""><div class="settle"><h3>Check your inbox.</h3><p>We sent a one-tap link to ' + esc(em) + ". It brings you right back here, with everything open.</p></div>"
+              : '<div class="savep__top settle"><img src="/a/obj-verified-hd.webp" alt="" style="width:44px;height:auto"><div><h2 style="font:700 17px/1.25 var(--sans);margin:0">Check your inbox.</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">We sent a one-tap link to ' + esc(em) + ". It brings you right back here, unlocked.</p></div></div>"; }); }
           else { b.disabled = false; b.innerHTML = lbl; m.className = "field-msg is-err"; m.textContent = r.status === 429 ? "Too many emails right now. Try again in a few minutes." : "We could not send the email. Try again."; }
         }).catch(function () { b.disabled = false; b.innerHTML = lbl; m.className = "field-msg is-err"; m.textContent = "Network hiccup. Try again."; });
     });
@@ -357,5 +361,5 @@
   function claim() { return api("/claim", { method: "POST" }).then(function (r) { if (!r.ok && r.status === 409) PM.toast("This brief is saved to another account."); return r.ok; }, function () { return false; }); }
   var firstLoad = true;
   tickClock(); clockT = setInterval(tickClock, 1000);
-  fetch("/api/me").then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }).then(function (u) { me = u; PM.initPay({ scanId: id, me: u }); if (!u) $("#nav-acc").textContent = "Sign in"; }).then(step);
+  fetch("/api/me").then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }).then(function (u) { me = u; PM.initPay({ scanId: id, me: u }); if (!u) { var na = $("#nav-acc"); if (na) na.textContent = "Sign in"; } }).then(step);
 })();
