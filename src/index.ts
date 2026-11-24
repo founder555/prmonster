@@ -2,8 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "./env";
 import { api } from "./routes/api";
 import { homepage, assets } from "./pages/home.gen";
-import { scanPage } from "./pages/scan";
-import { accountPage, callbackPage } from "./pages/auth";
+import { scanPage, accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
@@ -13,6 +12,11 @@ app.use("*", async (c, next) => {
 });
 app.route("/api", api);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
+// Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
+const textAsset = (body: string, type: string) => () => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=300, must-revalidate" } });
+app.get("/a/ui.css", textAsset(uiCss, "text/css; charset=utf-8"));
+app.get("/a/ui.js", textAsset(uiJs, "text/javascript; charset=utf-8"));
+app.get("/a/scan.js", textAsset(scanJs, "text/javascript; charset=utf-8"));
 const bin = new Map<string, Uint8Array>();
 app.get("/a/:name", (c) => {
   const n = c.req.param("name"); const a = assets[n]; if (!a) return c.notFound();

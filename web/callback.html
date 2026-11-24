@@ -1,0 +1,47 @@
+<!--HEAD:Signing in-->
+<style>
+.cb { min-height: calc(100vh - 68px); display: grid; place-items: center; padding: 40px var(--gut) 80px; background: radial-gradient(90% 70% at 50% 35%, #FBFAF7 0%, var(--paper) 70%); }
+.cb__in { text-align: center; max-width: 620px; }
+.cb__obj { position: relative; width: 132px; margin: 0 auto 36px; }
+.cb__obj img { mix-blend-mode: multiply; }
+.cb__obj.is-lit { animation: u-land 900ms var(--spring) both; }
+@keyframes u-land { from { opacity: .4; transform: translateY(-16px) rotate(-10deg) scale(.9); } to { opacity: 1; transform: rotate(6deg); } }
+.cb .display { font-size: clamp(48px, 7vw, 96px); }
+.cb .lede { margin: 22px auto 0; }
+.cb__bar { width: 160px; height: 2px; margin: 36px auto 0; background: var(--line); border-radius: 2px; overflow: hidden; }
+.cb__bar span { display: block; height: 100%; width: 40%; background: var(--red); border-radius: 2px; animation: cb-run 1.3s var(--ease) infinite; }
+@keyframes cb-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.cb .btn { margin-top: 36px; }
+</style>
+</head>
+<body>
+<header class="u-nav"><div class="wrap u-nav__in"><a class="u-brand" href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a></div></header>
+<main class="cb"><div class="cb__in" aria-live="polite">
+  <div class="cb__obj" id="obj"><div class="obj__sh"></div><img src="/a/prmonster-monster-512.webp" alt="" width="320" height="320"></div>
+  <h1 class="display" id="h">Opening your <em>brief</em><span class="k">.</span></h1>
+  <p class="lede" id="m">Signing you in and unlocking everything we found.</p>
+  <div class="cb__bar" id="bar" aria-hidden="true"><span></span></div>
+  <div id="act"></div>
+</div></main>
+<script src="/a/ui.js"></script>
+<script>
+(async function () {
+  var $ = PM.$, p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  function fail(head, line) { $("#bar").hidden = true; $("#h").innerHTML = head; $("#m").textContent = line;
+    $("#act").innerHTML = '<a class="btn" href="/account">Get a fresh link <span class="arr">→</span></a>'; }
+  if (p.get("error") || !p.get("access_token")) return fail('This link has <em>expired</em><span class="k">.</span>', "Sign-in links work once and expire quickly. We will send you a fresh one.");
+  var r = await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }) }).catch(function () { return null; });
+  if (!r || !r.ok) return fail('We could not <em>sign you in</em><span class="k">.</span>', "The link may have been used already. Request a new one and it will bring you straight back.");
+  var c = null; try { c = JSON.parse(localStorage.getItem("pm_claim") || "null"); } catch (e) {}
+  $("#obj").classList.add("is-lit"); $("#h").innerHTML = 'You are <em>in</em><span class="k">.</span>';
+  $("#m").textContent = c && c.id ? "Unlocking your brief." : "Taking you to your account.";
+  if (c && c.id && c.t) {
+    var cr = await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
+    localStorage.removeItem("pm_claim");
+    setTimeout(function () { location.replace("/scan/" + c.id + "#t=" + c.t + (cr && cr.ok ? "&u=1" : "")); }, PM.reduce ? 0 : 700);
+    return;
+  }
+  setTimeout(function () { location.replace("/account"); }, PM.reduce ? 0 : 600);
+})();
+</script>
+</body></html>

@@ -15,6 +15,22 @@ for n, t in [("hark.css", "text/css"), ("hark-hero.css", "text/css"), ("hark.js"
              ("favicon-32.png", "image/png"), ("apple-touch-icon.png", "image/png"), ("og-light.png", "image/png")]:
     assets[n] = (t, (SRC / n).read_bytes()); html = html.replace(f'"{n}"', f'"/a/{n}"')
 html = html.replace("<head>", '<head>\n<meta name="robots" content="noindex,nofollow">', 1)
+# Exit transition into the scan theatre: hero folds away, the scan card lifts, then a cross-document View Transition (fade fallback).
+LEAVE = """
+      @view-transition { navigation: auto; }
+      .x-brand { view-transition-name: brand; }
+      .x-site main > *, .x-site .x-foot { transition: opacity 420ms cubic-bezier(.16,1,.3,1), transform 520ms cubic-bezier(.16,1,.3,1), filter 420ms ease; }
+      .x-leaving .x-site main > *:not(#scan), .x-leaving .x-site .x-foot { opacity: 0; transform: translateY(-24px); filter: blur(4px); }
+      .x-leaving #scan .x-hook__head, .x-leaving #scan .x-examples, .x-leaving #scan .x-hook__note, .x-leaving #x-drop { opacity: 0; transform: translateY(-16px); transition: opacity 360ms ease, transform 480ms cubic-bezier(.16,1,.3,1); }
+      .x-leaving #x-scan-form .x-field { transform: scale(.985); border-color: #E8201B; transition: transform 480ms cubic-bezier(.34,1.36,.64,1), border-color 200ms ease; }
+      @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+    </style>"""
+html = html.replace("    </style>", LEAVE, 1)
+html = html.replace('<p class="x-plan__price">$99 <small>/ month</small></p>\n                <p class="x-body">One story a month, placed and tracked.</p>',
+  '<p class="x-plan__price">$25 <small>/ month</small></p>\n                <p class="x-body">Opportunity Radar, pitches drafted for you to approve, profile upgrades and Placement Proof.</p>')
+html = html.replace('<p class="x-plan__price">$199 <small>/ month</small></p>\n                <p class="x-body">Up to three stories a month, plus syndication to partner outlets.</p>',
+  '<p class="x-plan__price">$100 <small>/ month</small></p>\n                <p class="x-body">Everything in Starter, plus autonomous outreach and follow-ups, expert quotes, backlink campaigns and AI-citation tracking.</p>')
+assert "$99" not in html and "$199" not in html, "pricing not replaced"
 old = html[html.index("            timer = setTimeout(function () {"):]
 old = old[:old.index("          });\n        })();") ]
 new = '''            if (file && !input.value.trim()) {
@@ -26,7 +42,10 @@ new = '''            if (file && !input.value.trim()) {
               body: JSON.stringify({ input: input.value.trim() }) })
               .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
               .then(function (x) {
-                if (x.ok && x.j.scan_id && x.j.token) { msg.textContent = "Scanning. Opening your brief…"; location.href = "/scan/" + x.j.scan_id + "#t=" + x.j.token; return; }
+                if (x.ok && x.j.scan_id && x.j.token) { msg.textContent = "Your firm is on it. Opening the scan…";
+                  var go = function () { location.href = "/scan/" + x.j.scan_id + "#t=" + x.j.token; };
+                  if (reduceMotion) { go(); return; }
+                  document.documentElement.classList.add("x-leaving"); setTimeout(go, 520); return; }
                 status.classList.remove("is-running"); status.classList.add("is-done"); btn.disabled = false;
                 msg.textContent = x.status === 429 ? "Too many scans from here right now. Try again in a minute."
                   : x.status === 503 ? "Scans are paused for a moment. Try again shortly."

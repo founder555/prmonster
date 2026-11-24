@@ -1,6 +1,8 @@
 import { makeLlm } from "../lib/llm";
 import { buildStrategy } from "../agents/strategy";
 import { buildArtifact } from "../agents/artifact";
+import { buildPitch } from "../agents/pitch";
+import { redactBrief, type Access } from "../lib/redact";
 import { Hono, type Context } from "hono";
 import { serve } from "inngest/hono";
 import type { Env } from "../env";
@@ -68,24 +70,60 @@ api.post("/scans", async (c) => {
     result_url: `/scan/${row.scan_id}#t=${token}`, trace_id: traceId }, 201, PRIVATE);
 });
 
+type ScanRow = { id: string; state: string; state_reason: string | null; input_raw: string; created_at: string; completed_at: string | null; trace_id: string; owner_user_id: string | null };
+/** Capability access (token in x-scan-token) or owner access (signed-in user who claimed the scan). */
 async function authorizeScan(c: C, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const token = c.req.header("x-scan-token") ?? c.req.query("t");
-  if (!token || token.length < 32) return null;
   const db = new Db(c.env);
-  const rows = await db.rpc<{ id: string; state: string; state_reason: string | null; input_raw: string; created_at: string; completed_at: string | null; trace_id: string }[]>(
-    "scan_by_token", { p_scan: id, p_token_hash: await sha256Hex(token) });
-  return rows[0] ? { db, scan: rows[0] } : null;
+  const token = c.req.header("x-scan-token") ?? c.req.query("t");
+  if (token && token.length >= 32) {
+    const rows = await db.rpc<ScanRow[]>("scan_by_token", { p_scan: id, p_token_hash: await sha256Hex(token) });
+    if (rows[0]) return { db, scan: rows[0], viaToken: true };
+  }
+  const u = await currentUser(c); if (!u) return null;
+  const rows = await db.select<ScanRow>("scans", `id=eq.${id}&owner_user_id=eq.${u.id}&select=id,state,state_reason,input_raw,created_at,completed_at,trace_id,owner_user_id`);
+  return rows[0] ? { db, scan: rows[0], viaToken: false, user: u } : null;
 }
+type Authorized = NonNullable<Awaited<ReturnType<typeof authorizeScan>>> & { user?: { id: string; email: string } };
+/** The viewer's tier for this scan: 'free' only when signed in and the scan is claimed by them. */
+async function accessFor(c: C, a: Authorized): Promise<{ access: Access; signedIn: boolean; claimed: boolean }> {
+  const u = a.user ?? (await currentUser(c));
+  const claimed = !!u && a.scan.owner_user_id === u.id;
+  return { access: claimed ? "free" : "anon", signedIn: !!u, claimed };
+}
+const OWNED = new Set(["owned", "profile", "directory"]);
 
 api.get("/scans/:id", async (c) => {
-  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const [events, briefs] = await Promise.all([
-    a.db.select("scan_events", `scan_id=eq.${a.scan.id}&select=seq,kind,stage,message,data,created_at&order=seq.asc&limit=200`),
-    a.db.select("briefs", `scan_id=eq.${a.scan.id}&select=id,version,state,content,created_at&order=version.desc&limit=1`),
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const [events, briefs, ev, v] = await Promise.all([
+    a.db.select<{ seq: number; kind: string; stage: string; message: string; data: any; created_at: string }>("scan_events", `scan_id=eq.${a.scan.id}&select=seq,kind,stage,message,data,created_at&order=seq.asc&limit=200`),
+    a.db.select<{ id: string; version: number; state: string; content: any; created_at: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id,version,state,content,created_at&order=version.desc&limit=1`),
+    a.db.select<{ kind: string; entity_match: string; desk_jobs: { desk_id: string } | null; sources: { url: string; domain: string | null; origin_class: string | null } | null }>("evidence_items",
+      `scan_id=eq.${a.scan.id}&select=kind,entity_match,desk_jobs(desk_id),sources(url,domain,origin_class)&limit=500`),
+    accessFor(c, a),
   ]);
-  const { trace_id: _t, ...scan } = a.scan;
-  return c.json({ scan, events, brief: briefs[0] ?? null }, 200, PRIVATE);
+  const brief = briefs[0] ?? null;
+  // Live counters: verified-shaped evidence as it lands; once the brief exists, its verified counts win.
+  const ok = ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched");
+  const subjHost = (() => { try { return new URL(a.scan.input_raw.startsWith("http") ? a.scan.input_raw : `https://${a.scan.input_raw}`).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  const hostOf = (u?: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
+  const sec = brief?.content?.sections;
+  const coverage: { url?: string }[] = sec ? sec.coverage ?? [] : ok.filter((e) => e.desk_jobs?.desk_id === "coverage" && !OWNED.has(e.sources?.origin_class ?? "")).map((e) => ({ url: e.sources?.url }));
+  const outlets = [...new Set(coverage.map((x) => hostOf(x.url)).filter((h) => h && h !== subjHost))].slice(0, 12);
+  const live = {
+    mentions: coverage.length,
+    profiles: sec ? (sec.presence ?? []).length : ok.filter((e) => e.desk_jobs?.desk_id === "coverage" && OWNED.has(e.sources?.origin_class ?? "")).length,
+    work: sec ? (sec.work ?? []).length : ok.filter((e) => e.desk_jobs?.desk_id === "work_evidence").length,
+    matched: brief?.content?.strategy ? (brief.content.strategy.destinations ?? []).length : null,
+    outlets,
+  };
+  const { id, state, state_reason, input_raw, created_at, completed_at } = a.scan;
+  return c.json({
+    scan: { id, state, state_reason, input_raw, created_at, completed_at },
+    events: events.map((e) => ({ seq: e.seq, kind: e.kind, stage: e.stage, message: e.message, data: e.data?.state ? { state: e.data.state } : {}, created_at: e.created_at })),
+    live, access: v.access, locked: v.access !== "paid", viewer: { signed_in: v.signedIn, claimed: v.claimed },
+    brief: brief ? { id: brief.id, version: brief.version, state: brief.state, created_at: brief.created_at, content: redactBrief(brief.content, v.access) } : null,
+  }, 200, PRIVATE);
 });
 
 /** Server-sent events: streams new scan_events after Last-Event-ID; client reconnects (EventSource does it automatically). */
@@ -163,21 +201,50 @@ api.post("/scans/:id/strategy", async (c) => {
   return c.json(r, r.ok ? 200 : 502, PRIVATE);
 });
 api.post("/scans/:id/direction", async (c) => {
-  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `artifact:${c.req.param("id")}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if ((await accessFor(c, a)).access === "anon") return c.json({ error: "save_required" }, 403, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `artifact:${a.scan.id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
   const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
-  const index = Number(body.index); if (!Number.isInteger(index) || index < 0 || index > 2) return c.json({ error: "bad_direction" }, 400, PRIVATE);
-  const db = new Db(c.env);
-  const [b] = await db.select<{ id: string }>("briefs", `scan_id=eq.${c.req.param("id")}&select=id&order=version.desc&limit=1`);
+  const index = Number(body.index ?? 0); if (index !== 0) return c.json({ error: "upgrade_required" }, 402, PRIVATE); // free tier: first angle only
+  const [b] = await a.db.select<{ id: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id&order=version.desc&limit=1`);
   if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
-  const r = await buildArtifact(db, makeLlm(c.env), b.id, index);
+  const r = await buildArtifact(a.db, makeLlm(c.env), b.id, index);
   return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
+});
+api.post("/scans/:id/pitch", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if ((await accessFor(c, a)).access === "anon") return c.json({ error: "save_required" }, 403, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `pitch:${a.scan.id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
+  const index = Number(body.index ?? 0); if (index !== 0) return c.json({ error: "upgrade_required" }, 402, PRIVATE); // free tier: first destination only
+  const [b] = await a.db.select<{ id: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id&order=version.desc&limit=1`);
+  if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
+  const r = await buildPitch(a.db, makeLlm(c.env), b.id, index);
+  if (r.ok) await audit(a.db, { actor: `user:${a.scan.owner_user_id}`, action: "pitch.drafted", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
+  return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
+});
+api.post("/waitlist", async (c) => {
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `waitlist:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const b = await c.req.json<{ plan?: string; email?: string; scan_id?: string }>().catch(() => ({} as Record<string, string | undefined>));
+  if (b.plan !== "starter" && b.plan !== "pro") return c.json({ error: "bad_plan" }, 400, PRIVATE);
+  const u = await currentUser(c);
+  const email = (u?.email ?? b.email ?? "").trim().toLowerCase();
+  if (!validEmail(email)) return c.json({ error: "email_invalid" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  let scanId: string | null = null;
+  if (u && b.scan_id && /^[0-9a-f-]{36}$/.test(b.scan_id)) { const r = await db.select<{ id: string }>("scans", `id=eq.${b.scan_id}&owner_user_id=eq.${u.id}&select=id`); scanId = r[0]?.id ?? null; }
+  try { await db.insert("upgrade_intents", { user_id: u?.id ?? null, email, plan: b.plan, scan_id: scanId, source: scanId ? "brief" : "web" }); }
+  catch (e) { if (!(e instanceof DbError && e.code === "23505")) throw e; }
+  await audit(db, { actor: u ? `user:${u.id}` : "visitor", action: "upgrade.intent", entity: "plan", entity_id: undefined, detail: { plan: b.plan } });
+  return c.json({ ok: true, message: "You're on the list. We'll open your firm shortly." }, 200, PRIVATE);
 });
 api.post("/scans/:id/claim", async (c) => {
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
   const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
   const verified = a.scan.input_raw ? emailMatchesHost(u.email, a.scan.input_raw.startsWith("http") ? a.scan.input_raw : `https://${a.scan.input_raw}`) : false;
   try {
+    if (!a.viaToken) return c.json({ ok: true, verified, subject_owned: false, already: true }, 200, PRIVATE);
     const [r] = await a.db.rpc<{ scan_id: string; subject_id: string | null; subject_owned: boolean }[]>("claim_scan",
       { p_scan: a.scan.id, p_token_hash: await sha256Hex(c.req.header("x-scan-token") ?? c.req.query("t") ?? ""), p_user: u.id, p_verified: verified });
     return c.json({ ok: true, verified, subject_owned: r?.subject_owned ?? false }, 200, PRIVATE);
