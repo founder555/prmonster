@@ -129,7 +129,7 @@
 .grid3 { grid-template-columns: 1fr; } }
 .dcard { padding: 28px; min-height: 340px; display: flex; flex-direction: column; gap: 14px; transition: transform 360ms var(--ease), box-shadow 360ms var(--ease); }
 .dcard.is-full { grid-column: span 2; }
-@media (max-width: 960px) { .dcard.is-full { grid-column: auto; } }
+@media (max-width: 960px) { .dcard.is-full { grid-column: auto; } .dcard { min-height: 260px; } }
 .dcard__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dcard__n { font: 400 15px/1 var(--serif); color: var(--faint); }
 .dcard h3 { font: 400 clamp(30px, 2.8vw, 40px)/1.02 var(--serif); letter-spacing: -.015em; margin: 6px 0 0; }
@@ -220,7 +220,7 @@
 /* Save sheet */
 .save { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 340px); gap: 18px; align-items: center; padding: 14px 14px 14px 18px; }
 .save__mon { width: 64px; height: 64px; position: relative; }
-.save__mon img { width: 100%; mix-blend-mode: multiply; }
+.save__mon img { width: 100%; }
 .save h2 { font: 400 26px/1.05 var(--serif); margin: 0; letter-spacing: -.01em; }
 .save p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .save .field-msg { margin: 6px 0 0 18px; min-height: 0; }
@@ -272,7 +272,7 @@ body.has-sheet { padding-bottom: 150px; }
           <div class="obj o-mic" data-for="opportunity"><div class="obj__sh"></div><img src="/a/obj-mic-hd.webp" alt="" width="600" height="1067"></div>
           <div class="obj o-seal" data-for="identity"><div class="obj__sh"></div><img src="/a/obj-verified-hd.webp" alt="" width="700" height="740"></div>
           <div class="obj o-link" data-for="work_evidence"><div class="obj__sh"></div><img src="/a/obj-link-hd.webp" alt="" width="760" height="761"></div>
-          <div class="obj o-mon" data-for="comparable"><div class="obj__sh"></div><img src="/a/prmonster-monster-512.webp" alt="" width="320" height="320"></div>
+          <div class="obj obj--alpha o-mon" data-for="comparable"><div class="obj__sh"></div><img src="/a/prmonster-monster-512.webp" alt="" width="320" height="320"></div>
         </div>
         <div class="seen"><p class="seen__l">Seen on</p><ul id="seen"><li class="is-empty">Listening…</li></ul></div>
       </div>

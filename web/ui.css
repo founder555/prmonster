@@ -18,7 +18,7 @@
 html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 html, body { overflow-x: clip; }
 body { margin: 0; background: var(--white); color: var(--ink); font: 400 16px/1.6 var(--sans); }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
@@ -120,6 +120,7 @@ button { font: inherit; color: inherit; }
 /* 3D objects (Concept C) */
 .obj { position: absolute; mix-blend-mode: multiply; user-select: none; -webkit-user-drag: none; pointer-events: none; transition: filter 900ms var(--ease), opacity 900ms var(--ease), transform 900ms var(--spring); }
 .obj img { width: 100%; height: auto; mix-blend-mode: multiply; }
+.obj--alpha, .obj--alpha img { mix-blend-mode: normal; }
 .obj__sh { position: absolute; left: 16%; right: 16%; bottom: -4%; height: 16%; border-radius: 50%; background: rgba(232,32,27,.12); filter: blur(30px); }
 
 /* Bottom sheet + modal */
