@@ -8,7 +8,7 @@
 <link rel="icon" href="/a/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="/a/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 /* One accent, one family, two weights (400/500), three sizes per screen: --d display, --b body, --s small. */
 :root {
@@ -214,6 +214,71 @@ img { display: block; max-width: 100%; }
   .sheet { padding: 28px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
   .next .btn, .draft .btn { width: 100%; }
 }
+
+/* ===== Scan screen in the Lovable build's style (Sam 2026-11-25): step bar, radar pulse, light+bold headline with red full stop, bordered result cards with skeletons, cream sign-up card beside them ===== */
+[hidden] { display: none !important; }
+.lv { padding-top: 24px; padding-bottom: 120px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 22px; flex-wrap: wrap; font-size: var(--s); color: var(--muted); }
+.steps li { display: flex; align-items: center; gap: 9px; }
+.steps i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; box-shadow: inset 0 0 0 1px #d9d6d1; color: var(--muted); }
+.steps .on { color: var(--ink); }
+.steps .on i { box-shadow: inset 0 0 0 1.5px var(--red); color: var(--red); }
+.steps .ok i { background: var(--ink); box-shadow: none; color: #fff; }
+.steps .ok i::before { content: ""; width: 9px; height: 5px; border: solid #fff; border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
+.steps .ok i { font-size: 0; }
+.lv__grid { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1fr) 426px; gap: 56px; align-items: start; }
+.lv__grid.solo { grid-template-columns: minmax(0, 640px); }
+.lt { font-size: clamp(36px, 3.6vw, 52px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 300; margin: 0; text-wrap: balance; }
+.lt b { font-weight: 600; }
+.lt .k { font-weight: 600; }
+.lv__sub { margin-top: 18px; color: var(--body); max-width: 560px; }
+.radar { position: relative; width: 120px; height: 120px; margin: 0 0 32px; }
+.radar::before, .radar::after, .radar span { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid #f0d5d3; }
+.radar::after { inset: 24px; border-color: #f5c9c6; }
+.radar span { inset: 48px; border: 0; background: var(--red); animation: rdot 1.6s var(--ease) infinite; }
+.radar em { position: absolute; inset: 48px; border-radius: 50%; border: 1.5px solid var(--red); animation: rping 1.6s var(--ease) infinite; }
+@keyframes rping { from { transform: scale(1); opacity: .7; } to { transform: scale(5); opacity: 0; } }
+@keyframes rdot { 0%, 100% { transform: scale(1); } 50% { transform: scale(.82); } }
+.lv__intro { padding-top: 64px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.lv__intro .lv__sub { color: var(--muted); }
+.doms { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; }
+.doms span { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--s); color: var(--body); }
+.doms img { width: 14px; height: 14px; border-radius: 3px; }
+.cards { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; background: var(--paper); }
+.card.new { animation: rise 520ms var(--ease) both; }
+.card p { margin: 0; }
+.card .t { font-weight: 500; }
+.card .t a { text-decoration: underline; text-decoration-color: rgba(17,17,17,.2); text-underline-offset: 4px; }
+.card .t a:hover { text-decoration-color: var(--red); }
+.card .s { margin-top: 6px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.card .s img { width: 14px; height: 14px; border-radius: 3px; }
+.card.us { background: #fbfaf8; }
+.card.sk { padding: 24px 22px; }
+.card.sk i { display: block; height: 10px; border-radius: 6px; background: linear-gradient(90deg, #f1efeb 0%, #f8f7f4 50%, #f1efeb 100%); background-size: 200% 100%; animation: shim 1.4s linear infinite; }
+.card.sk i + i { margin-top: 12px; width: 42%; }
+.card.sk i:first-child { width: 72%; }
+@keyframes shim { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.gate { background: #faf9f7; border: 1px solid var(--line); border-radius: 22px; padding: 32px; position: sticky; top: 24px; }
+.gate h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 300; margin: 0; }
+.gate h2 b { font-weight: 600; }
+.gate ul { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }
+.gate li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: var(--s); line-height: 1.5; color: var(--body); }
+.gate li::before { content: ""; width: 10px; height: 5px; margin: 6px 0 0 3px; border: solid var(--red); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
+.gate form { margin-top: 24px; display: grid; gap: 10px; }
+.gate input { height: 50px; border: 1px solid #e2dfda; border-radius: 999px; background: #fff; padding: 0 20px; font-size: 16px; outline: 0; transition: border-color .2s ease; }
+.gate input:focus { border-color: var(--ink); }
+.gate .btn { width: 100%; height: 50px; font-size: 16px; }
+.gate .fine { margin-top: 16px; color: var(--muted); }
+.gate .box__msg { margin: 0; }
+.lv__next { margin-top: 28px; }
+@media (max-width: 960px) {
+  .lv__grid { grid-template-columns: 1fr; gap: 32px; }
+  .gate { position: static; padding: 24px; }
+  .gate h2 { font-size: 26px; }
+  .lv__intro { padding-top: 32px; }
+  .steps { gap: 14px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -354,13 +419,29 @@ img { display: block; max-width: 100%; }
   function post(path, body) { var t = token(); return fetch("/api/scans/" + scanId() + path, { method: "POST", credentials: "same-origin", headers: Object.assign({ "content-type": "application/json" }, t ? { "x-scan-token": t } : {}), body: JSON.stringify(body || {}) }); }
   function nav(html) { document.getElementById("navr").innerHTML = html; }
 
-  function renderScanShell(d) {
-    var subj = d.scan.input;
-    document.title = subj + " — PRmonster";
-    app.innerHTML = '<section class="scr" id="scr"><div class="head"><h1 class="d" id="h1">' + esc(subj) + '</h1><p class="b head__sub" id="sub">Your PR team is on it.</p></div>' +
-      '<div class="next" id="next" hidden></div><p class="s status" id="status"></p><p class="b teaser" id="teaser" hidden></p><ol class="feed" id="feed"></ol><div class="working" id="working"><span class="pulse"></span><p class="b" id="wline">Working.</p></div></section>';
-    shown = {}; queue = [];
+  function short(u) { return String(u || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""); }
+  function steps(d) {
+    var signed = !!(me && me.email) || (d && d.viewer && d.viewer.signed_in), done = d && d.stage === "done";
+    var cur = done ? (signed ? 3 : 1) : (signed ? 2 : 0);
+    var names = ["Scan", "Sign in", "Confirm", "Brief"];
+    if (d && d.stage === "waiting") cur = signed ? 2 : 0;
+    return '<ol class="steps" aria-label="Progress">' + names.map(function (n, i) {
+      var st = i < cur || (i === 0 && done) || (i === 1 && signed) ? "ok" : i === cur ? "on" : "";
+      if (i === 2 && cur >= 2) st = done ? "ok" : "on";
+      return '<li class="' + st + '"' + (st === "on" ? ' aria-current="step"' : "") + "><i>" + (i + 1) + "</i>" + n + "</li>";
+    }).join("") + "</ol>";
   }
+  function renderScanShell(d) {
+    var subj = short(d.scan.input);
+    document.title = subj + " — PRmonster";
+    app.innerHTML = '<section class="lv" id="scr"><div id="steps">' + steps(d) + '</div>' +
+      '<div class="lv__intro" id="intro"><div class="radar" aria-hidden="true"><em></em><span></span></div><h1 class="lt">Looking for <b>' + esc(subj) + '</b><span class="k">.</span></h1><p class="b lv__sub" id="wline0">Reading the open web…</p></div>' +
+      '<div class="lv__grid" id="grid" hidden><div><h1 class="lt" id="h1"></h1><p class="b lv__sub" id="sub"></p><div class="doms" id="doms"></div>' +
+      '<div class="lv__next" id="next" hidden></div><ol class="cards" id="feed"></ol><ol class="cards" id="skel" aria-hidden="true"><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li></ol>' +
+      '<p class="s m status" id="status" style="margin-top:20px"></p><p class="b teaser" id="teaser" hidden></p><div id="working" hidden><p id="wline"></p></div></div><aside id="gatebox"></aside></div></section>';
+    shown = {}; queue = []; doms = {};
+  }
+  var doms = {};
   function stageLine(stage) {
     var w = ["Researching", "Shaping", "Matching"], i = stage === "shaping" ? 1 : stage === "matching" ? 2 : stage === "done" ? 3 : 0;
     return w.map(function (x, k) { return '<span class="' + (k === i ? "on" : "") + '">' + x + "</span>"; }).join('<span class="dot">·</span>');
@@ -372,7 +453,15 @@ img { display: block; max-width: 100%; }
     $("#status").innerHTML = "<span>" + stageLine(d.stage) + '</span><span id="clock">' + ago(el) + "</span>";
     if (!clock) clock = setInterval(function () { var c = $("#clock"); if (c && S && S.stage !== "done") c.textContent = ago(Date.now() - startedAt); }, 1000);
     var long = el > 90000 && d.stage !== "done";
-    $("#sub").textContent = d.stage === "done" ? "Your PR team finished your brief." : long ? "Still going. " + (d.stage === "matching" ? "Matching takes longest — we check each place really fits you." : "There's a lot to read about you, which is good news.") : "Your PR team is on it.";
+    var subj = short(d.scan.input), nd = Object.keys(doms).length;
+    $("#steps").innerHTML = steps(d);
+    $("#h1").innerHTML = d.stage === "done" ? "Your brief is <b>ready</b><span class=\"k\">.</span>" : nd ? "We found <b>" + nd + (nd === 1 ? " place</b> that mentions " : " places</b> that mention ") + "<b>" + esc(subj) + '</b><span class="k">.</span>' : "Reading about <b>" + esc(subj) + '</b><span class="k">.</span>';
+    $("#sub").textContent = d.stage === "done" ? "Every line below links to where we found it." : long ? (d.stage === "matching" ? "Still going. Matching takes longest, we check each place really fits you." : "Still going. There's a lot to read about you, which is good news.") : (WORK[d.stage] || "Your PR team is on it.") + " Next, we match you to places that feature people like you.";
+    $("#skel").hidden = d.stage === "done";
+    var signed = !!(me && me.email) || d.viewer.signed_in;
+    $("#grid").classList.toggle("solo", signed && !gateSent);
+    if (!signed && !$("#gate")) renderGate();
+    if (signed && $("#gate") && !gateSent) $("#gatebox").innerHTML = "";
     var t = $("#teaser");
     if (d.teaser) {
       t.hidden = false;
@@ -386,17 +475,21 @@ img { display: block; max-width: 100%; }
   }
   function dripOne() {
     var it = queue.shift(); if (!it) { if (S && S.stage === "done") showDone(); return; }
-    var li = document.createElement("li"); li.className = "fi" + (reduce ? "" : " new");
+    var li = document.createElement("li"); li.className = "card" + (it.domain ? "" : " us") + (reduce ? "" : " new");
     var at = it.at ? ago(new Date(it.at) - new Date(S.scan.started_at)) : "";
-    li.innerHTML = fav(it.domain) + '<div><p class="b">' + esc(it.text) + '</p><p class="s">' + (it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.domain) + " ↗</a> · " : "") + at + "</p></div>";
+    var ic = it.domain ? '<img src="https://www.google.com/s2/favicons?sz=32&domain=' + encodeURIComponent(it.domain) + '" alt="">' : "";
+    li.innerHTML = '<p class="b t">' + (it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.text) + "</a>" : esc(it.text)) + '</p><p class="s">' + ic + (it.domain ? esc(it.domain) + " · " : "PRmonster · ") + at + "</p>";
     $("#feed").appendChild(li);
+    if (it.domain && !doms[it.domain]) { doms[it.domain] = 1; var c = document.createElement("span"); c.innerHTML = ic + esc(it.domain); $("#doms").appendChild(c); if (S) { var nd = Object.keys(doms).length; $("#h1").innerHTML = "We found <b>" + nd + (nd === 1 ? " place</b> that mentions " : " places</b> that mention ") + "<b>" + esc(short(S.scan.input)) + '</b><span class="k">.</span>'; } }
+    if ($("#intro") && !$("#intro").hidden && $("#feed").children.length >= 2) { swap(function () { $("#intro").hidden = true; $("#grid").hidden = false; }); }
     var n = $("#feed").children.length;
-    if (n >= 3 && S && !S.viewer.signed_in && !sheetDismissed && !sheetMode) openSignIn("feed");
+
     if (!queue.length && S && S.stage === "done") showDone();
   }
   function showDone() {
     var nx = $("#next"); if (!nx || nx.innerHTML) return;
     if (S.found === 0) { renderNothing(S); return; }
+    if ($("#intro")) { $("#intro").hidden = true; $("#grid").hidden = false; }
     nx.hidden = false; nx.innerHTML = '<button class="btn" id="open">Open your press brief</button>';
     $("#open").onclick = function () { swap(function () { window.scrollTo(0, 0); renderBrief(S); }); };
   }
@@ -520,12 +613,31 @@ img { display: block; max-width: 100%; }
       }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
     };
   }
+  var gateSent = false;
+  function renderGate() {
+    var gb = $("#gatebox"); if (!gb) return;
+    gb.innerHTML = '<div class="gate" id="gate"><h2 id="gate-t">Your brief is<br><b>one step</b> away<span class="k">.</span></h2><ul><li>Your team keeps working while you check your inbox</li><li>See every place that could feature you, with why</li><li>Your first pitch, drafted from your own words</li></ul>' +
+      '<form id="si" novalidate><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="Email"><button class="btn" type="submit">Save my brief</button><p class="s m box__msg" role="status"></p></form><p class="s fine">Free. We email you a sign-in link, no password.</p></div>';
+    $("#si").onsubmit = function (e) {
+      e.preventDefault(); var em = $("#si-in").value.trim(), m = $("#si .box__msg"), bt = $("#si button");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { m.textContent = "That email doesn't look right."; return; }
+      bt.disabled = true;
+      try { localStorage.setItem("pm_claim", JSON.stringify({ id: scanId(), t: token(), v: 3 })); } catch (x) {}
+      fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) }).then(function (r) {
+        if (!r.ok) { bt.disabled = false; m.textContent = r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn't send that. Try again."; return; }
+        gateSent = true;
+        $("#gate").innerHTML = '<h2>Check your<br><b>inbox</b><span class="k">.</span></h2><p class="s m" style="margin-top:16px">We sent a link to ' + esc(em) + '. Open it on this device and this page carries on by itself, right where it was.</p><p style="margin-top:8px"><button class="tlink" id="si-re">Use a different email</button></p>';
+        $("#si-re").onclick = function () { gateSent = false; renderGate(); };
+        waitForSignIn();
+      }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
+    };
+  }
   var waitT = null;
   function waitForSignIn() {
     clearTimeout(waitT);
     waitT = setTimeout(function () { loadMe().then(function (j) {
       if (!j) return waitForSignIn();
-      post("/claim").catch(function () {}).then(function () { closeSheet(); renderNav(); return apiGet(); }).then(function (nd) { if (!nd) return; S = nd; if (nd.stage === "done" && $(".meta")) renderBrief(nd); else tick(); });
+      post("/claim").catch(function () {}).then(function () { closeSheet(); renderNav(); gateSent = false; var gb = $("#gatebox"); if (gb) gb.innerHTML = ""; var g = $("#grid"); if (g) g.classList.add("solo"); return apiGet(); }).then(function (nd) { if (!nd) return; S = nd; if (nd.stage === "done" && $(".meta")) renderBrief(nd); else tick(); });
     }); }, 3000);
   }
   function renderNav() { nav(me && me.email ? '<span class="s m">' + esc(me.email) + "</span>" : ""); }
