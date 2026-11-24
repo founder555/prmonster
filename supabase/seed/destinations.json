@@ -1,0 +1,737 @@
+[
+ {
+  "n": 1,
+  "section": "A. Requests and expert-source supply",
+  "name": "Qwoted",
+  "url": "https://www.qwoted.com/pricing/",
+  "classes": [
+   "E",
+   "D"
+  ],
+  "fit": "human experts across business, finance, consumer and professional beats",
+  "access": "Basic 2 pitches/month with 2-hour delay; Pro $149.99/month or $1,188/year observed. **AI-written pitches prohibited; human-only lane.**",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 2,
+  "section": "A. Requests and expert-source supply",
+  "name": "HARO",
+  "url": "https://www.connectively.us/compare/connectively-vs-haro",
+  "classes": [
+   "E"
+  ],
+  "fit": "E supply: broad journalist requests in weekday email digests",
+  "access": "Free; up to three weekday digests. External automation unknown",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 3,
+  "section": "A. Requests and expert-source supply",
+  "name": "Connectively",
+  "url": "https://www.connectively.us/compare/connectively-vs-haro",
+  "classes": [
+   "E",
+   "C",
+   "D"
+  ],
+  "fit": "E/C/D supply: real-time requests, publisher questions, expert profiles",
+  "access": "Free 3 answers/month; paid from $19/month observed. External automation unknown",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 4,
+  "section": "A. Requests and expert-source supply",
+  "name": "Featured",
+  "url": "https://featured.com/pricing",
+  "classes": [
+   "R"
+  ],
+  "fit": "Research/workflow supply across PR routes; not itself an earned placement",
+  "access": "Free; Lite $39, Pro $99, Pro+ $299 monthly observed. Native AI features do not grant third-party bot rights",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 5,
+  "section": "A. Requests and expert-source supply",
+  "name": "SourceBottle",
+  "url": "https://www.sourcebottle.com/pricing.asp",
+  "classes": [
+   "E",
+   "D"
+  ],
+  "fit": "Australian/consumer/small-business requests and expert listing",
+  "access": "Free profile/alerts; human pitching service $25/pitch or $65/month observed, currency must be checked",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 6,
+  "section": "A. Requests and expert-source supply",
+  "name": "MentionMatch",
+  "url": "https://mentionmatch.com/",
+  "classes": [
+   "E",
+   "C"
+  ],
+  "fit": "E/C supply: practitioner examples for B2B writers, frequently brand publications",
+  "access": "Fee unknown; launch messaging remains, verify actual activity. Old Help a B2B Writer alias",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 7,
+  "section": "A. Requests and expert-source supply",
+  "name": "Source of Sources",
+  "url": "https://www.sourceofsources.com/",
+  "classes": [
+   "E"
+  ],
+  "fit": "E supply: broad journalist queries",
+  "access": "Free; off-topic replies may result in removal. Automation unknown",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 8,
+  "section": "A. Requests and expert-source supply",
+  "name": "ResponseSource enquiries",
+  "url": "https://www.responsesource.com/pr/pricing/",
+  "classes": [
+   "E"
+  ],
+  "fit": "E supply: UK category-specific journalist enquiries",
+  "access": "From \u00a3625/category/year, subject to quotation/footnotes. Automation unknown",
+  "channel_type": "expert_request",
+  "restricted": false
+ },
+ {
+  "n": 9,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "MatchMaker.fm",
+  "url": "https://www.matchmaker.fm/",
+  "classes": [
+   "E",
+   "D"
+  ],
+  "fit": "guest/show matching for genuine specialist expertise",
+  "access": "Profile is not an interview; fee and third-party automation unknown",
+  "channel_type": "podcast_editorial",
+  "restricted": false
+ },
+ {
+  "n": 10,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "PodMatch",
+  "url": "https://www.podmatch.com/pricing",
+  "classes": [
+   "E",
+   "D"
+  ],
+  "fit": "guest/host matching across business/personal interests",
+  "access": "Paid plan details require checking; amounts not reliably established. Host decides",
+  "channel_type": "podcast_editorial",
+  "restricted": false
+ },
+ {
+  "n": 11,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "Podcast Guests",
+  "url": "https://podcastguests.com/faqs/",
+  "classes": [
+   "E",
+   "D"
+  ],
+  "fit": "request newsletter and expert directory",
+  "access": "Free for hosts; guest directory options paid, amount unknown. Platform forbids either side charging for appearances",
+  "channel_type": "podcast_editorial",
+  "restricted": false
+ },
+ {
+  "n": 12,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "Muck Rack database",
+  "url": "https://muckrack.com/journalist-database",
+  "classes": [
+   "D"
+  ],
+  "fit": "Discovery, not submission: beats, current work and stated preferences",
+  "access": "Commercial access; API/display/resale permissions require a contract",
+  "channel_type": "podcast_editorial",
+  "restricted": false
+ },
+ {
+  "n": 13,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "Sifted",
+  "url": "https://sifted.eu/pitch-your-story",
+  "classes": [
+   "E",
+   "C"
+  ],
+  "fit": "European startup reporting and opinion",
+  "access": "Use actual beat/rules; separate commercial partnerships. Fee/automation unknown",
+  "channel_type": "podcast_editorial",
+  "restricted": false
+ },
+ {
+  "n": 14,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "TechCrunch contact",
+  "url": "https://techcrunch.com/contact-us/",
+  "classes": [
+   "E"
+  ],
+  "fit": "E restricted: genuine news tips, **not a general guest-post route**",
+  "access": "Current page explicitly: \u201cWe do not accept pitches or guest post submissions.\u201d Disable general-contact pitch/guest-post workflow; any distinct invited route needs its own evidence",
+  "channel_type": "podcast_editorial",
+  "restricted": true
+ },
+ {
+  "n": 15,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "ProPublica tips",
+  "url": "https://www.propublica.org/tips/",
+  "classes": [
+   "E"
+  ],
+  "fit": "E restricted: significant evidence of injustice/abuse of power",
+  "access": "Not general promotion, story ideas or freelance pitches; sensitive human-review lane",
+  "channel_type": "podcast_editorial",
+  "restricted": true
+ },
+ {
+  "n": 16,
+  "section": "B. Podcasts, newsletters and editorial discovery",
+  "name": "Reuters secure tips",
+  "url": "https://www.reuters.com/investigates/special-report/tips/",
+  "classes": [
+   "E"
+  ],
+  "fit": "E restricted: significant public-interest evidence",
+  "access": "Do not send press releases through secure tips; not routine PR supply",
+  "channel_type": "podcast_editorial",
+  "restricted": true
+ },
+ {
+  "n": 17,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Harvard Business Review",
+  "url": "https://hbr.org/guidelines-for-authors",
+  "classes": [
+   "C",
+   "E"
+  ],
+  "fit": "original evidence-backed management ideas",
+  "access": "Highly selective; fee unknown; automation unknown",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 18,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Smashing Magazine",
+  "url": "https://www.smashingmagazine.com/write-for-us/",
+  "classes": [
+   "C",
+   "E"
+  ],
+  "fit": "substantive web/design/accessibility lessons",
+  "access": "Outline and original expertise; accepted work has honorarium. Automation unknown",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 19,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "The Conversation",
+  "url": "https://theconversation.com/become-an-author",
+  "classes": [
+   "C",
+   "E"
+  ],
+  "fit": "research-led public explanation",
+  "access": "Current qualifying university/research affiliation; supervised PhD eligibility under rules; not generic founder contribution",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 20,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Entrepreneur Leadership Network",
+  "url": "https://www.entrepreneur.com/leadership-network",
+  "classes": [],
+  "fit": "**Paid C**, not independent reporting about member",
+  "access": "Free application; annual fee after acceptance, amount unknown",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 21,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "HackerNoon",
+  "url": "https://help.hackernoon.com/using-hacker-noon",
+  "classes": [
+   "C"
+  ],
+  "fit": "C/community: original tech stories with editorial review",
+  "access": "Free account for draft submission; sponsorship separate. External automation unknown",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 22,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "DEV/Forem API",
+  "url": "https://developers.forem.com/api/v1",
+  "classes": [
+   "O"
+  ],
+  "fit": "O/community: useful engineering tutorials and examples",
+  "access": "Authenticated article operations documented; account/community policy still required",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 23,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Hashnode",
+  "url": "https://hashnode.com/",
+  "classes": [
+   "O"
+  ],
+  "fit": "technical author publication",
+  "access": "Free hosted blog; paid capabilities vary. Advertised API/agent capabilities need exact write-scope check",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 24,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Substack",
+  "url": "https://substack.com/signup?staff_contact_id=10",
+  "classes": [
+   "O"
+  ],
+  "fit": "customer's own newsletter and web archive",
+  "access": "Free publishing; paid subscriptions 10% platform fee plus transaction fees observed; external automation unknown",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 25,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Ghost publishing API",
+  "url": "https://docs.ghost.org/admin-api/posts/publishing-a-post",
+  "classes": [
+   "O"
+  ],
+  "fit": "owned publication/newsletter",
+  "access": "Authenticated publishing documented; hosting costs separate",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 26,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "WordPress.com",
+  "url": "https://wordpress.com/free/",
+  "classes": [
+   "O"
+  ],
+  "fit": "owned evidence/resources/author site",
+  "access": "Free tier with paid upgrades; validate authorized API operation separately",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 27,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "GitHub Pages",
+  "url": "https://docs.github.com/en/pages/quickstart",
+  "classes": [
+   "O"
+  ],
+  "fit": "O/project: genuine project documentation and research companion sites",
+  "access": "Documented repository deployment; plan/usage limits and commercial eligibility required; not a link farm",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 28,
+  "section": "C. Contributions and creator/author publishing",
+  "name": "Instructables",
+  "url": "https://www.instructables.com/create/",
+  "classes": [
+   "O"
+  ],
+  "fit": "O/community: genuine DIY/hardware/craft process",
+  "access": "Original process images/material; account required, fee unknown; not generic advertisement",
+  "channel_type": "contribution_publishing",
+  "restricted": false
+ },
+ {
+  "n": 29,
+  "section": "D. Citable research evidence",
+  "name": "Zenodo",
+  "url": "https://help.zenodo.org/docs/get-started/quickstart/",
+  "classes": [
+   "R"
+  ],
+  "fit": "genuine research, datasets, software with metadata/DOI",
+  "access": "Account and rights; reviewed route does not establish automation permission",
+  "channel_type": "research_deposit",
+  "restricted": false
+ },
+ {
+  "n": 30,
+  "section": "D. Citable research evidence",
+  "name": "Figshare",
+  "url": "https://info.figshare.com/researchers/",
+  "classes": [
+   "R"
+  ],
+  "fit": "real outputs with provenance and licensing",
+  "access": "Free individual repository, 20 GB observed; exact API/limits need preflight",
+  "channel_type": "research_deposit",
+  "restricted": false
+ },
+ {
+  "n": 31,
+  "section": "D. Citable research evidence",
+  "name": "arXiv endorsement",
+  "url": "https://info.arxiv.org/help/endorsement.html",
+  "classes": [
+   "R"
+  ],
+  "fit": "appropriate scholarly preprints",
+  "access": "Endorsement for first/new-category submissions may apply; moderation; no promotional PDFs",
+  "channel_type": "research_deposit",
+  "restricted": false
+ },
+ {
+  "n": 32,
+  "section": "E. Local and professional presence",
+  "name": "Google Business Profile eligibility",
+  "url": "https://support.google.com/business/answer/13763036?hl=en",
+  "classes": [
+   "D"
+  ],
+  "fit": "real qualifying storefront/service-area business",
+  "access": "Generally in-person customer contact; online-only/lead-generation businesses ineligible except stated cases. API approval separate",
+  "channel_type": "local_directory",
+  "restricted": false
+ },
+ {
+  "n": 33,
+  "section": "E. Local and professional presence",
+  "name": "Bing for Business",
+  "url": "https://www.bing.com/forbusiness",
+  "classes": [
+   "D"
+  ],
+  "fit": "accurate local listing",
+  "access": "Free, verification; native import not general third-party bot permission",
+  "channel_type": "local_directory",
+  "restricted": false
+ },
+ {
+  "n": 34,
+  "section": "E. Local and professional presence",
+  "name": "Yelp claim",
+  "url": "https://biz.yelp.com/support-center/Yelp_Business_Page/Getting_Started/How-do-I-claim-a-business-page/en-US",
+  "classes": [
+   "D"
+  ],
+  "fit": "real local business",
+  "access": "Claim/correct existing listing, avoid duplicates; verification and policy check",
+  "channel_type": "local_directory",
+  "restricted": false
+ },
+ {
+  "n": 35,
+  "section": "E. Local and professional presence",
+  "name": "Clutch",
+  "url": "https://clutch.co/get-listed",
+  "classes": [
+   "D"
+  ],
+  "fit": "actual B2B service provider and real case/review evidence",
+  "access": "Basic free; paid visibility/verification. Basic has no website link from directory pages per reviewed page",
+  "channel_type": "local_directory",
+  "restricted": false
+ },
+ {
+  "n": 36,
+  "section": "E. Local and professional presence",
+  "name": "G2",
+  "url": "https://sell.g2.com/unclaimed_profiles",
+  "classes": [
+   "D"
+  ],
+  "fit": "genuine software/service in appropriate category",
+  "access": "Free profile claim, upgrades separate; real reviews only",
+  "channel_type": "local_directory",
+  "restricted": false
+ },
+ {
+  "n": 37,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "Product Hunt guide",
+  "url": "https://help.producthunt.com/en/articles/17834537-4-build-your-product-page",
+  "classes": [
+   "C"
+  ],
+  "fit": "Community/product showcase, not earned reporting",
+  "access": "Real product/direct link/maker context; personal account/relaunch rules; no vote manipulation",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 38,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "BetaList",
+  "url": "https://betalist.com/affiliates",
+  "classes": [
+   "P"
+  ],
+  "fit": "Paid startup showcase, subject to acceptance",
+  "access": "Official page lists $39/$99/$299 launch tiers; do not assume historical free submission still exists; verify actual submit page",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 39,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "Show HN",
+  "url": "https://news.ycombinator.com/showhn.html",
+  "classes": [
+   "C"
+  ],
+  "fit": "Community/maker showcase",
+  "access": "Nontrivial work actually made by submitter; no landing-page-only/newsletter/fundraiser Show HN; no vote solicitation",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 40,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "Sessionize live CFP example",
+  "url": "https://sessionize.com/vllm-meetup-toronto/",
+  "classes": [],
+  "fit": "Speaking supply: event-specific practitioner talk",
+  "access": "Example Toronto vLLM meetup, not evergreen availability; recheck actual dates/travel/format. No general permission to submit to every CFP",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 41,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "TED/TEDx speaker route",
+  "url": "https://www.ted.com/about/conferences/speaking-at-ted",
+  "classes": [],
+  "fit": "Speaking: substantive verified idea",
+  "access": "Discretionary selection; TEDx handled by independent organizer; multiple nominations do not improve selection",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 42,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "Stevie American Business Awards",
+  "url": "https://aba.stevieawards.com/enter/how-to-enter/",
+  "classes": [],
+  "fit": "Award entry/result, not press coverage",
+  "access": "2027 entries observed; category/deadline fees apply, get current kit; no guaranteed win",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 43,
+  "section": "F. Product/project showcases, speaking and awards",
+  "name": "Awwwards",
+  "url": "https://www.awwwards.com/submit/",
+  "classes": [
+   "P"
+  ],
+  "fit": "Paid website-design evaluation/showcase",
+  "access": "Quality/eligibility; paid submission/membership, amount not established",
+  "channel_type": "showcase_speaking_award",
+  "restricted": false
+ },
+ {
+  "n": 44,
+  "section": "G. Paid release distribution",
+  "name": "PR Newswire",
+  "url": "https://www.prnewswire.com/",
+  "classes": [
+   "C"
+  ],
+  "fit": "Corporate/product announcement circuits",
+  "access": "Paid, current quoted price not established; homepage-only candidate",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 45,
+  "section": "G. Paid release distribution",
+  "name": "Business Wire",
+  "url": "https://www.businesswire.com/pricing",
+  "classes": [
+   "C"
+  ],
+  "fit": "Corporate/investor release circuits",
+  "access": "From $475, 400 words, US local circuit observed; enhancements/length affect total",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 46,
+  "section": "G. Paid release distribution",
+  "name": "GlobeNewswire",
+  "url": "https://www.globenewswire.com/contact",
+  "classes": [
+   "C"
+  ],
+  "fit": "Corporate/financial/international releases",
+  "access": "Quote/contact route, no verified current unit price",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 47,
+  "section": "G. Paid release distribution",
+  "name": "PRWeb",
+  "url": "https://www.prweb.com/pricing/",
+  "classes": [
+   "O"
+  ],
+  "fit": "Online release distribution",
+  "access": "$120/$245/$360/$480 per release observed, packages differ",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 48,
+  "section": "G. Paid release distribution",
+  "name": "EIN Presswire",
+  "url": "https://www.einpresswire.com/pricing",
+  "classes": [],
+  "fit": "SME/topic release distribution",
+  "access": "Paid packages; amounts not established; use-within-one-year condition observed",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 49,
+  "section": "G. Paid release distribution",
+  "name": "ResponseSource release wire",
+  "url": "https://www.responsesource.com/pr/pricing/",
+  "classes": [],
+  "fit": "UK release distribution, separate from enquiry subscription",
+  "access": "From \u00a385 pay-as-you-go observed; bundles separate",
+  "channel_type": "paid_release",
+  "restricted": false
+ },
+ {
+  "n": 50,
+  "section": "H. Artist and author",
+  "name": "Publishers Weekly review consideration",
+  "url": "https://www.publishersweekly.com/pw/corp/submissionguidelines.html",
+  "classes": [],
+  "fit": "Traditional publishers/publicists use GalleyTracker; digital galley, physical copies when available; general timing 3\u20134 months before publication; self-published authors routed to BookLife",
+  "access": "$25/title since March 24 2025, certain site-license exemptions; fee does not influence editorial selection or guarantee review",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 51,
+  "section": "H. Artist and author",
+  "name": "BookLife indie review routes",
+  "url": "http://booklife.com/about-us/review-submission-guidelines.html",
+  "classes": [
+   "P"
+  ],
+  "fit": "Professional-ready indie book; distinguish PW consideration from purchased BookLife Review in shared submission flow",
+  "access": "PW consideration $25; separate paid BookLife Review offers review service and publication choice, not guaranteed praise or earned reporting; service price needs separate confirmation",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 52,
+  "section": "H. Artist and author",
+  "name": "Kirkus publisher consideration",
+  "url": "https://www.kirkusreviews.com/about/publisher-submission-guidelines/",
+  "classes": [
+   "E"
+  ],
+  "fit": "Eligible new books; 4\u20135 months lead time; listed genre and self-published/POD exclusions; digital galley/PDF rules",
+  "access": "Editorial choice, not guaranteed; fee not established on this page",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 53,
+  "section": "H. Artist and author",
+  "name": "Kirkus Indie review service",
+  "url": "https://www.kirkusreviews.com/indie-reviews/traditional-reviews/",
+  "classes": [],
+  "fit": "Submit book/manuscript after order; honest review can be positive, negative or mixed; option to retain privately",
+  "access": "Paid review service; price not established from reviewed page; not an independent earned feature",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 54,
+  "section": "H. Artist and author",
+  "name": "Reedsy Discovery",
+  "url": "https://reedsy.com/discovery/blog/how-to-get-your-book-reviewed-on-reedsy-discovery",
+  "classes": [
+   "P"
+  ],
+  "fit": "Professionally prepared book, appropriate genre/reviewer fit; honest assessment, not puff piece",
+  "access": "Fee/current service terms require check; never promise positive review or sales",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 55,
+  "section": "H. Artist and author",
+  "name": "ArtConnect artist/opportunity routes",
+  "url": "https://www.artconnect.com/artists",
+  "classes": [],
+  "fit": "Art-medium/region/experience matched residencies, exhibitions, grants, magazines; retrieve organizer's original call",
+  "access": "Free to join/profile/browse; premium options separate; individual calls have their own fees. Profile/entry \u2260 selection/coverage",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 56,
+  "section": "H. Artist and author",
+  "name": "ArtRabbit opportunities",
+  "url": "https://www.artrabbit.com/artist-opportunities/",
+  "classes": [
+   "C"
+  ],
+  "fit": "Calls for artists/writers/curators; specific organizer, eligibility, presence requirements and deadline",
+  "access": "Each call independent; commission budgets/fees need organizer verification; listing \u2260 paid commission",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ },
+ {
+  "n": 57,
+  "section": "H. Artist and author",
+  "name": "CaF\u00c9 applications",
+  "url": "https://www.callforentry.org/",
+  "classes": [
+   "O"
+  ],
+  "fit": "Organizes artwork/media submissions for real juried calls; check format, rights, exclusions and organizer",
+  "access": "Per-call fee; sample HOME call $25 first/$10 additional, nonrefundable/no guaranteed acceptance; entry is not a feature",
+  "channel_type": "creator_review_call",
+  "restricted": false
+ }
+]
