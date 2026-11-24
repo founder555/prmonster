@@ -225,14 +225,17 @@
     }
   }
   function draftCard(dest) { return '<div class="draft-c"><div><h3>Your pitch to ' + esc(dest.name) + "</h3><p>One short pitch in your voice, grounded only in what we verified. Free.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
-  function fmtDay(iso) { var t = Date.parse(iso); if (isNaN(t)) return "Today"; return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }); }
-  function fmtDur(d) { var a = Date.parse(d.scan.created_at), b = Date.parse(d.scan.completed_at); return !isNaN(a) && !isNaN(b) && b > a && b - a < 3600000 ? fmtClock(b - a) : ""; }
+  /* ISO first; tolerate "Tue 2026-11-24 6:53 AM EET (UTC+02:00)" style stamps too. */
+  function when(v) { var t = Date.parse(v); if (!isNaN(t)) return t; var m = /(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?.*?UTC([+-]\d{2}):?(\d{2})/.exec(String(v || "")); if (!m) return NaN;
+    var hh = +m[2] % 12 + (m[5] === "PM" ? 12 : 0); if (!m[5]) hh = +m[2]; return Date.parse(m[1] + "T" + String(hh).padStart(2, "0") + ":" + m[3] + ":" + (m[4] || "00") + m[6] + ":" + m[7]); }
+  function fmtDay(iso) { var t = when(iso); if (isNaN(t)) return "Today"; return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }); }
+  function fmtDur(d) { var a = when(d.scan.created_at), b = when(d.scan.completed_at); return !isNaN(a) && !isNaN(b) && b > a && b - a < 3600000 ? fmtClock(b - a) : ""; }
   function logHtml(d) {
-    var t0 = Date.parse(d.scan.created_at);
+    var t0 = when(d.scan.created_at);
     var NAMES = { identity: "Identity", coverage: "Press", work_evidence: "Archive", opportunity: "Radar", comparable: "Benchmark" };
     var items = (d.events || []).filter(function (e) { return e.data && e.data.state && NAMES[e.stage]; }).slice(-5);
     if (!items.length) return '<p class="meta" style="margin:0">Five desks finished this scan.</p>';
-    return '<ol class="log">' + items.map(function (e) { var tt = Date.parse(e.created_at);
+    return '<ol class="log">' + items.map(function (e) { var tt = when(e.created_at);
       return "<li><time>" + (!isNaN(t0) && !isNaN(tt) ? fmtClock(tt - t0) : "") + "</time><b><i>" + PM.check + "</i>" + esc(NAMES[e.stage]) + "</b><span>" + esc(humanLine(e.stage, e.message)) + "</span></li>"; }).join("") + "</ol>";
   }
 
