@@ -26,15 +26,7 @@ create table if not exists public.destinations (
   updated_at timestamptz not null default now()
 );
 alter table public.destinations enable row level security;
-create table if not exists public.opportunities (
-  id uuid primary key default gen_random_uuid(),
-  destination_id uuid references public.destinations(id) on delete set null,
-  title text not null, source_url text not null, topic_tags text[] not null default '{}',
-  deadline timestamptz, deadline_timezone text, fees text, eligibility text, evidence_needed text[] not null default '{}',
-  state text not null default 'candidate' check (state in ('candidate','verified_eligible','needs_information','manual_only','restricted','expired','withdrawn')),
-  verified_at timestamptz, created_at timestamptz not null default now()
-);
-alter table public.opportunities enable row level security;
+-- (scan-scoped public.opportunities already exists from the foundation migration; not redefined here.)
 insert into public.destinations (seed_no,name,official_url,channel_type,output_class,class_codes,fit_notes,access_notes,do_not_misroute) values
 (1,'Qwoted','https://www.qwoted.com/pricing/','expert_request','earned',array['E','D']::text[],'human experts across business, finance, consumer and professional beats','Basic 2 pitches/month with 2-hour delay; Pro $149.99/month or $1,188/year observed. **AI-written pitches prohibited; human-only lane.**',false),
 (2,'HARO','https://www.connectively.us/compare/connectively-vs-haro','expert_request','earned',array['E']::text[],'E supply: broad journalist requests in weekday email digests','Free; up to three weekday digests. External automation unknown',false),

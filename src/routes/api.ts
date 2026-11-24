@@ -1,3 +1,5 @@
+import { makeLlm } from "../lib/llm";
+import { buildStrategy } from "../agents/strategy";
 import { Hono, type Context } from "hono";
 import { serve } from "inngest/hono";
 import type { Env } from "../env";
@@ -149,6 +151,15 @@ api.get("/me", async (c) => {
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
   const scans = await new Db(c.env).rpc("scans_for_user", { p_user: u.id });
   return c.json({ email: u.email, scans }, 200, PRIVATE);
+});
+api.post("/scans/:id/strategy", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `strategy:${c.req.param("id")}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const db = new Db(c.env);
+  const [b] = await db.select<{ id: string }>("briefs", `scan_id=eq.${c.req.param("id")}&select=id&order=version.desc&limit=1`);
+  if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
+  const r = await buildStrategy(db, makeLlm(c.env), b.id);
+  return c.json(r, r.ok ? 200 : 502, PRIVATE);
 });
 api.post("/scans/:id/claim", async (c) => {
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);

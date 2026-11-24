@@ -5,6 +5,7 @@ import { makeLlm } from "../lib/llm";
 import { runDesk, type DeskOutput, type Subject } from "../agents/desk";
 import { FREE_SCAN_DESKS, PARALLEL_DESKS } from "../agents/desks";
 import { qualityGateAndBrief } from "../agents/quality";
+import { buildStrategy } from "../agents/strategy";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
 interface ScanRow { id: string; state: string; input_kind: "url" | "name" | "work"; input_normalized: string; input_raw: string; subject_id: string | null; trace_id: string; deadline_at: string }
@@ -109,6 +110,12 @@ export const freeScan = inngest.createFunction(
       await scanEvent(db, scanId, "progress", "quality", "Checking sources and removing duplicates");
       const deskStates: Record<string, string> = { identity: ident.state, ...Object.fromEntries(results.map((r) => [r.id, r.state])) };
       return qualityGateAndBrief(db, scanId, { gaps: [ident, ...results].flatMap((r) => r.gaps), deskStates, ambiguous, subjectName: s.name ?? s.host ?? null });
+    });
+
+    await step.run("strategy", async () => {
+      const { db, llm } = deps(scanId, attempt, traceId);
+      await scanEvent(db, scanId, "progress", "strategy", "Matching your work to destinations");
+      return buildStrategy(db, llm, brief.briefId);
     });
 
     await step.run("result", async () => {
