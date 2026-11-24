@@ -103,10 +103,16 @@
     var cls = /^earned/.test(origin) ? "chip--earned" : origin === "paid" ? "chip--paid" : "chip--owned";
     return '<span class="chip ' + cls + '"><i></i>' + esc(label || (ORIGIN[origin] || ORIGIN.unknown)[0]) + "</span>";
   }
-  var OUT = { earned: "Earned feature", contributed: "Contributed article", owned: "Owned channel", directory: "Directory listing", award: "Award", podcast: "Podcast", list: "List", paid: "Paid placement", partner: "Partner", review: "Review platform", profile: "Profile" };
+  var OUT = { earned: "Earned feature", contributed: "Contributed article", owned: "Owned channel", directory: "Directory listing", award: "Award", podcast: "Podcast", list: "List", paid: "Paid placement", partner: "Partner", review: "Review platform", profile: "Profile", unknown: "Destination" };
   function outLabel(c) { return OUT[c] || (c ? String(c).replace(/_/g, " ").replace(/^./, function (x) { return x.toUpperCase(); }) : "Destination"); }
   var CHAN = { podcast_editorial: "Podcast", editorial: "Editorial", news: "News desk", newsletter: "Newsletter", community: "Community", directory: "Directory", award: "Award", list: "List", event: "Event", conference: "Conference", social: "Social", review: "Review site", blog: "Blog", magazine: "Magazine" };
   function chanLabel(c) { if (!c) return ""; var k = String(c); return CHAN[k] || k.replace(/_/g, " ").replace(/^./, function (x) { return x.toUpperCase(); }); }
+  /* "Podcast · Earned feature" from the real output class and channel; drops unknowns and near-duplicates. */
+  function destKind(x) {
+    var o = x.output_class && x.output_class !== "unknown" ? outLabel(x.output_class) : "", ch = x.channel_type && x.channel_type !== "unknown" ? chanLabel(x.channel_type) : "";
+    if (o && ch && o.slice(0, 6).toLowerCase() === ch.slice(0, 6).toLowerCase()) ch = "";
+    return [o, ch].filter(Boolean).join(" \u00b7 ") || "Destination";
+  }
   function ul(cls) { return justUnlocked ? cls + " unlock-in" : cls; }
   var WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
   function word(n, lower) { var w = WORDS[n] || String(n); return lower ? w.toLowerCase() : w; }
@@ -202,8 +208,8 @@
     if (!free) m2 += saveCard();
     if (open0) m2 += placeCard(open0);
     if (lockedDests.length) m2 += '<div><p class="mod__t">' + (open0 ? "Sealed in your campaign" : "Sealed until you save") + "<span>" + lockedDests.length + '</span></p><div class="envs">' + lockedDests.map(function (p) {
-      var x = p[0], ch = chanLabel(x.channel_type);
-      return env(p[1], outLabel(x.output_class) + (ch ? " \u00b7 " + ch : ""), free ? "Name, why it fits and a drafted pitch" : "The name, why it fits you, and what it needs", free ? "Open with Starter" : "Save to open");
+      var x = p[0];
+      return env(p[1], destKind(x), free ? "Name, why it fits and a drafted pitch" : "The name, why it fits you, and what it needs", free ? "Open with Starter" : "Save to open");
     }).join("") + "</div>" + (free ? '<p class="envnote">Your firm opens every match, rechecks rules and deadlines, and drafts each pitch for your approval.</p>' : "") + "</div>";
     if (!D) m2 += '<p class="sp__p" style="margin:0">No place matched strongly enough in this pass. Radar rechecks daily once your firm runs.</p>';
     var gapsReal = (c.gaps || []).filter(function (x) { return typeof x === "string"; });
@@ -235,7 +241,7 @@
     var nm = g.next_move;
     var W = [
       { st: "now", eta: "Today \u00b7 you", t: "Your first move", p: nm && !nm.locked ? esc(nm.action) : "", seal: nm && nm.locked ? "Written for you \u00b7 save to read" : "", none: !nm },
-      { st: pitch ? "done" : "", eta: pitch ? "Ready now" : "About 20 seconds", t: open0 ? "Pitch to " + esc(open0.name) + ", drafted in your voice" : "First pitch, drafted in your voice", p: pitch ? "Read it above. Fill the highlighted brackets, or answer the questions and redraft." : "Grounded only in what we verified. Figures we could not verify become [brackets] for you to fill.", btn: free && open0 && !pitch ? '<button class="btn btn--ink btn--sm" type="button" data-pitch>Draft it now <span class="arr">\u2192</span></button>' : "" },
+      { st: pitch ? "done" : "", eta: pitch ? "Ready now" : "About 30 seconds", t: open0 ? "Pitch to " + esc(open0.name) + ", drafted in your voice" : "First pitch, drafted in your voice", p: pitch ? "Read it above. Fill the highlighted brackets, or answer the questions and redraft." : "Grounded only in what we verified. Figures we could not verify become [brackets] for you to fill.", btn: free && open0 && !pitch ? '<button class="btn btn--ink btn--sm" type="button" data-pitch>Draft it now <span class="arr">\u2192</span></button>' : "" },
       { st: "", eta: "After your approval", tag: "Pro", t: "Sent for you, with follow-ups", p: "One tap to approve. Your firm sends it, follows up, and logs every reply." },
       { st: "", eta: "Every week", tag: "Starter", t: "Radar rechecks " + (D ? "your " + D + " " + pl(D, "match", "matches") + " and finds new ones" : "for places that fit"), p: "Journalist requests, podcasts, awards, lists and directories, matched to what is verified about you." },
       { st: "", eta: "When it lands", tag: "Starter", t: "Placement Proof", p: "The live link, verified and saved. AI-answer citations tracked on Pro." } ].filter(function (x) { return !x.none; });
@@ -305,10 +311,10 @@
       (c.answers || []).forEach(function (x) { if (x && x.q && !saved[x.q]) saved[x.q] = x.a; });
       return '<div class="need" id="need"><div class="need__h"><div><h3>Your firm needs you.</h3><p>Only you can answer these. Your words go straight into the pitch, so it sounds like you and stays true.</p></div></div><div class="qs">' +
         qs.map(function (x, i) { return '<div class="q"><div class="q__top"><span>' + no(i) + '</span><label for="q' + i + '">' + esc(x.q) + "</label><small>" + esc(x.why) + '</small></div><textarea id="q' + i + '" data-q="' + esc(x.q) + '" placeholder="A few sentences, in your words" maxlength="600">' + esc(saved[x.q] || "") + "</textarea></div>"; }).join("") +
-        '</div><div class="need__f"><button class="btn btn--ink btn--sm" type="button" id="redraft" disabled>' + (pitch ? "Rewrite my pitch with these answers" : "Draft my pitch with these answers") + ' <span class="arr">\u2192</span></button><span class="meta">Kept on this device until you send them. About 20 seconds.</span></div></div>';
+        '</div><div class="need__f"><button class="btn btn--ink btn--sm" type="button" id="redraft" disabled>' + (pitch ? "Rewrite my pitch with these answers" : "Draft my pitch with these answers") + ' <span class="arr">\u2192</span></button><span class="meta">Kept on this device until you send them. About 30 seconds.</span></div></div>';
     }
   }
-  function draftCard(dest) { return '<div class="draft-c"><div><h3>Your pitch to ' + esc(dest.name) + "</h3><p>One short pitch in your voice, grounded only in what we verified. Free, about 20 seconds.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
+  function draftCard(dest) { return '<div class="draft-c"><div><h3>Your pitch to ' + esc(dest.name) + "</h3><p>One short pitch in your voice, grounded only in what we verified. Free, about 30 seconds.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
   /* ISO first; tolerate "Tue 2026-11-24 6:53 AM EET (UTC+02:00)" style stamps too. */
   function when(v) { var t = Date.parse(v); if (!isNaN(t)) return t; var m = /(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?.*?UTC([+-]\d{2}):?(\d{2})/.exec(String(v || "")); if (!m) return NaN;
     var hh = +m[2] % 12 + (m[5] === "PM" ? 12 : 0); if (!m[5]) hh = +m[2]; return Date.parse(m[1] + "T" + String(hh).padStart(2, "0") + ":" + m[3] + ":" + (m[4] || "00") + m[6] + ":" + m[7]); }

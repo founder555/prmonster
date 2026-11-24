@@ -2,10 +2,13 @@
 import json, pathlib, re
 W = pathlib.Path("web")
 head = (W / "_head.html").read_text(); pay = (W / "paywall.html").read_text()
+import hashlib
+VER = hashlib.sha1("".join((W / f).read_text() for f in ["ui.css", "ui.js", "scan.js"]).encode()).hexdigest()[:10]
 def page(name):
     s = (W / name).read_text()
     m = re.match(r"<!--HEAD:(.+?)-->", s)
     if m: s = head.replace("{{TITLE}}", m.group(1)) + s[m.end():]
+    s = s.replace('"/a/ui.css"', f'"/a/ui.css?v={VER}"').replace('"/a/ui.js"', f'"/a/ui.js?v={VER}"').replace('"/a/scan.js"', f'"/a/scan.js?v={VER}"')
     return s.replace("<!--PAYWALL-->", pay)
 out = {"uiCss": (W / "ui.css").read_text(), "uiJs": (W / "ui.js").read_text(), "scanJs": (W / "scan.js").read_text(),
        "scanPage": page("scan.html"), "accountPage": page("account.html"), "callbackPage": page("callback.html")}
