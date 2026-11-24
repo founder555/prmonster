@@ -168,7 +168,7 @@ button { font: inherit; color: inherit; }
 .plan li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; }
 .plan li svg { width: 18px; height: 18px; margin-top: 3px; color: var(--red); }
 .plan .btn { margin-top: auto; width: 100%; }
-.pay__email { margin-top: 24px; max-width: 460px; }
+.pay__email { margin-top: 22px; max-width: 460px; }
 .pay__terms { margin-top: 22px; font-size: 13px; color: var(--muted); }
 .pay__done { text-align: center; padding: clamp(40px, 6vw, 72px) 0 clamp(24px, 3vw, 40px); }
 .pay__done .obj { position: relative; width: 150px; margin: 0 auto 24px; animation: u-land 900ms var(--spring) both; }
