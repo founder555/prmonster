@@ -46,6 +46,7 @@ export function redactBrief(content: Any, access: Access): Any {
   const pitch = content.pitch ? (free && content.pitch.destination_index === 0 ? content.pitch : { locked: true }) : undefined;
   return {
     subject: content.subject, schema_version: content.schema_version, sections, strategy, artifact, pitch,
+    answers: free ? content.answers ?? [] : undefined,
     gaps: free ? content.gaps ?? [] : (content.gaps ?? []).map((x: unknown) => ({ locked: true, w: w(x) })),
     checked: content.checked, disclaimers: content.disclaimers,
   };

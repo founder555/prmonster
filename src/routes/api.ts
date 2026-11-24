@@ -1,7 +1,7 @@
 import { makeLlm } from "../lib/llm";
 import { buildStrategy } from "../agents/strategy";
 import { buildArtifact } from "../agents/artifact";
-import { buildPitch } from "../agents/pitch";
+import { buildPitch, cleanAnswers } from "../agents/pitch";
 import { redactBrief, type Access } from "../lib/redact";
 import { Hono, type Context } from "hono";
 import { serve } from "inngest/hono";
@@ -227,11 +227,11 @@ api.post("/scans/:id/pitch", async (c) => {
   const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
   if ((await accessFor(c, a)).access === "anon") return c.json({ error: "save_required" }, 403, PRIVATE);
   if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `pitch:${a.scan.id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
-  const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
+  const body = await c.req.json<{ index?: number; answers?: unknown }>().catch(() => ({} as { index?: number; answers?: unknown }));
   const index = Number(body.index ?? 0); if (index !== 0) return c.json({ error: "upgrade_required" }, 402, PRIVATE); // free tier: first destination only
   const [b] = await a.db.select<{ id: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id&order=version.desc&limit=1`);
   if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
-  const r = await buildPitch(a.db, makeLlm(c.env), b.id, index);
+  const r = await buildPitch(a.db, makeLlm(c.env), b.id, index, cleanAnswers(body.answers));
   if (r.ok) await audit(a.db, { actor: `user:${a.scan.owner_user_id}`, action: "pitch.drafted", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
   return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
 });
