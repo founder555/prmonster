@@ -59,7 +59,7 @@
   }
   function humanLine(k, s) {
     var m;
-    if (k === "coverage" && (m = /^(\d+) pages mention the subject \(of (\d+) checked\)/.exec(s))) return m[1] + " of " + m[2] + " pages checked mention you";
+    if (k === "coverage" && (m = /^(\d+) pages mention the subject \(of (\d+) checked\)/.exec(s))) return m[2] + " pages checked for mentions";
     if (k === "work_evidence" && (m = /^(\d+) owned pages read/.exec(s))) return m[1] + " of your pages read";
     if (k === "opportunity" && (m = /^(\d+) candidate routes/.exec(s))) return m[1] + " openings to verify";
     return s.length > 80 ? s.slice(0, 78) + "…" : s;
