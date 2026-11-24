@@ -17,6 +17,13 @@ type Any = Record<string, any>;
 
 const host = (u?: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
 const clip = (s: unknown, n: number) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t; };
+/** Strategy text is model-written from evidence ids; ids are for our checks, never for the reader. */
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const tidy = (t: unknown) => String(t ?? "")
+  .replace(new RegExp(`\\s*[\\(\\[](?:\\s*(?:evidence\\s*)?(?:ids?:?\\s*)?${UUID}\\s*[,;]?(?:\\s*and)?)+\\s*[\\)\\]]`, "gi"), "")
+  .replace(new RegExp(`,?\\s*(?:as\\s+)?(?:evidenced|shown|supported|cited|seen)\\s+(?:by|in)\\s+(?:evidence\\s+)?${UUID}(?:\\s*(?:,|and)\\s*${UUID})*`, "gi"), "")
+  .replace(new RegExp(`\\s*${UUID}`, "gi"), "")
+  .replace(/\s+([.,;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
 const SITE: Record<string, string> = { "linkedin.com": "LinkedIn", "x.com": "X", "twitter.com": "X", "github.com": "GitHub", "instagram.com": "Instagram", "youtube.com": "YouTube", "medium.com": "Medium", "facebook.com": "Facebook", "substack.com": "Substack", "tiktok.com": "TikTok" };
 const site = (d: string) => SITE[d] ?? d;
 const EARNED = new Set(["earned_reported", "earned_contributed", "syndicated", "partner", "paid"]);
@@ -112,16 +119,16 @@ function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
   if (access === "anon") return { ...base, locked: true };
   // One link per site, so a row never repeats the same domain; each still points at the exact page.
   const sourcesOf = (ids: string[] = []) => [...new Map(ids.map((i) => byId.get(i)).filter((e): e is Any => !!e?.url).reverse().map((e) => [host(e.url), { url: e.url, domain: host(e.url) }])).values()].reverse().slice(0, 3);
-  const angles = (g.directions ?? []).slice(0, 3).map((d: Any) => ({ headline: d.headline, why: d.why, sources: sourcesOf(d.evidence_ids) }));
+  const angles = (g.directions ?? []).slice(0, 3).map((d: Any) => ({ headline: tidy(d.headline), why: tidy(d.why), sources: sourcesOf(d.evidence_ids) }));
   const dests = (g.destinations ?? []).slice(0, 5).map((d: Any, i: number) => {
     const type = TYPE[d.channel_type] ?? "Destination";
     if (i >= 2 && access !== "paid") return { locked: true, name: d.name, type };
-    return { name: d.name, type, url: d.url ?? null, why: d.fit_reason, needs: d.missing_proof, fit: (d.evidence_ids ?? []).length >= 2 ? "Good fit" : "Stretch", sources: sourcesOf(d.evidence_ids) };
+    return { name: d.name, type, url: d.url ?? null, why: tidy(d.fit_reason), needs: tidy(d.missing_proof), fit: (d.evidence_ids ?? []).length >= 2 ? "Good fit" : "Stretch", sources: sourcesOf(d.evidence_ids) };
   });
   const gaps = checks.filter((x) => !x.ok).slice(0, 3).map((x) => x.fix);
   const p: Any | undefined = c.pitch && c.pitch.destination_index === 0 ? c.pitch : undefined;
-  const pitch = p ? { destination: p.destination, subject: p.subject, preview: clip(String(p.body).replace(/\s*\[[0-9a-f]{8}-[0-9a-f-]{27,}\]/gi, "").split(/\n\s*\n/).slice(0, 2).join(" "), 260), cites: [...new Map((p.cites ?? []).filter((x: Any) => x.url).map((x: Any) => [host(x.url), { url: x.url, domain: host(x.url) }])).values()].slice(0, 3) } : null;
-  return { ...base, locked: false, angles, destinations: dests, gaps, next_move: g.next_move ?? null, pitch, can_pitch: !!(g.destinations ?? []).length };
+  const pitch = p ? { destination: p.destination, subject: tidy(p.subject), preview: clip(String(p.body).split(/\n\s*\n/).slice(0, 2).map(tidy).join(" "), 260), cites: [...new Map((p.cites ?? []).filter((x: Any) => x.url).map((x: Any) => [host(x.url), { url: x.url, domain: host(x.url) }])).values()].slice(0, 3) } : null;
+  return { ...base, locked: false, angles, destinations: dests, gaps, next_move: g.next_move ? { action: tidy(g.next_move.action), why: tidy(g.next_move.why) } : null, pitch, can_pitch: !!(g.destinations ?? []).length };
 }
 
 v3.get("/scans/:id", async (c) => {

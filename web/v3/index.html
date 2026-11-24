@@ -100,12 +100,12 @@ img { display: block; max-width: 100%; }
 /* Scan screens share one column (Merit run-trace layout: title, one meta line, then the work as rows) */
 .scr { padding-top: 72px; padding-bottom: 160px; }
 .head { view-transition-name: scanbox; }
-.head__sub { margin-top: 16px; color: var(--body); }
+.head__sub { margin-top: 16px; color: var(--body); max-width: var(--col); }
 .status { margin-top: 36px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); max-width: var(--col); }
 .status span.on { color: var(--ink); font-weight: 500; }
 .status .dot { margin: 0 8px; }
 .teaser { margin-top: 28px; max-width: var(--col); color: var(--body); }
-.blur { display: inline-block; vertical-align: -3px; height: 1.05em; border-radius: 6px; background: linear-gradient(90deg, #e9e6e1, #f3f1ed); filter: blur(3px); }
+.blur { display: inline-block; max-width: 100%; vertical-align: -3px; height: 1.05em; border-radius: 6px; background: linear-gradient(90deg, #e9e6e1, #f3f1ed); filter: blur(3px); }
 .reveal { animation: unblur 900ms var(--ease) both; color: var(--ink); font-weight: 500; }
 @keyframes unblur { from { filter: blur(10px); opacity: .3; } to { filter: none; opacity: 1; } }
 .feed { list-style: none; margin: 44px 0 0; padding: 0; max-width: var(--col); display: grid; gap: 26px; }
@@ -169,7 +169,7 @@ img { display: block; max-width: 100%; }
 .scrim.on { opacity: 1; }
 .sheet { position: fixed; z-index: 50; left: 50%; bottom: 0; width: min(640px, 100%); transform: translate(-50%, 104%); background: var(--paper); border-radius: 22px 22px 0 0; border: 1px solid var(--line); border-bottom: 0; padding: 32px 36px calc(32px + env(safe-area-inset-bottom)); transition: transform .5s var(--ease); max-height: 92vh; overflow: auto; }
 .sheet.on { transform: translate(-50%, 0); }
-.sheet__x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; font-size: 24px; line-height: 1; color: var(--muted); border-radius: 50%; }
+.sheet__x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; font-size: var(--b); line-height: 1; color: var(--muted); border-radius: 50%; }
 .sheet__x:hover { color: var(--ink); background: var(--cream); }
 .sheet .field { view-transition-name: none; margin-top: 22px; }
 .sheet .s.m { margin-top: 8px; }
@@ -563,7 +563,7 @@ img { display: block; max-width: 100%; }
       if (d.stage === "waiting" && (d.candidates || []).length) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);
-      if (d.stage === "done" && d.found === 0 && !(d.feed || []).length) { renderNothing(d); return; }
+      if (d.stage === "done" && d.found === 0) { renderNothing(d); return; }
       if ($(".meta") || (first && d.stage === "done" && d.brief)) { first = false; renderBrief(d); return; }
       first = false;
       renderFeed(d);
