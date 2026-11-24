@@ -38,7 +38,7 @@
         li.setAttribute("data-state", st[k].state);
         li.querySelector(".desk__st b").textContent = st[k].state === "done" ? "Done" : st[k].state === "working" ? "Working" : "Queued";
         if (st[k].state === "done") { var i = li.querySelector(".desk__st i"); if (!i.innerHTML) i.innerHTML = PM.check; }
-        var o = $('.obj[data-for="' + k + '"]'); if (o) o.classList.toggle("is-lit", st[k].state === "done");
+        var o = $('.obj[data-for="' + k + '"]'); if (o) { o.classList.toggle("is-lit", st[k].state === "done"); o.classList.toggle("is-work", st[k].state === "working"); }
       }
       var line = li.querySelector(".desk__line");
       if (st[k].line && line.getAttribute("data-l") !== st[k].line) { line.setAttribute("data-l", st[k].line); line.textContent = humanLine(k, st[k].line); line.classList.remove("settle"); void line.offsetWidth; line.classList.add("settle"); }
@@ -54,7 +54,8 @@
       var empty = seen.querySelector(".is-empty"); if (empty) empty.remove();
       outs.forEach(function (h) { if (have.indexOf(h) < 0) { var li = document.createElement("li"); li.setAttribute("data-h", h); li.className = "settle"; li.textContent = h; seen.appendChild(li); } });
     }
-    var ask = $("#ask"); ask.hidden = d.scan.state !== "awaiting_information";
+    var asking = d.scan.state === "awaiting_information", ask = $("#ask"); ask.hidden = !asking; $("#theatre").classList.toggle("is-asking", asking);
+    var ctx = $("#ab-ctx"); if (!ctx.classList.contains("is-on") || ctx.getAttribute("data-s") !== subj) { ctx.setAttribute("data-s", subj); ctx.innerHTML = '<span class="rh__subj">' + esc(subj) + '</span><span class="rh__tag">Press Scan · live</span>'; ctx.classList.add("is-on"); }
     if (d.scan.state === "awaiting_information") renderCands(d.candidates || []);
     if (d.scan.state === "awaiting_information") $("#th-lede").textContent = "We paused to make sure we research the right person.";
   }
@@ -70,7 +71,7 @@
   function renderCands(cs) {
     var key = JSON.stringify(cs.map(function (c) { return c.url; })); if (key === candKey || sentIdentity) return; candKey = key;
     var ul = $("#cands");
-    if (!cs.length) { ul.innerHTML = ""; $("#cand-none").hidden = true; $("#ask-f").hidden = false; return; }
+    if (!cs.length) { ul.innerHTML = ""; $("#cand-none").hidden = true; $("#ask-f").hidden = false; $("#ask .ask__s").textContent = "We could not tell which page is yours, so we paused instead of guessing."; return; }
     ul.innerHTML = cs.map(function (c, i) {
       return '<li><button class="cand" type="button" data-i="' + i + '"><b>' + esc(c.name) + "</b>" + (c.what ? "<span>" + esc(c.what) + "</span>" : "") + "<small>" + esc(c.source) + '</small><i aria-hidden="true">→</i></button></li>';
     }).join("");
@@ -84,7 +85,7 @@
         else { m.textContent = "That did not go through. Try again."; m.className = "field-msg is-err"; $("#cands").classList.remove("is-busy"); $$(".cand.is-picked").forEach(function (x) { x.classList.remove("is-picked"); }); }
       });
   }
-  $("#cand-none").addEventListener("click", function () { $("#cand-none").hidden = true; $("#ask-f").hidden = false; $("#ask-in").focus(); });
+  $("#cand-none").addEventListener("click", function () { $("#cand-none").hidden = true; $("#cands").hidden = true; $("#ask-f").hidden = false; $("#ask-in").focus(); });
   $("#cand-skip").addEventListener("click", function () { sendIdentity({ skip: true }, "Continuing. Uncertain matches stay separate."); });
   $("#ask-f").addEventListener("submit", function (e) {
     e.preventDefault(); var v = $("#ask-in").value.trim(), m = $("#ask-m");
@@ -203,7 +204,7 @@
     var POW = [["Press Scan", "Every mention, profile and gap, found in about a minute.", "Done", true], ["Opportunity Radar", "Journalist requests, podcasts, awards, lists and directories matched to you daily.", "Starter"],
       ["Story Engine", "Angles, pitches, bylines and quotes drafted in your voice from your real work.", free ? "1 free" : "Starter"], ["Autonomous Outreach", "Pitches, submissions and follow-ups sent for you. One tap to approve each.", "Pro"],
       ["Placement Proof", "Every feature, quote and backlink verified with the live link. AI-answer citations tracked.", "Starter"], ["Credibility Builder", "Profiles, directories and owned pages brought up to standard.", "Starter"]];
-    h += '<section class="hire-ch dark" id="hire"><img class="hire-mon" src="/a/prmonster-monster-512.webp" alt="" width="160" height="160"><div class="rw rw--wide">' +
+    h += '<section class="hire-ch dark" id="hire"><img class="hire-mon" src="/a/obj-mic-hd.webp" alt="" width="600" height="1067"><div class="rw rw--wide">' +
       '<p class="ch__n rise"><b>05</b>Hire your PR firm</p><h2 class="ch__h rise" style="max-width:20ch">This was one scan.<span class="g"> Your firm runs it every week.</span></h2>' +
       '<p class="ch__p rise">It finds where you belong, writes it in your words, pitches it and proves what lands. You approve everything before it goes out.</p>' +
       '<ul class="powers rise">' + POW.map(function (p, i) { return '<li><span class="pn">' + no(i) + "</span><b>" + esc(p[0]) + "<small" + (p[3] ? ' class="is-done"' : "") + ">" + esc(p[2]) + "</small></b><span>" + esc(p[1]) + "</span></li>"; }).join("") + "</ul>" +
@@ -234,7 +235,7 @@
     function lockline(t, btn) { return '<div class="lockline"><p><span class="lock__icon">' + PM.lockIcon + "</span>" + esc(t) + '</p><button class="btn btn--ink btn--sm" type="button" data-unlock>' + esc(btn || lockBtn) + "</button></div>"; }
     function ghost(i, kind, sub) { return '<div class="ghost" data-unlock><span class="place__no">' + no(i) + '</span><div><span class="chip chip--owned" style="margin-bottom:8px"><i></i>' + esc(kind) + '</span><div class="blurred" aria-hidden="true">' + ph(1, [48 + (i * 13) % 30]) + '</div><span class="meta">' + esc(sub) + '</span></div><span class="lock__icon">' + PM.lockIcon + "</span></div>"; }
     function saveCard() {
-      return '<div class="save-c" id="savep"><img src="/a/prmonster-monster-512.webp" alt="" width="88" height="88"><div><h3>Your report is ready. Save it to open every match.</h3><p>Free. We email you a one-tap link, no password. You come straight back here.</p></div>' +
+      return '<div class="save-c" id="savep"><img src="/a/obj-link-hd.webp" alt="" width="88" height="88"><div><h3>Your report is ready. Save it to open every match.</h3><p>Free. We email you a one-tap link, no password. You come straight back here.</p></div>' +
         '<form id="savep-f" novalidate><div class="field"><input id="savep-em" type="email" autocomplete="email" placeholder="you@yourdomain.com" aria-label="Email address" required><button class="btn">Save my report <span class="arr">\u2192</span></button></div><p class="field-msg" id="savep-m" aria-live="polite"></p></form></div>';
     }
     function placeCard(x) {
@@ -354,7 +355,7 @@
 
   /* ---------------- Flow ---------------- */
   function showError(kind) {
-    clearInterval(clockT);
+    clearInterval(clockT); document.body.classList.remove("is-theatre");
     $("#main").innerHTML = '<section class="wrap err"><p class="eyebrow"><span class="dot"></span>Press Scan</p><h1 class="display" style="font-size:clamp(44px,6vw,84px)">' +
       (kind === "link" ? "This link has <em>expired</em>" : "This scan <em>stopped early</em>") + '<span class="k">.</span></h1><p class="lede">' +
       (kind === "link" ? "Scan links are private and last 30 days. Run a fresh scan, it takes about a minute." : "Nothing was charged and nothing was sent. A fresh scan usually fixes it.") +
@@ -363,7 +364,7 @@
   function reveal(d) {
     if (["failed", "cancelled", "expired"].indexOf(d.scan.state) >= 0 && !d.brief) { showError("scan"); return; }
     revealed = true; clearInterval(clockT);
-    var swap = function () { $("#theatre").hidden = true; $("#reveal").hidden = false; render(d); window.scrollTo(0, 0); };
+    var swap = function () { document.body.classList.remove("is-theatre"); $("#theatre").hidden = true; $("#reveal").hidden = false; render(d); window.scrollTo(0, 0); };
     if (document.startViewTransition && !PM.reduce && !justUnlocked) document.startViewTransition(swap); else swap();
   }
   function step() {

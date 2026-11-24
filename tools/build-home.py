@@ -4,16 +4,21 @@ from PIL import Image
 SRC = pathlib.Path("/workspace/built/sites/ba556a38-fc1b-419b-8d4a-4884b941a35a")
 html = (SRC / "index.html").read_text()
 assets = {}
+LOCAL = pathlib.Path("web/img")
 def img(name, w):
-    im = Image.open(SRC / name); im.thumbnail((w, w * 4))
+    im = Image.open(LOCAL / name if (LOCAL / name).exists() else SRC / name); im.thumbnail((w, w * 4))
     b = io.BytesIO(); im.save(b, "WEBP", quality=82, method=6)
     new = re.sub(r"\.png$", ".webp", name); assets[new] = ("image/webp", b.getvalue()); return new
-for n, w in [("obj-newspaper-hd.png", 1000), ("obj-mic-hd.png", 600), ("obj-verified-hd.png", 700), ("obj-link-hd.png", 760),
+for n, w in [("obj-newspaper-hd.png", 1000), ("obj-mic-hd.png", 600), ("obj-verified-hd.png", 700), ("obj-link-hd.png", 760), ("obj-chart-hd.png", 640),
              ("prmonster-monster-512.png", 320), ("prmonster-logo-transparent-onlight-1200.png", 900)]:
     new = img(n, w); html = html.replace(f'"{n}"', f'"/a/{new}"')
 for n, t in [("hark.css", "text/css"), ("hark-hero.css", "text/css"), ("hark.js", "text/javascript"), ("favicon.ico", "image/x-icon"),
              ("favicon-32.png", "image/png"), ("apple-touch-icon.png", "image/png"), ("og-light.png", "image/png")]:
     assets[n] = (t, (SRC / n).read_bytes()); html = html.replace(f'"{n}"', f'"/a/{n}"')
+# Owner rule (2026-11-24): the monster mascot is favicon/app icon only. The closing CTA object becomes the verified seal.
+html = html.replace('id="x-cta-monster" data-rot="0" role="img" aria-label="PRmonster"', 'id="x-cta-monster" data-rot="0" aria-hidden="true"')
+html = html.replace('<img src="/a/prmonster-monster-512.webp" width="512" height="512"', '<img src="/a/obj-verified-hd.webp" width="700" height="740"')
+assert "prmonster-monster-512.webp\" width" not in html and 'src="/a/prmonster-monster' not in html, "monster still in homepage"
 html = html.replace("<head>", '<head>\n<meta name="robots" content="noindex,nofollow">', 1)
 # Exit transition into the scan theatre: hero folds away, the scan card lifts, then a cross-document View Transition (fade fallback).
 LEAVE = """
