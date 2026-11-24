@@ -1,12 +1,12 @@
 /* PRmonster design system v2 — one source for every private screen (theatre, brief, sheets, account, callback).
-   Tokens follow the approved Concept C homepage: Plus Jakarta Sans for UI, an editorial serif for display, red used sparingly. */
+   Tokens follow the approved Concept C homepage: one sturdy sans (Inter 400-700, tabular numerals), red used sparingly. */
 @view-transition { navigation: auto; }
 :root {
   --red: #E8201B; --red-deep: #C91913; --ink: #111111; --body: #3A3A3A; --muted: #6B6B6B; --faint: #9A9A9A;
   --white: #FFFFFF; --paper: #F5F3EF; --paper-2: #EFECE6; --night: #0E0E0E;
   --line: rgba(17,17,17,.08); --line-2: rgba(17,17,17,.14);
-  --sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease: cubic-bezier(.16, 1, .3, 1); --spring: cubic-bezier(.34, 1.36, .64, 1); --quick: 180ms;
   --r-lg: 28px; --r-md: 20px; --r-sm: 14px; --tap: 44px;
   --depth-1: 0 1px 0 rgba(17,17,17,.03), 0 12px 32px -18px rgba(17,17,17,.14);
@@ -17,7 +17,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 html, body { overflow-x: clip; }
-body { margin: 0; background: var(--white); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+body { margin: 0; background: var(--white); color: var(--ink); font: 400 16px/1.6 var(--sans); font-feature-settings: "cv11", "ss01"; }
+.num, .tnum { font-variant-numeric: tabular-nums; }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
@@ -42,25 +43,25 @@ button { font: inherit; color: inherit; }
 /* Type */
 .eyebrow { display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 28px; }
 .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
-.display { font: 400 clamp(46px, 7.4vw, 112px)/.94 var(--serif); letter-spacing: -.025em; margin: 0; color: var(--ink); text-wrap: balance; }
-.display em, .h2 em { font-style: italic; }
+.display { font: 700 clamp(38px, 5.2vw, 72px)/1.02 var(--serif); letter-spacing: -.035em; margin: 0; color: var(--ink); text-wrap: balance; }
+.display em, .h2 em { font-style: normal; }
 .display .k, .h2 .k { color: var(--red); }
-.h2 { font: 400 clamp(36px, 4.6vw, 64px)/1 var(--serif); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
-.h3 { font: 500 19px/1.3 var(--sans); letter-spacing: -.015em; margin: 0; }
+.h2 { font: 700 clamp(28px, 3.2vw, 44px)/1.08 var(--serif); letter-spacing: -.03em; margin: 0; text-wrap: balance; }
+.h3 { font: 600 18px/1.3 var(--sans); letter-spacing: -.015em; margin: 0; }
 .lede { font-size: clamp(17px, 1.5vw, 20px); line-height: 1.55; color: var(--body); max-width: 56ch; margin: 28px 0 0; }
 .small { font-size: 14px; color: var(--muted); }
 .meta { font-size: 13px; color: var(--muted); }
-.num { font: 400 clamp(56px, 6.4vw, 92px)/.9 var(--serif); letter-spacing: -.03em; font-variant-numeric: lining-nums tabular-nums; }
+.num { font: 700 clamp(40px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -.035em; font-variant-numeric: lining-nums tabular-nums; }
 
 /* Buttons */
-.btn { --bg: var(--red); --fg: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; border: 0; background: var(--bg); color: var(--fg) !important; font: 500 15px/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background var(--quick) var(--ease), transform 240ms var(--spring), box-shadow var(--quick) var(--ease); }
+.btn { --bg: var(--red); --fg: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--bg); color: var(--fg) !important; font: 600 15px/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background var(--quick) var(--ease), transform 240ms var(--spring), box-shadow var(--quick) var(--ease); }
 .btn:hover { background: var(--red-deep); }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .55; cursor: default; transform: none; }
 .btn--ink { --bg: var(--ink); } .btn--ink:hover { background: #000; }
 .btn--ghost { --bg: transparent; --fg: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); } .btn--ghost:hover { background: rgba(17,17,17,.04); }
 .btn--light { --bg: #fff; --fg: var(--ink); } .btn--light:hover { background: #f1f1f1; }
-.btn--sm { min-height: 44px; padding: 0 18px; font-size: 14px; }
+.btn--sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
 .btn .arr { transition: transform 240ms var(--ease); } .btn:hover .arr { transform: translateX(3px); }
 .link { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--line-2); transition: text-decoration-color var(--quick); }
 .link:hover { text-decoration-color: var(--red); }
@@ -152,13 +153,13 @@ button { font: inherit; color: inherit; }
 /* Paywall */
 .pay { padding: clamp(28px, 3.6vw, 48px); position: relative; }
 .pay__head { max-width: 640px; }
-.pay__head .h2 { font-size: clamp(38px, 4.2vw, 56px); }
+.pay__head .h2 { font-size: clamp(30px, 3.2vw, 42px); }
 .pay__head .lede { margin-top: 18px; }
 .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
 .plan { padding: 28px; border-radius: 26px; display: flex; flex-direction: column; gap: 16px; box-shadow: inset 0 0 0 1px var(--line); background: #fff; }
 .plan--pro { background: var(--night); color: #fff; box-shadow: 0 30px 60px -30px rgba(0,0,0,.6); }
 .plan__name { display: flex; justify-content: space-between; align-items: center; font-weight: 500; }
-.plan__price { font: 400 64px/.9 var(--serif); letter-spacing: -.03em; margin: 0; }
+.plan__price { font: 700 52px/1 var(--serif); letter-spacing: -.03em; margin: 0; }
 .plan__price small { font: 400 15px var(--sans); letter-spacing: 0; color: var(--muted); margin-left: 6px; }
 .plan--pro .plan__price small { color: rgba(255,255,255,.6); }
 .plan__wk { font: 500 11px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 6px 0 0; }
