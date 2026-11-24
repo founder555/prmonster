@@ -28,3 +28,17 @@ States designed: starting, rate-limited / network error (long-name screenshot), 
 
 ## Verification
 Screens in `work/ui/screens-v5/` (1440×900 and 375×812): home, identity, feed (live and recorded-state), sign-in sheet, brief, upgrade, states. Real end-to-end runs in `e2e-1440/`, `e2e-375/`, `e2e-final-1440/`. Magic links minted server-side (Supabase admin generate_link) — no email used; `/api/auth/start` stubbed only inside the test browser.
+
+## Results (deploy 926e8215, commits 22087da, 4630856 + this doc)
+Real end-to-end on aloya.cy through /v3 (scan bb1e279e-ff6c-482d-b4b1-c101a9bb878f): box → feed (first line 0:02, identity 0:08, openings 0:15, research done ~0:45, brief ready 1:38) → sign-in sheet after the 3rd line → server-minted magic link opened in a second tab → original tab closed the sheet, claimed the scan and carried on → "Open your press brief" → pitch drafted automatically (~50 s) → "Approve and send" and locked destination #3 both open the upgrade sheet → "Continue with Starter" wrote upgrade_intents (founder@stauniverse.tech, starter, scan bb1e279e, source brief). Scene 2 verified live with "Michael Brown" (scan 0c215284, question at ~15 s; scan cancelled afterwards to save budget).
+
+Checklist (each scene, 1440 and 375): one focal point and one primary button; no eyebrows, badges, chips or nested boxes (plan rows are fills, not cards); type sizes measured per screen = display 56/34, body 18/17, small 14 (only extra: the 7.5px "PDF" label drawn inside the pebble icon SVG); weights 400/500; no horizontal scroll at 375; 40+ char names wrap; reduced motion = no transitions or view-transition morph, feed lines appear without movement.
+
+## Honest gaps
+- Scene 2 appears only when the pipeline is unsure (names); a website input goes straight to the feed. Its timing is the identity desk's (~10–15 s), not 3–6 s. The "None of these" panel takes a link, not a file (file reading isn't built).
+- Sign-in is email magic link only; no Google button (Google auth isn't configured).
+- Total scan ~95 s for aloya.cy; the Matching step (strategy LLM) takes ~45 s with nothing new to show beyond the teaser and the "slow, careful part" line.
+- Destinations come from the strategy step: 2–3 for aloya.cy, not 5. Registry seed names can be poor ("Sessionize live CFP example").
+- Readiness counts stauniverse.tech (Sam's own company) as coverage by someone else — the pipeline labels it earned_reported.
+- Upgrade benefits copy ("12 pitches… 30 new places…") is the brief's wording; the running system does not yet do this. Upgrade goes to the existing waitlist; no payments. Follow-up emails after leaving are not built.
+- Fit label is a rule (≥2 cited sources → "Good fit", else "Stretch"), not a likelihood model.
