@@ -72,7 +72,7 @@ api.post("/scans", async (c) => {
 
 type ScanRow = { id: string; state: string; state_reason: string | null; input_raw: string; created_at: string; completed_at: string | null; trace_id: string; owner_user_id: string | null };
 /** Capability access (token in x-scan-token) or owner access (signed-in user who claimed the scan). */
-async function authorizeScan(c: C, id: string) {
+export async function authorizeScan(c: C, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const db = new Db(c.env);
   const token = c.req.header("x-scan-token") ?? c.req.query("t");
@@ -84,9 +84,9 @@ async function authorizeScan(c: C, id: string) {
   const rows = await db.select<ScanRow>("scans", `id=eq.${id}&owner_user_id=eq.${u.id}&select=id,state,state_reason,input_raw,created_at,completed_at,trace_id,owner_user_id`);
   return rows[0] ? { db, scan: rows[0], viaToken: false, user: u } : null;
 }
-type Authorized = NonNullable<Awaited<ReturnType<typeof authorizeScan>>> & { user?: { id: string; email: string } };
+export type Authorized = NonNullable<Awaited<ReturnType<typeof authorizeScan>>> & { user?: { id: string; email: string } };
 /** The viewer's tier for this scan: 'free' only when signed in and the scan is claimed by them. */
-async function accessFor(c: C, a: Authorized): Promise<{ access: Access; signedIn: boolean; claimed: boolean }> {
+export async function accessFor(c: C, a: Authorized): Promise<{ access: Access; signedIn: boolean; claimed: boolean }> {
   const u = a.user ?? (await currentUser(c));
   const claimed = !!u && a.scan.owner_user_id === u.id;
   return { access: claimed ? "free" : "anon", signedIn: !!u, claimed };

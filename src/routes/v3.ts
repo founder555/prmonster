@@ -1,0 +1,153 @@
+/**
+ * /api/v3: the "first 3 minutes" flow (docs/28, docs/29). One read endpoint that the /v3 page polls.
+ * Everything here is derived from rows the pipeline already wrote; nothing is generated or invented.
+ *  - feed: one line per real completed step (pipeline events + evidence rows as each desk persists them).
+ *  - teaser: the first named opening found; its name is only sent once the brief is ready.
+ *  - brief: shaped for the reader's tier on the server (anon: header only; free: angles, 2 destinations in full,
+ *    the rest named but locked, gaps, first move, pitch preview).
+ */
+import { Hono } from "hono";
+import type { Env } from "../env";
+import { authorizeScan, accessFor, type Authorized } from "./api";
+
+export const v3 = new Hono<{ Bindings: Env }>();
+const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
+const DONE = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
+type Any = Record<string, any>;
+
+const host = (u?: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
+const clip = (s: unknown, n: number) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t; };
+const SITE: Record<string, string> = { "linkedin.com": "LinkedIn", "x.com": "X", "twitter.com": "X", "github.com": "GitHub", "instagram.com": "Instagram", "youtube.com": "YouTube", "medium.com": "Medium", "facebook.com": "Facebook", "substack.com": "Substack", "tiktok.com": "TikTok" };
+const site = (d: string) => SITE[d] ?? d;
+const EARNED = new Set(["earned_reported", "earned_contributed", "syndicated", "partner", "paid"]);
+const OWNED = new Set(["owned", "profile", "directory"]);
+
+interface EvRow { id: string; kind: string; claim: string; supporting_passage: string | null; entity_match: string; created_at: string; published_at: string | null;
+  desk_jobs: { desk_id: string } | null; sources: { url: string; domain: string | null; title: string | null; origin_class: string | null } | null }
+interface FeedItem { id: string; at: string; text: string; url: string | null; domain: string | null }
+
+/** Turns persisted rows into colleague-style lines. Caps keep the feed readable; order follows the real completion time. */
+function buildFeed(scan: Any, events: Any[], ev: EvRow[], opps: Any[], teaserUrl: string | null): FeedItem[] {
+  const out: FeedItem[] = [];
+  const first = events.find((e) => e.stage === "pipeline" || e.stage === "identity");
+  if (first) out.push({ id: "e-start", at: first.created_at, text: `Started reading everything public about ${clip(scan.input_raw, 60)}.`, url: null, domain: null });
+  const caps: Record<string, number> = { identity: 2, coverage_earned: 4, coverage_owned: 2, work_evidence: 3, comparable: 2, opportunity: 2 };
+  const used: Record<string, number> = {}; const seenUrl = new Set<string>(); const seenText = new Set<string>();
+  const take = (k: string) => { used[k] = (used[k] ?? 0) + 1; return used[k] <= (caps[k] ?? 0); };
+  for (const e of ev) {
+    const desk = e.desk_jobs?.desk_id ?? ""; const url = e.sources?.url ?? null; const d = host(url); const oc = e.sources?.origin_class ?? "unknown";
+    if (!url || seenUrl.has(url)) continue;
+    const isFact = (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched" && !!e.supporting_passage;
+    let text = "";
+    if (desk === "identity" && isFact && take("identity")) text = `Confirmed it's you. On ${site(d)}, in your words: “${clip(e.supporting_passage, 150)}”`;
+    else if (desk === "coverage" && isFact && EARNED.has(oc) && take("coverage_earned")) text = `${site(d)} mentions you: ${clip(e.claim, 160)}`;
+    else if (desk === "coverage" && isFact && OWNED.has(oc) && take("coverage_owned")) text = `Read your ${site(d)}: ${clip(e.claim, 150)} Good proof you're active.`;
+    else if (desk === "work_evidence" && isFact && take("work_evidence")) text = `Proof of your work: ${clip(e.claim, 160)}`;
+    else if (desk === "comparable" && e.sources?.title && take("comparable")) text = `Noting how ${site(d)} covers people like you: “${clip(e.sources.title, 110)}”`;
+    if (!text || seenText.has(text)) continue;
+    seenUrl.add(url); seenText.add(text);
+    out.push({ id: `v-${e.id}`, at: e.created_at, text, url, domain: d });
+  }
+  for (const o of opps) {
+    if (!o.url || o.url === teaserUrl || !take("opportunity")) continue;
+    out.push({ id: `o-${o.id}`, at: o.created_at, text: `Found an opening: ${clip(o.name, 120)}. Checking whether it fits you.`, url: o.url, domain: host(o.url) });
+  }
+  const say: Record<string, string> = {
+    quality: "Checking every source and dropping duplicates and same-name strangers.",
+    strategy: "Matching your work to places that feature people like you. This is the slow, careful part.",
+  };
+  for (const e of events) {
+    if (e.kind === "progress" && say[e.stage]) out.push({ id: `e-${e.seq}`, at: e.created_at, text: say[e.stage], url: null, domain: null });
+    if (e.kind === "result") out.push({ id: `e-${e.seq}`, at: e.created_at, text: "Your press brief is ready.", url: null, domain: null });
+    if (e.kind === "state" && e.stage === "pipeline" && /^Thanks\. Continuing/.test(e.message)) out.push({ id: `e-${e.seq}`, at: e.created_at, text: "Thanks. Researching only the person you picked.", url: null, domain: null });
+  }
+  const seen = new Set<string>();
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    .map((x) => ({ ...x, id: x.id.startsWith("e-") ? x.id : "f-" + hash(x.text + "|" + (x.url ?? "")) }))
+    .filter((x) => (seen.has(x.text) ? false : (seen.add(x.text), true)));
+}
+const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+function stageOf(state: string, events: Any[]): string {
+  if (state === "awaiting_information") return "waiting";
+  if (state === "succeeded" || state === "partial") return "done";
+  if (DONE.has(state) || state === "paused") return "stopped";
+  const st = new Set(events.map((e) => e.stage));
+  if (st.has("strategy")) return "matching";
+  if (st.has("quality")) return "shaping";
+  return "researching";
+}
+
+const TYPE: Record<string, string> = { podcast_editorial: "Publication or podcast", expert_request: "Expert quote request", contribution_publishing: "Guest article",
+  paid_release: "Paid press release", local_directory: "Directory listing", research_deposit: "Research archive", showcase_speaking_award: "Award, showcase or talk", creator_review_call: "Creator or review call" };
+
+/** The brief as /v3 shows it. Only rows already in the brief; tier decided here, never on the client. */
+function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
+  const s: Any = c.sections ?? {}; const g: Any = c.strategy ?? {};
+  const all: Any[] = [...(s.identity ?? []), ...(s.coverage ?? []), ...(s.presence ?? []), ...(s.work ?? [])];
+  const byId = new Map<string, Any>(all.map((e) => [e.evidence_id, e]));
+  // Headline: the subject's own sentence about what they do, from their own page.
+  const subject = String(c.subject ?? input);
+  const tok = subject.toLowerCase().split(/[\s.]+/)[0] ?? "";
+  const score = (e: Any) => { const p = String(e.passage ?? "").trim(), l = p.toLowerCase();
+    if (e.origin !== "owned" || p.length < 25 || p.length > 160) return -1;
+    return (tok && l.includes(tok) ? 3 : 0) + (tok && l.startsWith(tok) ? 2 : 0) - (/^(it|this|that|these|they|we|our|pick|click|see|read)\b/i.test(p) ? 4 : 0) - (/\b(that|this) (ritual|one|app)\b/i.test(p) ? 2 : 0) + (p.length < 110 ? 1 : 0); };
+  const own = [...(s.identity ?? []), ...(s.work ?? [])].map((e) => ({ e, k: score(e) })).filter((x) => x.k >= 0).sort((a, b) => b.k - a.k)[0]?.e ?? (s.identity ?? [])[0];
+  const sentence = own?.passage ? clip(own.passage, 170).replace(/\s*[.!]?$/, ".") : null;
+  const headline = { subject, sentence, url: own?.url ?? null, domain: host(own?.url) };
+  // Readiness: five things an editor checks, each counted from sourced rows.
+  const yearAgo = Date.now() - 365 * 864e5;
+  const checks = [
+    { ok: (s.identities?.confirmed ?? []).some((i: Any) => i.kind === "domain") || all.some((e) => e.origin === "owned"), fix: "No website of your own found. One simple page gives editors something to link to." },
+    { ok: (s.presence ?? []).length > 0, fix: "No public profile found. Add your LinkedIn or a bio page and we'll use it." },
+    { ok: (s.work ?? []).length > 0, fix: "No public proof of your work yet. One case study or project page fixes that." },
+    { ok: (s.coverage ?? []).some((e: Any) => EARNED.has(e.origin)), fix: "Nobody has written about you yet. That's exactly what your first pitch is for." },
+    { ok: all.some((e) => e.published_at && Date.parse(e.published_at) > yearAgo), fix: "Nothing dated in the last year. One short update gives a journalist a reason to write now." },
+  ];
+  const have = checks.filter((x) => x.ok).length;
+  const readiness = have === 5 ? "All 5 things journalists look for are already public. You're ready to be pitched."
+    : have >= 3 ? `You're closer than you think: ${have} of 5 things journalists look for are already public.`
+    : `${have} of 5 things journalists look for are public so far. Your team can fix the rest.`;
+  const base = { subject, headline, readiness, strategy_state: g.state ?? null };
+  if (access === "anon") return { ...base, locked: true };
+  // One link per site, so a row never repeats the same domain; each still points at the exact page.
+  const sourcesOf = (ids: string[] = []) => [...new Map(ids.map((i) => byId.get(i)).filter((e): e is Any => !!e?.url).reverse().map((e) => [host(e.url), { url: e.url, domain: host(e.url) }])).values()].reverse().slice(0, 3);
+  const angles = (g.directions ?? []).slice(0, 3).map((d: Any) => ({ headline: d.headline, why: d.why, sources: sourcesOf(d.evidence_ids) }));
+  const dests = (g.destinations ?? []).slice(0, 5).map((d: Any, i: number) => {
+    const type = TYPE[d.channel_type] ?? "Destination";
+    if (i >= 2 && access !== "paid") return { locked: true, name: d.name, type };
+    return { name: d.name, type, url: d.url ?? null, why: d.fit_reason, needs: d.missing_proof, fit: (d.evidence_ids ?? []).length >= 2 ? "Good fit" : "Stretch", sources: sourcesOf(d.evidence_ids) };
+  });
+  const gaps = checks.filter((x) => !x.ok).slice(0, 3).map((x) => x.fix);
+  const p: Any | undefined = c.pitch && c.pitch.destination_index === 0 ? c.pitch : undefined;
+  const pitch = p ? { destination: p.destination, subject: p.subject, preview: clip(String(p.body).replace(/\s*\[[0-9a-f]{8}-[0-9a-f-]{27,}\]/gi, "").split(/\n\s*\n/).slice(0, 2).join(" "), 260), cites: [...new Map((p.cites ?? []).filter((x: Any) => x.url).map((x: Any) => [host(x.url), { url: x.url, domain: host(x.url) }])).values()].slice(0, 3) } : null;
+  return { ...base, locked: false, angles, destinations: dests, gaps, next_move: g.next_move ?? null, pitch, can_pitch: !!(g.destinations ?? []).length };
+}
+
+v3.get("/scans/:id", async (c) => {
+  const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = a.scan.id;
+  const [events, ev, opps, briefs, v] = await Promise.all([
+    a.db.select<Any>("scan_events", `scan_id=eq.${id}&select=seq,kind,stage,message,data,created_at&order=seq.asc&limit=300`),
+    a.db.select<EvRow>("evidence_items", `scan_id=eq.${id}&select=id,kind,claim,supporting_passage,entity_match,created_at,published_at,desk_jobs(desk_id),sources(url,domain,title,origin_class)&order=created_at.asc&limit=400`),
+    a.db.select<Any>("opportunities", `scan_id=eq.${id}&select=id,name,url,created_at&order=created_at.asc&limit=20`),
+    DONE.has(a.scan.state) ? a.db.select<Any>("briefs", `scan_id=eq.${id}&select=content,created_at&order=version.desc&limit=1`) : Promise.resolve([] as Any[]),
+    accessFor(c, a),
+  ]);
+  const st = a.scan.state;
+  const stage = stageOf(st, events);
+  const candEv = st === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
+  const candidates = ((candEv?.data?.candidates ?? []) as Any[]).slice(0, 5).map((x) => ({ name: clip(x.name, 90), what: clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40) }));
+  const t = opps.find((o) => o.url && o.name);
+  const done = stage === "done";
+  const teaser = t ? (done ? { name: t.name, url: t.url, domain: host(t.url) } : { len: Math.min(60, String(t.name).length) }) : null;
+  const brief = briefs[0]?.content ? shapeBrief(briefs[0].content, v.access, a.scan.input_raw) : null;
+  const started = events[0]?.created_at ?? a.scan.created_at;
+  return c.json({
+    scan: { id, state: st, input: a.scan.input_raw, created_at: a.scan.created_at, started_at: started, completed_at: a.scan.completed_at, reason: DONE.has(st) && !done ? a.scan.state_reason : null },
+    stage, candidates, teaser, viewer: { signed_in: v.signedIn, claimed: v.claimed },
+    feed: buildFeed(a.scan, events, ev, opps, t?.url ?? null),
+    found: ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched").length,
+    brief,
+  }, 200, PRIVATE);
+});

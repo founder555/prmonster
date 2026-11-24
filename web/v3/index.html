@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>PRmonster — You don't need to be famous to get featured</title>
+<link rel="icon" href="/a/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/a/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* One accent, one family, two weights (400/500), three sizes per screen: --d display, --b body, --s small. */
+:root {
+  --ink: #111111; --body: #3a3a3a; --muted: #6b6b6b; --line: #ececec; --field: #dddddd; --cream: #F5F3EF; --paper: #ffffff; --red: #E8201B; --red-ink: #c91913;
+  --d: clamp(34px, 3.9vw, 56px); --b: 18px; --s: 14px;
+  --gut: 48px; --col: 640px; --gap: 160px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (max-width: 760px) { :root { --b: 17px; --gut: 20px; --gap: 72px; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 var(--b)/1.55 var(--font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-wrap: anywhere; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+img { display: block; max-width: 100%; }
+.wrap { max-width: calc(1120px + var(--gut) * 2); margin: 0 auto; padding: 0 var(--gut); }
+.col { max-width: var(--col); }
+.d { font-size: var(--d); line-height: 1.06; letter-spacing: -0.035em; font-weight: 500; margin: 0; text-wrap: balance; }
+.b { font-size: var(--b); margin: 0; }
+.s { font-size: var(--s); line-height: 1.45; margin: 0; }
+.m { color: var(--muted); }
+.w { font-weight: 500; }
+.k { color: var(--red); }
+.lnk { color: var(--ink); text-decoration: underline; text-decoration-color: rgba(17,17,17,.25); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.lnk:hover { text-decoration-color: var(--red); color: var(--red-ink); }
+.tlink { background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); font-size: var(--s); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(17,17,17,.25); min-height: 44px; }
+.tlink:hover { color: var(--red-ink); text-decoration-color: var(--red); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 999px; border: 0; background: var(--red); color: #fff; font-size: var(--b); font-weight: 500; cursor: pointer; text-decoration: none; transition: background-color .2s ease, transform .2s var(--ease); white-space: nowrap; }
+.btn:hover { background: var(--red-ink); }
+.btn:active { transform: scale(.98); }
+.btn[disabled] { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Nav */
+.nav { height: 76px; display: flex; align-items: center; justify-content: space-between; }
+.nav__logo { display: inline-flex; min-height: 44px; align-items: center; }
+.nav__logo img { height: 26px; width: auto; }
+.nav__r { display: flex; gap: 28px; align-items: center; }
+
+/* Scene 1: the promise (replicates Yanalitics hero: left headline, two-line sub, one action ~56px below) */
+.hero { padding-top: 112px; padding-bottom: 8px; }
+.hero .d { max-width: 680px; }
+.hero__sub { margin-top: 24px; max-width: 520px; color: var(--body); }
+.box { margin-top: 56px; max-width: var(--col); }
+.field { display: flex; align-items: center; height: 64px; border: 1px solid var(--field); border-radius: 999px; background: var(--paper); transition: border-color .2s ease; view-transition-name: scanbox; }
+.field:focus-within { border-color: var(--ink); }
+.field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; padding: 0 8px 0 26px; font-size: var(--b); }
+.field input::placeholder { color: #8a8a8a; }
+.field .btn { margin: 6px; height: 50px; }
+.drop { margin-top: 12px; height: 64px; border: 1px dashed #d6d3cd; border-radius: 16px; display: flex; align-items: center; gap: 14px; padding: 0 18px; cursor: pointer; transition: border-color .2s ease, background-color .2s ease; }
+.drop.is-over { border-color: var(--red); background: #fffaf9; }
+.pebs { display: flex; flex: none; }
+.peb { width: 32px; height: 32px; flex: none; margin-right: -6px; }
+.peb svg { width: 100%; height: 100%; display: block; }
+.peb.doc { width: 26px; margin: 0 -2px 0 2px; transform: rotate(-6deg); }
+.drop .s { color: var(--muted); }
+.drop .s b { font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(17,17,17,.25); }
+.box__msg { min-height: 24px; margin-top: 12px; }
+.box__msg:empty { display: none; }
+
+.sec { margin-top: var(--gap); }
+.sec__h { max-width: 720px; }
+.sec__lead { margin-top: 20px; max-width: 560px; color: var(--muted); }
+.rows { list-style: none; margin: 48px 0 0; padding: 0; display: grid; gap: 36px; max-width: 840px; }
+.row { display: grid; grid-template-columns: 220px 1fr; column-gap: 40px; row-gap: 6px; }
+.row > :first-child { font-weight: 500; }
+.row p { margin: 0; }
+.row .s { grid-column: 2; }
+.split { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; max-width: 840px; }
+.split ul { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; color: var(--body); }
+.plans { margin-top: 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; max-width: 960px; }
+.plan { padding-top: 22px; border-top: 1px solid var(--line); }
+.plan.is-pick { border-top: 2px solid var(--red); padding-top: 21px; }
+.plan .d { margin: 14px 0 12px; }
+.plan .d .s { letter-spacing: 0; font-weight: 400; color: var(--muted); }
+.plan p.b { color: var(--body); }
+.faq { margin-top: 40px; max-width: var(--col); }
+.faq details { padding: 20px 0; border-bottom: 1px solid var(--line); }
+.faq details:first-child { border-top: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; font-weight: 500; display: flex; justify-content: space-between; gap: 20px; min-height: 28px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+.faq details[open] summary::after { content: "–"; }
+.faq details p { margin: 12px 0 0; color: var(--body); }
+.foot { margin-top: var(--gap); padding: 32px 0 48px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+/* Scan screens share one column (Merit run-trace layout: title, one meta line, then the work as rows) */
+.scr { padding-top: 72px; padding-bottom: 160px; }
+.head { view-transition-name: scanbox; }
+.head__sub { margin-top: 16px; color: var(--body); }
+.status { margin-top: 36px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); max-width: var(--col); }
+.status span.on { color: var(--ink); font-weight: 500; }
+.status .dot { margin: 0 8px; }
+.teaser { margin-top: 28px; max-width: var(--col); color: var(--body); }
+.blur { display: inline-block; vertical-align: -3px; height: 1.05em; border-radius: 6px; background: linear-gradient(90deg, #e9e6e1, #f3f1ed); filter: blur(3px); }
+.reveal { animation: unblur 900ms var(--ease) both; color: var(--ink); font-weight: 500; }
+@keyframes unblur { from { filter: blur(10px); opacity: .3; } to { filter: none; opacity: 1; } }
+.feed { list-style: none; margin: 44px 0 0; padding: 0; max-width: var(--col); display: grid; gap: 26px; }
+.fi { display: grid; grid-template-columns: 24px 1fr; column-gap: 18px; }
+.fi.new { animation: rise 520ms var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.fav { width: 24px; height: 24px; border-radius: 50%; background: var(--cream); box-shadow: inset 0 0 0 1px rgba(17,17,17,.07); display: grid; place-items: center; overflow: hidden; margin-top: 2px; }
+.fav img { width: 16px; height: 16px; }
+.fav i { font-style: normal; font-size: 11px; color: var(--muted); }
+.fav.is-us { background: var(--red); box-shadow: none; }
+.fav.is-us::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.fi p { margin: 0; }
+.fi .s { margin-top: 4px; color: var(--muted); }
+.fi .s a { color: var(--muted); }
+.working { margin-top: 26px; display: grid; grid-template-columns: 24px 1fr; column-gap: 18px; color: var(--muted); max-width: var(--col); }
+.pulse { width: 8px; height: 8px; margin: 9px 8px; border-radius: 50%; background: var(--red); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+.next { margin-top: 36px; }
+
+/* Scene 2: which one is you (Spliq select rows: 40px avatar, name + one quiet line, big tap target) */
+.cands { list-style: none; margin: 44px 0 0; padding: 0; max-width: var(--col); display: grid; gap: 4px; }
+.cand { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; display: grid; grid-template-columns: 40px 1fr 22px; align-items: center; column-gap: 18px; padding: 16px 14px; margin: 0 -14px; width: calc(100% + 28px); border-radius: 14px; min-height: 76px; transition: background-color .2s ease; }
+.cand:hover { background: var(--cream); }
+.cand .fav { width: 40px; height: 40px; margin: 0; }
+.cand .fav img { width: 22px; height: 22px; }
+.cand .s { color: var(--muted); margin-top: 2px; }
+.radio { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #c9c6c0; transition: box-shadow .2s ease; }
+.cand.is-on .radio { box-shadow: inset 0 0 0 7px var(--red); }
+.cand.is-on { background: var(--cream); }
+.none { margin-top: 8px; max-width: var(--col); }
+.none form { margin-top: 18px; }
+.none .field { view-transition-name: none; }
+
+/* Scene 4: the brief (Hospitality article header: meta line, headline, standfirst, byline; then a single reading column) */
+.meta { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); max-width: var(--col); margin-bottom: 28px; }
+.byline { margin-top: 18px; color: var(--muted); }
+.stand { margin-top: 28px; max-width: var(--col); color: var(--body); }
+.part { margin-top: 96px; max-width: var(--col); }
+.part > h2 { font-size: var(--b); font-weight: 500; margin: 0 0 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 36px; }
+.item { display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; }
+.item > .n { color: var(--muted); font-size: var(--s); line-height: 1.9; font-variant-numeric: tabular-nums; }
+.item p { margin: 0; }
+.item .why { margin-top: 6px; color: var(--body); }
+.src { margin-top: 8px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.src a { color: var(--muted); }
+.item .needs { margin-top: 8px; color: var(--muted); }
+.item .fit { color: var(--ink); }
+.lock { width: 100%; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+.lock .why { color: var(--muted); }
+.lock:hover .w { color: var(--red-ink); }
+.gaps { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.gaps li { color: var(--body); }
+.draft { margin-top: 32px; }
+.draft__body { margin-top: 10px; color: var(--body); -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%); mask-image: linear-gradient(180deg, #000 45%, transparent 100%); }
+.draft .btn { margin-top: 28px; }
+.bylock { margin-top: 18px; }
+
+/* Sheets: sign-in (scene 3) and upgrade (scene 5). Luxury paywall: big title, thin numerals, hairline rows; plan rows after the Healthcare plan picker */
+.scrim { position: fixed; inset: 0; background: rgba(17,17,17,.28); opacity: 0; transition: opacity .35s ease; z-index: 40; }
+.scrim.on { opacity: 1; }
+.sheet { position: fixed; z-index: 50; left: 50%; bottom: 0; width: min(640px, 100%); transform: translate(-50%, 104%); background: var(--paper); border-radius: 22px 22px 0 0; border: 1px solid var(--line); border-bottom: 0; padding: 32px 36px calc(32px + env(safe-area-inset-bottom)); transition: transform .5s var(--ease); max-height: 92vh; overflow: auto; }
+.sheet.on { transform: translate(-50%, 0); }
+.sheet__x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; font-size: 24px; line-height: 1; color: var(--muted); border-radius: 50%; }
+.sheet__x:hover { color: var(--ink); background: var(--cream); }
+.sheet .field { view-transition-name: none; margin-top: 22px; }
+.sheet .s.m { margin-top: 8px; }
+.sheet__alt { margin-top: 6px; }
+.up .d { padding-right: 40px; }
+.up__sub { margin-top: 14px; color: var(--body); }
+.nums { list-style: none; margin: 26px 0 0; padding: 0; }
+.nums li { display: grid; grid-template-columns: 34px 1fr; padding: 13px 0; border-top: 1px solid var(--line); }
+.nums li:last-child { border-bottom: 1px solid var(--line); }
+.nums .n { color: var(--muted); font-size: var(--s); line-height: 1.9; }
+.plansel { margin-top: 18px; display: grid; gap: 2px; }
+.opt { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 16px; align-items: center; padding: 16px 18px; margin: 0 -18px; border-radius: 14px; cursor: pointer; min-height: 64px; transition: background-color .2s ease; }
+.opt:hover { background: #faf9f6; }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opt .radio { grid-row: span 2; }
+.opt .s { color: var(--muted); grid-column: 2; }
+.opt .price { grid-row: 1 / span 2; grid-column: 3; text-align: right; }
+.opt:has(input:checked) { background: var(--cream); }
+.opt:has(input:checked) .radio { box-shadow: inset 0 0 0 7px var(--red); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--red); outline-offset: 2px; }
+.up .btn.full { width: 100%; margin-top: 22px; }
+.up__honest { margin-top: 16px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .nav { height: 64px; }
+  .nav__logo img { height: 22px; }
+  .hero { padding-top: 56px; }
+  .hero__sub { margin-top: 18px; }
+  .box { margin-top: 36px; }
+  .field { height: auto; flex-direction: column; align-items: stretch; border-radius: 22px; padding: 6px; }
+  .field input { flex: none; height: 52px; padding: 0 14px; }
+  .field .btn { margin: 0; width: 100%; height: 52px; }
+  .drop { height: auto; min-height: 60px; padding: 12px 14px; }
+  .row { grid-template-columns: 1fr; }
+  .row .s { grid-column: 1; }
+  .split, .plans { grid-template-columns: 1fr; gap: 36px; }
+  .scr { padding-top: 40px; padding-bottom: 120px; }
+  .status { flex-direction: column; gap: 4px; }
+  .part { margin-top: 64px; }
+  .item { grid-template-columns: 28px 1fr; }
+  .meta { flex-direction: column; gap: 2px; }
+  .sheet { padding: 28px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+  .next .btn, .draft .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; }
+::view-transition-group(scanbox) { animation-duration: .55s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+</style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="nav__logo" href="/v3" data-go="home" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a>
+  <nav class="nav__r" id="navr"></nav>
+</header>
+<main id="app" class="wrap" aria-live="polite"></main>
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" hidden></section>
+<input type="file" id="file" hidden accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png">
+<script>
+(function () {
+  "use strict";
+  var app = document.getElementById("app"), sheet = document.getElementById("sheet"), scrim = document.getElementById("scrim");
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function $(s, r) { return (r || document).querySelector(s); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function swap(fn) { if (!reduce && document.startViewTransition) document.startViewTransition(fn); else fn(); }
+  function fav(domain, cls) {
+    if (!domain) return '<span class="fav is-us ' + (cls || "") + '" aria-hidden="true"></span>';
+    return '<span class="fav ' + (cls || "") + '" aria-hidden="true"><img alt="" loading="lazy" src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(domain) + '" onerror="this.outerHTML=\'<i>' + esc(domain.charAt(0).toUpperCase()) + '</i>\'"></span>';
+  }
+  function ago(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  var me = null;
+  function loadMe() { return fetch("/api/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) { me = j; return j; }); }
+
+  /* ---------- pebbles (existing visual language: cream discs, white doc) ---------- */
+  var DISC = function (fill, d) { return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#F5F3EF" stroke="rgba(17,17,17,.08)"/><g transform="translate(12 12) scale(.45) translate(-12 -12)"><path fill="' + fill + '" d="' + d + '"/></g></svg>'; };
+  var PEBS = [
+    DISC("#0A66C2", "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"),
+    '<svg viewBox="0 0 26 32"><path d="M4 .5h12l9.5 9.5v17.5a4 4 0 0 1-4 4H4a3.5 3.5 0 0 1-3.5-3.5v-24A3.5 3.5 0 0 1 4 .5z" fill="#fff" stroke="#E5E2DC"/><path d="M16 .5V7a3 3 0 0 0 3 3h6.5" fill="none" stroke="#E5E2DC"/><text x="12.5" y="23" text-anchor="middle" font-size="7.5" font-family="Plus Jakarta Sans, sans-serif" font-weight="500" fill="#E8201B">PDF</text></svg>',
+    DISC("#000", "M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"),
+    DISC("#FF6719", "M22.539 8.242H1.46V5.406h21.08v2.836zM1.46 10.812V24L12 18.11 22.54 24V10.812H1.46zM22.54 0H1.46v2.836h21.08V0z")
+  ];
+
+  /* ---------- Scene 1: homepage ---------- */
+  function boxHtml(id) {
+    return '<form class="box" id="' + id + '" novalidate>' +
+      '<label class="sr" for="' + id + '-in">Your name, website or LinkedIn</label>' +
+      '<div class="field"><input id="' + id + '-in" name="q" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Your name, website or LinkedIn"><button class="btn" type="submit">Scan</button></div>' +
+      '<div class="drop" role="button" tabindex="0" aria-label="Drop or choose your CV or press kit"><span class="pebs">' + PEBS.map(function (p, i) { return '<span class="peb' + (i === 1 ? " doc" : "") + '">' + p + "</span>"; }).join("") +
+      '</span><p class="s">or drop your CV or press kit, or <b>choose a file</b></p></div>' +
+      '<p class="s m box__msg" role="status"></p></form>';
+  }
+  var EXAMPLE = [
+    ["Sifted", "Publication", "Covers European startups. The angle: building one mobility layer for a whole island, Cyprus.", "https://sifted.eu/pitch-your-story"],
+    ["HackerNoon", "Guest article", "Founders explain how they built things. Here: a bilingual app that joins every transit operator.", "https://help.hackernoon.com/using-hacker-noon"],
+    ["Mobility-as-a-Service Europe 2027", "Call for speakers", "A stage for people solving exactly the problem Aloya works on.", "https://www.mobility-as-a-service-conference.com/speakers"]
+  ];
+  function renderHome() {
+    document.title = "PRmonster — You don't need to be famous to get featured";
+    stopPoll(); closeSheet(true);
+    nav("");
+    app.innerHTML =
+      '<section class="hero"><h1 class="d">You don\'t need to be famous to get featured.</h1>' +
+      '<p class="b hero__sub">Type your name or website. In 60 seconds we\'ll show you where you could be featured — and why.</p>' + boxHtml("f1") + "</section>" +
+      '<section class="sec" aria-labelledby="ex-h"><h2 class="d sec__h" id="ex-h">Here\'s what a scan finds.</h2>' +
+      '<p class="b sec__lead">An example: a real scan of aloya.cy, a small transit startup in Cyprus. Yours will be about you.</p><ol class="rows">' +
+      EXAMPLE.map(function (x) { return '<li class="row"><p>' + esc(x[0]) + '</p><p>' + esc(x[2]) + '</p><p class="s m">' + esc(x[1]) + ' · <a class="lnk" href="' + x[3] + '" target="_blank" rel="noopener">source</a></p></li>'; }).join("") + "</ol></section>" +
+      '<section class="sec" aria-labelledby="team-h"><h2 class="d sec__h" id="team-h">Your PR team, working while you sleep.</h2><ul class="rows">' +
+      [["Researcher", "Reads everything public about you and finds what's worth telling."], ["Writer", "Turns your own words into pitches, bios and angles. Never invents a fact."],
+       ["Pitcher", "Gets them to the right editors, podcasts and lists, only once you approve."], ["Tracker", "Follows up, and keeps a linked record of every mention that goes live."]]
+        .map(function (x) { return '<li class="row"><p>' + x[0] + "</p><p>" + x[1] + "</p></li>"; }).join("") + "</ul></section>" +
+      '<section class="sec" aria-labelledby="you-h"><h2 class="d sec__h" id="you-h">You approve. We do everything else.</h2><div class="split">' +
+      '<div><p class="w">You</p><ul><li>Approve.</li></ul></div>' +
+      '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write every pitch in your words.</li><li>Pitch, and follow up.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
+      '<section class="sec" aria-labelledby="price-h"><h2 class="d sec__h" id="price-h">Start free. Keep your team for $25.</h2><div class="plans">' +
+      '<div class="plan"><p class="w">Free</p><p class="d">$0</p><p class="b">One scan and your press brief: your angles, where you fit, what\'s missing.</p></div>' +
+      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: pitches drafted for your approval, new places checked daily, every mention tracked.</p></div>' +
+      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">For founders who want weekly press pushes, follow-ups and expert quotes handled.</p></div></div></section>' +
+      '<section class="sec" aria-labelledby="faq-h"><h2 class="d sec__h" id="faq-h">Questions.</h2><div class="faq">' +
+      [["Do you guarantee coverage?", "No. Nobody honest can. We do the work a PR firm would — research, pitches, follow-ups — and show you every step."],
+       ["What do I actually do?", "Approve. Your team asks only when it truly needs something from you, like a photo or a quote."],
+       ["Where does the information come from?", "Public pages about you, and anything you give us. Every fact in your brief links to its source."],
+       ["Is anything sent without me?", "Never. Nothing goes out in your name until you approve the exact words."],
+       ["Can I cancel?", "Anytime. Your free brief stays yours either way."]]
+        .map(function (q) { return "<details><summary>" + q[0] + "</summary><p>" + q[1] + "</p></details>"; }).join("") + "</div></section>" +
+      '<section class="sec" aria-labelledby="end-h"><h2 class="d sec__h" id="end-h">See where you could be featured.</h2>' + boxHtml("f2") + "</section>" +
+      '<footer class="foot"><p class="s m">© 2026 PRmonster</p><p class="s m">We never guarantee placements. Nothing is sent without your approval.</p></footer>';
+    ["f1", "f2"].forEach(wireBox);
+    var pre = sessionStorage.getItem("pm3_retry"); if (pre) { sessionStorage.removeItem("pm3_retry"); $("#f1-in").value = pre; }
+  }
+  function wireBox(id) {
+    var f = document.getElementById(id), inp = $("input", f), msg = $(".box__msg", f), drop = $(".drop", f), file = document.getElementById("file");
+    function fileMsg() { msg.textContent = "Reading files opens soon. Type your name or paste a link for now."; inp.focus(); }
+    drop.addEventListener("click", function () { file.onchange = function () { if (file.files.length) fileMsg(); file.value = ""; }; file.click(); });
+    drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); drop.click(); } });
+    ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("is-over"); }); });
+    ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("is-over"); if (t === "drop") fileMsg(); }); });
+    f.addEventListener("submit", function (e) {
+      e.preventDefault(); var v = inp.value.trim();
+      if (v.length < 2) { msg.textContent = "Type your name, or paste your website or LinkedIn."; inp.focus(); return; }
+      startScan(v, f);
+    });
+  }
+  function startScan(v, form) {
+    var btn = form && $("button[type=submit]", form); if (btn) btn.disabled = true;
+    var msg = form && $(".box__msg", form); if (msg) msg.textContent = "";
+    // Shared element: the box becomes the head of the next scene straight away; the request runs underneath.
+    var pending = fetch("/api/scans", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }, body: JSON.stringify({ input: v }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
+    swap(function () { window.scrollTo(0, 0); renderStarting(v); });
+    pending.then(function (x) {
+      if (x.ok && x.j.scan_id && x.j.token) {
+        try { localStorage.setItem("pm3_t_" + x.j.scan_id, x.j.token); } catch (e) {}
+        history.pushState({}, "", "/v3/scan/" + x.j.scan_id + "#t=" + x.j.token); route(true); return;
+      }
+      var m = x.status === 429 ? "Too many scans from here in the last minute. Give it a moment, then try again."
+        : x.status === 503 ? "Scans are paused for a moment. Try again shortly."
+        : /input/.test((x.j && x.j.error) || "") ? "That didn't look like a name or a link. Try again." : "Something went wrong on our side. Try again.";
+      renderStartError(v, m);
+    }).catch(function () { renderStartError(v, "We couldn't reach PRmonster. Check your connection and try again."); });
+  }
+  function renderStarting(v) {
+    nav("");
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">Your PR team is on it.</p></div>' +
+      '<p class="s status"><span><span class="on">Researching</span><span class="dot">·</span>Shaping<span class="dot">·</span>Matching</span><span>0:00</span></p>' +
+      '<div class="working"><span class="pulse"></span><p class="b">Opening your file.</p></div></section>';
+  }
+  function renderStartError(v, m) {
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + esc(m) + '</p></div><div class="next"><button class="btn" id="again">Try again</button></div></section>';
+    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", v); history.pushState({}, "", "/v3"); route(); };
+  }
+
+  /* ---------- scan screens ---------- */
+  var S = null, poll = null, shown = {}, queue = [], drip = null, sheetMode = null, sheetDismissed = false, startedAt = 0, clock = null;
+  function stopPoll() { clearTimeout(poll); poll = null; clearInterval(drip); drip = null; clearInterval(clock); clock = null; }
+  function scanId() { return location.pathname.split("/").pop(); }
+  function token() { var t = new URLSearchParams(location.hash.slice(1)).get("t"); if (t) { try { localStorage.setItem("pm3_t_" + scanId(), t); } catch (e) {} return t; } try { return localStorage.getItem("pm3_t_" + scanId()) || ""; } catch (e) { return ""; } }
+  function apiGet() { var t = token(); return fetch("/api/v3/scans/" + scanId(), { headers: t ? { "x-scan-token": t } : {}, credentials: "same-origin" }).then(function (r) { if (r.status === 404) throw 404; if (!r.ok) throw r.status; return r.json(); }); }
+  function post(path, body) { var t = token(); return fetch("/api/scans/" + scanId() + path, { method: "POST", credentials: "same-origin", headers: Object.assign({ "content-type": "application/json" }, t ? { "x-scan-token": t } : {}), body: JSON.stringify(body || {}) }); }
+  function nav(html) { document.getElementById("navr").innerHTML = html; }
+
+  function renderScanShell(d) {
+    var subj = d.scan.input;
+    document.title = subj + " — PRmonster";
+    app.innerHTML = '<section class="scr" id="scr"><div class="head"><h1 class="d" id="h1">' + esc(subj) + '</h1><p class="b head__sub" id="sub">Your PR team is on it.</p></div>' +
+      '<div class="next" id="next" hidden></div><p class="s status" id="status"></p><p class="b teaser" id="teaser" hidden></p><ol class="feed" id="feed"></ol><div class="working" id="working"><span class="pulse"></span><p class="b" id="wline">Working.</p></div></section>';
+    shown = {}; queue = [];
+  }
+  function stageLine(stage) {
+    var w = ["Researching", "Shaping", "Matching"], i = stage === "shaping" ? 1 : stage === "matching" ? 2 : stage === "done" ? 3 : 0;
+    return w.map(function (x, k) { return '<span class="' + (k === i ? "on" : "") + '">' + x + "</span>"; }).join('<span class="dot">·</span>');
+  }
+  var WORK = { researching: "Reading pages about you.", shaping: "Checking every source.", matching: "Matching you to places that feature people like you.", waiting: "Waiting for you." };
+  function renderFeed(d) {
+    if (!$("#feed")) renderScanShell(d);
+    var el = Date.now() - startedAt;
+    $("#status").innerHTML = "<span>" + stageLine(d.stage) + '</span><span id="clock">' + ago(el) + "</span>";
+    if (!clock) clock = setInterval(function () { var c = $("#clock"); if (c && S && S.stage !== "done") c.textContent = ago(Date.now() - startedAt); }, 1000);
+    var long = el > 90000 && d.stage !== "done";
+    $("#sub").textContent = d.stage === "done" ? "Your PR team finished your brief." : long ? "Still going. " + (d.stage === "matching" ? "Matching takes longest — we check each place really fits you." : "There's a lot to read about you, which is good news.") : "Your PR team is on it.";
+    var t = $("#teaser");
+    if (d.teaser) {
+      t.hidden = false;
+      if (d.teaser.name && !t.getAttribute("data-open")) { t.setAttribute("data-open", "1"); t.innerHTML = 'One place that could feature you: <a class="lnk reveal" href="' + esc(d.teaser.url) + '" target="_blank" rel="noopener">' + esc(d.teaser.name) + "</a>"; }
+      else if (!d.teaser.name && !t.innerHTML) t.innerHTML = 'One place that could feature you: <span class="blur" style="width:' + Math.max(6, d.teaser.len * 0.5) + 'em" role="img" aria-label="hidden until your brief is ready"></span> <span class="s m">— revealed when your brief is ready.</span>';
+    }
+    (d.feed || []).forEach(function (it) { if (!shown[it.id]) { shown[it.id] = 1; queue.push(it); } });
+    if (!drip) drip = setInterval(dripOne, reduce ? 50 : 650); dripOne();
+    $("#wline").textContent = WORK[d.stage] || "Working.";
+    $("#working").hidden = d.stage === "done";
+  }
+  function dripOne() {
+    var it = queue.shift(); if (!it) { if (S && S.stage === "done") showDone(); return; }
+    var li = document.createElement("li"); li.className = "fi" + (reduce ? "" : " new");
+    var at = it.at ? ago(new Date(it.at) - new Date(S.scan.started_at)) : "";
+    li.innerHTML = fav(it.domain) + '<div><p class="b">' + esc(it.text) + '</p><p class="s">' + (it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.domain) + " ↗</a> · " : "") + at + "</p></div>";
+    $("#feed").appendChild(li);
+    var n = $("#feed").children.length;
+    if (n >= 3 && S && !S.viewer.signed_in && !sheetDismissed && !sheetMode) openSignIn("feed");
+    if (!queue.length && S && S.stage === "done") showDone();
+  }
+  function showDone() {
+    var nx = $("#next"); if (!nx || nx.innerHTML) return;
+    if (S.found === 0) { renderNothing(S); return; }
+    nx.hidden = false; nx.innerHTML = '<button class="btn" id="open">Open your press brief</button>';
+    $("#open").onclick = function () { swap(function () { window.scrollTo(0, 0); renderBrief(S); }); };
+  }
+
+  /* Scene 2 */
+  function renderIdentity(d) {
+    if ($("#cands")) return;
+    document.title = "Which one is you? — PRmonster";
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">Which one is you?</h1><p class="b head__sub">We found a few people called ' + esc(d.scan.input) + '. Pick yours, and we\'ll only use pages about them.</p></div><ul class="cands" id="cands">' +
+      d.candidates.map(function (c, i) { return '<li><button class="cand" data-i="' + i + '">' + fav(c.domain) + '<span><span class="b w" style="display:block">' + esc(c.name) + '</span><span class="s" style="display:block">' + esc(c.what) + (c.what ? " · " : "") + "Found on " + esc(c.source || c.domain) + '</span></span><span class="radio" aria-hidden="true"></span></button></li>'; }).join("") +
+      '</ul><div class="none"><button class="tlink" id="none" aria-expanded="false">None of these — tell us about you</button><div id="nonef" hidden><form id="f3" novalidate><label class="b" for="f3-in" style="display:block">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:18px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" id="skip">Skip — keep going without it</button></div></div></section>';
+    Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (b) {
+      b.onclick = function () {
+        if (b.disabled) return; b.classList.add("is-on"); Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (x) { x.disabled = true; });
+        post("/identity", { pick: Number(b.getAttribute("data-i")) }).then(function () { setTimeout(function () { swap(function () { renderScanShell(S); tick(); }); }, reduce ? 0 : 350); });
+      };
+    });
+    $("#none").onclick = function () { var o = $("#nonef").hidden; $("#nonef").hidden = !o; this.setAttribute("aria-expanded", String(o)); if (o) $("#f3-in").focus(); };
+    $("#skip").onclick = function () { post("/identity", { skip: true }).then(function () { swap(function () { renderScanShell(S); tick(); }); }); };
+    $("#f3").onsubmit = function (e) {
+      e.preventDefault(); var v = $("#f3-in").value.trim(), m = $("#f3 .box__msg");
+      post("/identity", { url: v }).then(function (r) { if (r.ok) swap(function () { renderScanShell(S); tick(); }); else m.textContent = "That doesn't look like a link. Paste the full address of a page about you."; });
+    };
+  }
+
+  /* Empty / error states */
+  function renderNothing(d) {
+    stopPoll();
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(d.scan.input) + '</h1><p class="b head__sub">We couldn\'t find much public about you yet — that\'s exactly what we fix. Tell us about you.</p></div>' +
+      '<form class="box" id="f4" novalidate><label class="b" for="f4-in" style="display:block">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:18px;view-transition-name:none"><input id="f4-in" inputmode="url" placeholder="https://"><button class="btn" type="submit">Scan again</button></div><p class="s m box__msg" role="status"></p></form></section>';
+    $("#f4").onsubmit = function (e) { e.preventDefault(); var v = $("#f4-in").value.trim(); if (v.length < 4) { $("#f4 .box__msg").textContent = "Paste the full address of a page about you."; return; } startScan(v, $("#f4")); };
+  }
+  function renderStopped(d) {
+    stopPoll();
+    var feedHtml = $("#feed") ? $("#feed").outerHTML : "";
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(d.scan.input) + '</h1><p class="b head__sub">' + (d.scan.state === "expired" ? "This scan ran out of time before it finished." : d.scan.state === "cancelled" ? "This scan was stopped." : "We hit a problem and stopped this scan.") + ' Nothing was charged.</p></div>' + feedHtml + '<div class="next"><button class="btn" id="again">Scan again</button></div></section>';
+    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", d.scan.input); history.pushState({}, "", "/v3"); route(); };
+  }
+  function renderGone() {
+    stopPoll();
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one — it takes about a minute.</p></div><div class="next"><a class="btn" href="/v3" data-go="home">Start a scan</a></div></section>';
+  }
+
+  /* Scene 4: the press brief */
+  function renderBrief(d) {
+    stopPoll(); closeSheet(true);
+    var b = d.brief; if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
+    var h = b.headline || {}, sent = h.sentence || "";
+    var low = (sent || "").toLowerCase(), sj = (h.subject || "").toLowerCase();
+    var title = sent ? (low.indexOf(sj) === 0 ? sent : h.subject + " — " + sent.charAt(0).toLowerCase() + sent.slice(1)) : h.subject;
+    document.title = h.subject + " — Press brief — PRmonster";
+    var date = new Date(d.scan.completed_at || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+    var html = '<article class="scr"><p class="s meta"><span>Press brief · ' + esc(date) + "</span><span>Prepared by your PR team</span></p>" +
+      '<div class="head"><h1 class="d">' + esc(title) + "</h1></div>" +
+      (h.url ? '<p class="s byline">In your own words, from <a class="lnk" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.domain) + " ↗</a></p>" : "") +
+      '<p class="b stand">' + esc(b.readiness) + "</p>";
+    if (b.locked) {
+      html += '<div class="part"><h2>The rest of your brief is ready</h2><p class="b" style="color:var(--body)">Your angles, where you could be featured, what\'s missing and your first pitch. Save it to open it — it\'s free.</p><div class="bylock"><button class="btn" id="save">Save my brief</button></div></div></article>';
+      app.innerHTML = html; $("#save").onclick = function () { openSignIn("brief"); };
+      if (!sheetDismissed) openSignIn("brief");
+      return;
+    }
+    var angles = b.angles || [], dests = b.destinations || [];
+    html += '<section class="part"><h2>Your strongest angles</h2>' + (angles.length ? '<ol class="items">' + angles.map(function (a, i) {
+      return '<li class="item"><span class="n">' + (i + 1) + '</span><div><p class="b w">' + esc(a.headline) + '</p><p class="b why">' + esc(a.why) + "</p>" + srcs(a.sources) + "</div></li>"; }).join("") + "</ol>"
+      : '<p class="b" style="color:var(--body)">We need a little more from you to shape an angle. Your team will ask one precise question.</p>') + "</section>";
+    html += '<section class="part"><h2>Where you could be featured</h2>' + (dests.length ? '<ol class="items">' + dests.map(function (x, i) {
+      if (x.locked) return '<li class="item"><span class="n">' + (i + 1) + '</span><button class="lock" data-up="dest"><p class="b w">' + esc(x.name) + ' <span class="s m">· ' + esc(x.type) + '</span></p><p class="s why">Why it fits you and what they need — your team opens this.</p></button></li>';
+      return '<li class="item"><span class="n">' + (i + 1) + '</span><div><p class="b w">' + (x.url ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + "</a>" : esc(x.name)) + ' <span class="s m">· ' + esc(x.type) + '</span></p><p class="b why">' + esc(x.why) + '</p><p class="s needs"><span class="fit">' + esc(x.fit) + "</span> · They need: " + esc(x.needs) + "</p>" + srcs(x.sources) + "</div></li>"; }).join("") + "</ol>"
+      : '<p class="b" style="color:var(--body)">No confident match yet. Your team keeps checking new places every day.</p>') + "</section>";
+    if ((b.gaps || []).length) html += '<section class="part"><h2>What\'s missing</h2><ul class="gaps">' + b.gaps.map(function (g) { return '<li class="b">' + esc(g) + "</li>"; }).join("") + "</ul></section>";
+    html += '<section class="part" id="move"><h2>Your first move</h2>' + (b.next_move ? '<p class="b w">' + esc(b.next_move.action) + '</p><p class="b" style="margin-top:6px;color:var(--body)">' + esc(b.next_move.why) + "</p>" : "") + '<div class="draft" id="draft">' + draftHtml(b) + "</div></section></article>";
+    app.innerHTML = html;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-up]"), function (x) { x.onclick = openUpgrade; });
+    wireDraft(d);
+  }
+  function srcs(list) { return list && list.length ? '<p class="s src">' + list.map(function (s) { return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.domain) + " ↗</a>"; }).join("") + "</p>" : ""; }
+  function draftHtml(b) {
+    if (b.pitch) return '<p class="s m">Draft pitch to ' + esc(b.pitch.destination) + ', in your words</p><p class="b w" style="margin-top:8px">' + esc(b.pitch.subject) + '</p><p class="b draft__body">' + esc(b.pitch.preview) + "</p>" + srcs(b.pitch.cites) + '<button class="btn" data-up="send">Approve and send</button>';
+    if (b.can_pitch) return '<div class="working" style="margin-top:0"><span class="pulse"></span><p class="b">Your Writer is drafting the first pitch, using only your own words.</p></div>';
+    return '<button class="btn" data-up="send">Let your team write it</button>';
+  }
+  var drafting = false;
+  function wireDraft(d) {
+    Array.prototype.forEach.call(document.querySelectorAll("#draft [data-up]"), function (x) { x.onclick = openUpgrade; });
+    if (d.brief.pitch || !d.brief.can_pitch || drafting) return;
+    drafting = true;
+    post("/pitch", { index: 0 }).then(function (r) { return r.ok ? apiGet() : null; }).then(function (nd) {
+      drafting = false; if (!nd) { $("#draft").innerHTML = '<p class="b" style="color:var(--body)">Your first pitch needs one answer from you. Your team will ask when it continues.</p><button class="btn" data-up="send">Let your team keep going</button>'; Array.prototype.forEach.call(document.querySelectorAll("#draft [data-up]"), function (x) { x.onclick = openUpgrade; }); return; }
+      S = nd; var dr = $("#draft"); if (dr) { dr.innerHTML = draftHtml(nd.brief); wireDraft(nd); }
+    }).catch(function () { drafting = false; });
+  }
+
+  /* Sign-in sheet (inline, never a separate page) */
+  function openSheet(html, mode) {
+    sheetMode = mode; sheet.innerHTML = html; sheet.hidden = false; scrim.hidden = mode !== "upgrade";
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sheet.classList.add("on"); if (mode === "upgrade") scrim.classList.add("on"); }); });
+    var x = $(".sheet__x", sheet); if (x) x.onclick = function () { sheetDismissed = true; closeSheet(); };
+  }
+  function closeSheet(now) {
+    sheetMode = null; sheet.classList.remove("on"); scrim.classList.remove("on");
+    var done = function () { if (!sheet.classList.contains("on")) { sheet.hidden = true; scrim.hidden = true; } };
+    if (now || reduce) done(); else setTimeout(done, 450);
+  }
+  scrim.onclick = function () { if (sheetMode === "upgrade") closeSheet(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && sheetMode) { sheetDismissed = true; closeSheet(); } });
+  function openSignIn(where) {
+    openSheet('<button class="sheet__x" aria-label="Not now">×</button><h2 class="b w" id="sheet-t">Save your brief — we\'ll keep working.</h2><p class="s m">We\'ll email you a sign-in link. No password. Your team carries on while you check.</p>' +
+      '<form id="si" novalidate><div class="field"><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"><button class="btn" type="submit">Send link</button></div><p class="s m box__msg" role="status"></p></form>', "signin");
+    $("#si").onsubmit = function (e) {
+      e.preventDefault(); var em = $("#si-in").value.trim(), m = $("#si .box__msg"), bt = $("#si button");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { m.textContent = "That email doesn't look right."; return; }
+      bt.disabled = true;
+      try { localStorage.setItem("pm_claim", JSON.stringify({ id: scanId(), t: token(), v: 3 })); } catch (x) {}
+      fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) }).then(function (r) {
+        if (!r.ok) { bt.disabled = false; m.textContent = r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn't send that. Try again."; return; }
+        sheet.innerHTML = '<button class="sheet__x" aria-label="Close">×</button><h2 class="b w" id="sheet-t">Check your inbox.</h2><p class="s m">We sent a link to ' + esc(em) + '. Open it on this device — this page carries on by itself, right where it was.</p><p class="sheet__alt"><button class="tlink" id="si-re">Use a different email</button></p>';
+        $(".sheet__x", sheet).onclick = function () { sheetDismissed = true; closeSheet(); };
+        $("#si-re").onclick = function () { openSignIn(where); };
+        waitForSignIn();
+      }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
+    };
+  }
+  var waitT = null;
+  function waitForSignIn() {
+    clearTimeout(waitT);
+    waitT = setTimeout(function () { loadMe().then(function (j) {
+      if (!j) return waitForSignIn();
+      post("/claim").catch(function () {}).then(function () { closeSheet(); renderNav(); return apiGet(); }).then(function (nd) { if (!nd) return; S = nd; if (nd.stage === "done" && $(".meta")) renderBrief(nd); else tick(); });
+    }); }, 3000);
+  }
+  function renderNav() { nav(me && me.email ? '<span class="s m">' + esc(me.email) + "</span>" : ""); }
+
+  /* Scene 5: the upgrade sheet */
+  function openUpgrade() {
+    openSheet('<div class="up"><button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">Let your PR team keep going.</h2><p class="b up__sub">You just approve. Everything else carries on without you.</p>' +
+      '<ol class="nums">' + ["12 pitches drafted for your approval this week", "30 new places checked for you every day", "Follow-ups handled", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
+      '<form id="upf"><div class="plansel" role="radiogroup" aria-label="Plan">' +
+      '<label class="opt"><input type="radio" name="plan" value="starter" checked><span class="radio" aria-hidden="true"></span><span class="b w">Starter</span><span class="s">Your team, working every day.</span><span class="b price">$25<span class="s m"> /mo</span></span></label>' +
+      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">For founders who want weekly press pushes.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
+      '<button class="btn full" type="submit" id="upb">Continue with Starter</button><p class="s m box__msg" role="status"></p></form>' +
+      '<p class="s up__honest">We never guarantee placements. We do the work a PR firm would — and show you every step.</p><p><button class="tlink" id="keepfree">Keep using Free</button></p></div>', "upgrade");
+    $("#keepfree").onclick = function () { closeSheet(); };
+    Array.prototype.forEach.call(document.querySelectorAll("#upf input"), function (r) { r.onchange = function () { $("#upb").textContent = "Continue with " + (r.value === "pro" ? "Pro" : "Starter"); }; });
+    $("#upf").onsubmit = function (e) {
+      e.preventDefault(); var plan = $("#upf input:checked").value, bt = $("#upb"), m = $("#upf .box__msg"); bt.disabled = true;
+      fetch("/api/waitlist", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: scanId() }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok) { bt.disabled = false; m.textContent = x.j && x.j.error === "email_invalid" ? "Save your brief first, so we know where to reach you." : "That didn't go through. Try again."; return; }
+          $(".up", sheet).innerHTML = '<button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">You\'re on the list.</h2><p class="b up__sub">Payments open shortly. We\'ll email ' + esc(me && me.email || "you") + " the moment your team can start. Your brief stays saved.</p><p style=\"margin-top:28px\"><button class=\"btn\" id=\"back\">Back to your brief</button></p>";
+          $(".sheet__x", sheet).onclick = function () { closeSheet(); }; $("#back").onclick = function () { closeSheet(); };
+        }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
+    };
+  }
+
+  /* ---------- polling loop ---------- */
+  var first = true;
+  function tick() {
+    clearTimeout(poll);
+    apiGet().then(function (d) {
+      S = d; if (!startedAt) startedAt = new Date(d.scan.started_at).getTime() || Date.now();
+      if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
+      if (d.stage === "waiting" && (d.candidates || []).length) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
+      if (d.stage === "stopped") { renderStopped(d); return; }
+      if ($("#cands")) renderScanShell(d);
+      if (d.stage === "done" && d.found === 0 && !(d.feed || []).length) { renderNothing(d); return; }
+      if ($(".meta") || (first && d.stage === "done" && d.brief)) { first = false; renderBrief(d); return; }
+      first = false;
+      renderFeed(d);
+      if (d.stage !== "done") poll = setTimeout(tick, 2000);
+    }).catch(function (e) { if (e === 404) renderGone(); else poll = setTimeout(tick, 4000); });
+  }
+  function route(fromStart) {
+    stopPoll(); S = null; startedAt = 0; sheetDismissed = false; drafting = false; first = !fromStart;
+    if (/^\/v3\/scan\//.test(location.pathname)) {
+      if (!fromStart) app.innerHTML = '<section class="scr"><div class="working" style="margin-top:0"><span class="pulse"></span><p class="b">Opening your scan.</p></div></section>';
+      loadMe().then(renderNav); tick();
+    } else { renderHome(); loadMe().then(renderNav); }
+  }
+  document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-go=home]"); if (a) { e.preventDefault(); history.pushState({}, "", "/v3"); swap(function () { route(); window.scrollTo(0, 0); }); } });
+  window.addEventListener("popstate", function () { route(); });
+  route();
+})();
+</script>
+</body>
+</html>

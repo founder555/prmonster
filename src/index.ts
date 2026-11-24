@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
 import { api } from "./routes/api";
+import { v3 } from "./routes/v3";
+import { v3Page } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { scanPage, accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
@@ -10,6 +12,7 @@ app.use("*", async (c, next) => {
   c.header("x-content-type-options", "nosniff");
   c.header("strict-transport-security", "max-age=31536000; includeSubDomains");
 });
+app.route("/api/v3", v3);
 app.route("/api", api);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
@@ -24,6 +27,9 @@ app.get("/a/:name", (c) => {
   return new Response(b, { headers: { "content-type": a[0], "cache-control": "public, max-age=86400" } });
 });
 app.get("/scan/:id", (c) => { c.header("x-robots-tag", "noindex, nofollow"); c.header("cache-control", "no-store"); c.header("referrer-policy", "no-referrer"); return c.html(scanPage); });
+// First-3-minutes flow (docs/28-29): one page, client-routed between home and scan. Not linked from the live site until approved.
+const v3Html = (c: any) => c.html(v3Page, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" });
+app.get("/v3", v3Html); app.get("/v3/", v3Html); app.get("/v3/scan/:id", v3Html);
 const priv = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" };
 app.get("/auth/callback", (c) => c.html(callbackPage, 200, priv));
 app.get("/account", (c) => c.html(accountPage, 200, priv));

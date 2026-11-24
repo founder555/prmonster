@@ -38,7 +38,7 @@
   if (c && c.id && c.t) {
     var cr = await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
     localStorage.removeItem("pm_claim");
-    setTimeout(function () { location.replace("/scan/" + c.id + "#t=" + c.t + (cr && cr.ok ? "&u=1" : "")); }, PM.reduce ? 0 : 700);
+    setTimeout(function () { location.replace((c.v === 3 ? "/v3/scan/" : "/scan/") + c.id + "#t=" + c.t + (cr && cr.ok && c.v !== 3 ? "&u=1" : "")); }, PM.reduce ? 0 : 700);
     return;
   }
   setTimeout(function () { location.replace("/account"); }, PM.reduce ? 0 : 600);
