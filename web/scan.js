@@ -105,7 +105,7 @@
       '<p class="eyebrow"><span class="dot"></span>Your brief · ' + (d.scan.state === "succeeded" ? "ready" : "ready, partial") + "</p>" +
       '<h1 class="display">' + esc(subj) + ', <em>on the record</em><span class="k">.</span></h1>' +
       (who.length ? '<p class="lede">' + esc(who.join(". ")) + (/[.!?]$/.test(who[who.length - 1]) ? "" : ".") + "</p>" : '<p class="lede">Here is what the public record shows, and where your work belongs next.</p>') +
-      '</div><div class="bh__art" aria-hidden="true"><div class="obj a1"><div class="obj__sh"></div><img src="/a/obj-newspaper-hd.webp" alt=""></div><div class="obj a2"><div class="obj__sh"></div><img src="/a/obj-verified-hd.webp" alt=""></div></div></div>' +
+      '</div><div class="bh__art" aria-hidden="true"><div class="obj a1"><div class="obj__sh"></div><img src="/a/obj-newspaper-hd.webp" alt=""></div><div class="obj a2"><div class="obj__sh"></div><img src="/a/obj-verified-hd.webp" alt=""></div><div class="obj a3"><div class="obj__sh"></div><img src="/a/obj-link-hd.webp" alt=""></div></div></div>' +
       '<div class="card snap rise"><div class="snap__top"><h2 class="h3">Credibility snapshot</h2><span class="meta">Only what we verified, with sources</span></div>' +
       '<div class="snap__stats">' +
       stat(coverage.length, "Earned mentions") + stat(presence.length, "Profiles you own") + stat(work.length, "Pages of your work") + stat(dirs.length, "Story angles") + stat(dests.length, "Destinations matched") +
@@ -164,6 +164,7 @@
     /* Mention map (Press Scan) */
     h += '<section class="sec wrap" id="map"><div class="sec__head rise"><div><p class="eyebrow">Press Scan</p><h2 class="h2">Your mention <em>map</em><span class="k">.</span></h2></div>' +
       "<p>Every mention and profile we verified, labelled earned, owned or paid.</p></div>";
+    var ctaDone = false;
     h += mgroup("Coverage", coverage, "No earned coverage verified in this pass. That is exactly what your firm goes after.") +
          mgroup("Your channels", presence, "No owned profiles verified yet.") + mgroup("Your work", work, "");
     h += "</section>";
@@ -176,7 +177,7 @@
       if (gaps.length) {
         h += '<ol class="gaps">' + gaps.map(function (x) {
           return typeof x === "string" ? '<li class="card ' + ul("rise") + '"><p>' + esc(x) + "</p></li>"
-            : '<li class="card lock is-locked rise" data-unlock tabindex="0" role="button" aria-label="Locked gap"><div class="blurred" aria-hidden="true">' + ph(2, [88, 54]) + "</div></li>";
+            : '<li class="card lock is-locked rise" data-unlock tabindex="0" role="button" aria-label="Locked gap"><div><div class="blurred" aria-hidden="true">' + ph(2, [88, 54]) + '</div><p class="meta" style="margin-top:8px;display:flex;align-items:center;gap:8px"><span class="lock__icon" style="width:24px;height:24px">' + PM.lockIcon + "</span>" + (free ? "Unlock with your firm" : "Save your brief to unlock") + "</p></div></li>";
         }).join("") + "</ol>";
       }
       if (g.next_move && !g.next_move.locked) h += '<div class="card move ' + ul("rise") + '"><div><p class="eyebrow" style="margin-bottom:0">Your free next move</p><h3>' + esc(g.next_move.action) + '</h3><p class="small" style="margin:0">' + esc(g.next_move.why) + '</p></div><button class="btn btn--ghost" type="button" data-pay>Have your firm do it</button></div>';
@@ -188,11 +189,11 @@
       '<div class="ret__head rise"><div><p class="eyebrow">Your firm, on retainer</p><h2 class="h2">This was one scan. <em>Imagine it every week</em><span class="k">.</span></h2></div>' +
       "<p>Six desks working for you, around the clock. You approve every word before it goes out.</p></div><div class=\"powers\">" +
       power(1, "Press Scan", "Every mention, profile and gap, found in about a minute.", "Ran just now", true) +
-      power(2, "Opportunity Radar", "Journalist requests, podcasts, awards, lists and directories matched to you daily.", "Ready to run") +
-      power(3, "Story Engine", "Angles, pitches, bylines and quotes drafted in your voice.", free ? "1 angle unlocked" : "Ready to run") +
+      power(2, "Opportunity Radar", "Journalist requests, podcasts, awards, lists and directories matched to you daily.", "Starter") +
+      power(3, "Story Engine", "Angles, pitches, bylines and quotes drafted in your voice.", free ? "1 angle unlocked · Starter for all" : "Starter") +
       power(4, "Autonomous Outreach", "Pitches, submissions and follow-ups sent for you. One tap to approve.", "Pro") +
-      power(5, "Placement Proof", "Every feature, quote and backlink verified with the live link.", "Ready to run") +
-      power(6, "Credibility Builder", "Profiles, directories and your own pages brought up to standard.", "Ready to run") +
+      power(5, "Placement Proof", "Every feature, quote and backlink verified with the live link.", "Starter") +
+      power(6, "Credibility Builder", "Profiles, directories and your own pages brought up to standard.", "Starter") +
       '</div><div class="ret__cta"><button class="btn" type="button" data-pay>Hire your PR firm <span class="arr">→</span></button><span class="meta">From $25 a month. No guaranteed coverage. Nothing goes out without your approval.</span></div></div></section>';
     h += '<div class="wrap"><p class="disc">' + (c.disclaimers || []).map(esc).join(" ") + "</p></div>";
 
@@ -210,7 +211,7 @@
         var url = PM.safeUrl(x.url);
         return '<li class="mrow ' + ul("") + '"><span class="mrow__src">' + esc(PM.host(x.url) || x.source_title || "Source") + '</span><span class="mrow__claim">' + esc(x.claim) + "</span>" +
           '<span style="display:inline-flex;gap:10px;align-items:center">' + chip(x.origin, x.label) + (url ? '<a class="go" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(url) + '" aria-label="Open source">' + PM.arrowOut + "</a>" : "") + "</span></li>";
-      }).join("") + (locked ? '<div class="mlocked__cta"><button class="btn btn--ink btn--sm" type="button" data-unlock>Save your brief to see what they say</button></div>' : "") + "</ul>";
+      }).join("") + (locked && !ctaDone ? (ctaDone = true, '<div class="mlocked__cta"><button class="btn btn--ink btn--sm" type="button" data-unlock>Save your brief to read every line</button></div>') : "") + "</ul>";
       return out;
     }
   }
