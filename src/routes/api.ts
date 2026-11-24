@@ -1,5 +1,6 @@
 import { makeLlm } from "../lib/llm";
 import { buildStrategy } from "../agents/strategy";
+import { buildArtifact } from "../agents/artifact";
 import { Hono, type Context } from "hono";
 import { serve } from "inngest/hono";
 import type { Env } from "../env";
@@ -161,6 +162,17 @@ api.post("/scans/:id/strategy", async (c) => {
   const r = await buildStrategy(db, makeLlm(c.env), b.id);
   return c.json(r, r.ok ? 200 : 502, PRIVATE);
 });
+api.post("/scans/:id/direction", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `artifact:${c.req.param("id")}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
+  const index = Number(body.index); if (!Number.isInteger(index) || index < 0 || index > 2) return c.json({ error: "bad_direction" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [b] = await db.select<{ id: string }>("briefs", `scan_id=eq.${c.req.param("id")}&select=id&order=version.desc&limit=1`);
+  if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
+  const r = await buildArtifact(db, makeLlm(c.env), b.id, index);
+  return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
+});
 api.post("/scans/:id/claim", async (c) => {
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
   const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
@@ -182,19 +194,3 @@ api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   return inngestHandler(c);
 });
 
-/** TEMP operator diagnostics, guarded by DEBUG_TOKEN secret. Removed after debugging. */
-api.get("/_debug/inngest", async (c) => {
-  const env = c.env as Env & { DEBUG_TOKEN?: string; INNGEST_ENV?: string };
-  if (!env.DEBUG_TOKEN || c.req.header("x-debug-token") !== env.DEBUG_TOKEN) return c.json({ error: "not_found" }, 404);
-  const sk = env.INNGEST_SIGNING_KEY ?? ""; const auth = { authorization: `Bearer ${sk}` };
-  const out: Record<string, unknown> = { signing_prefix: sk.slice(0, 13), signing_len: sk.length, event_key_len: (env.INNGEST_EVENT_KEY ?? "").length,
-    INNGEST_DEV: env.INNGEST_DEV ?? null, INNGEST_ENV: env.INNGEST_ENV ?? null };
-  const ev = c.req.query("event");
-  if (ev) { const r = await fetch(`https://api.inngest.com/v1/events/${ev}/runs`, { headers: auth }); out.runs = { status: r.status, body: (await r.text()).slice(0, 3000) }; }
-  const path = c.req.query("path");
-  if (path) { const r = await fetch(`https://api.inngest.com${path}`, { method: c.req.query("method") ?? "GET", headers: { ...auth, "content-type": "application/json" }, body: c.req.query("body") || undefined }); out.proxy = { status: r.status, body: (await r.text()).slice(0, 60000) }; }
-  const name = c.req.query("name");
-  if (name) { const r = await fetch(`https://api.inngest.com/v1/events?name=${encodeURIComponent(name)}&limit=5`, { headers: auth }); out.events = { status: r.status, body: (await r.text()).slice(0, 3000) }; }
-  if (c.req.query("send") === "1") { try { out.send = await inngest.send({ name: "prmonster/debug.ping", data: { at: Date.now() } }); } catch (e) { out.send_error = String(e); } }
-  return c.json(out, 200, PRIVATE);
-});
