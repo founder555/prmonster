@@ -12,3 +12,4 @@ create unique index if not exists upgrade_intents_email_plan on public.upgrade_i
 alter table public.upgrade_intents enable row level security;
 alter table public.upgrade_intents force row level security;
 revoke all on public.upgrade_intents from anon, authenticated;
+grant select, insert, update, delete on public.upgrade_intents to service_role;
