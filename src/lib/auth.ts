@@ -1,3 +1,4 @@
+import { sendMail, signInEmail } from "./mail";
 import type { Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Env } from "../env";
@@ -13,11 +14,33 @@ export const validEmail = (e: unknown): e is string => typeof e === "string" && 
 
 /** Sends a one-time sign-in link (Supabase Auth, passwordless). New emails get an account. */
 export async function startSignIn(env: Env, email: string, origin: string) {
-  const r = await fetch(`${base(env)}/otp?redirect_to=${encodeURIComponent(origin + "/auth/callback")}`, {
+  const redirect = origin + "/auth/callback";
+  if (env.RESEND_API_KEY) return startSignInViaResend(env, email, redirect);
+  const r = await fetch(`${base(env)}/otp?redirect_to=${encodeURIComponent(redirect)}`, {
     method: "POST", headers: hdr(env), body: JSON.stringify({ email, create_user: true }) });
   if (r.status === 429) return { ok: false as const, error: "email_rate_limited" };
   if (!r.ok) return { ok: false as const, error: "send_failed" };
   return { ok: true as const };
+}
+
+// Branded path: mint the magic link with the admin API, send it ourselves through Resend.
+async function startSignInViaResend(env: Env, email: string, redirect: string) {
+  const admin = hdr(env, env.SUPABASE_SERVICE_ROLE_KEY);
+  const gen = () => fetch(`${base(env)}/admin/generate_link`, { method: "POST", headers: admin,
+    body: JSON.stringify({ type: "magiclink", email, redirect_to: redirect, options: { redirect_to: redirect } }) });
+  let r = await gen();
+  if (r.status === 404 || r.status === 422 || r.status === 400) {
+    await fetch(`${base(env)}/admin/users`, { method: "POST", headers: admin, body: JSON.stringify({ email, email_confirm: true }) });
+    r = await gen();
+  }
+  if (r.status === 429) return { ok: false as const, error: "email_rate_limited" };
+  if (!r.ok) return { ok: false as const, error: "link_failed" };
+  const j = await r.json<{ action_link?: string; properties?: { action_link?: string } }>();
+  const link = j.action_link ?? j.properties?.action_link;
+  if (!link) return { ok: false as const, error: "link_failed" };
+  const m = signInEmail(link);
+  const sent = await sendMail(env, { to: email, ...m, tag: "auth" });
+  return sent.ok ? { ok: true as const } : { ok: false as const, error: "send_failed" };
 }
 
 async function fetchUser(env: Env, at: string): Promise<User | null> {

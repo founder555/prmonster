@@ -52,7 +52,7 @@ Not applicable here: "native Lovable connectors" section (we're off Lovable).
 
 ## 6. Things not yet covered (incl. what Sam missed)
 
-- Pricing conflict: research says Starter $25 / Pro $100; our pilot says $99 Operate / $199 Specialist. Needs Sam's decision.
+- Pricing DECIDED 2026-11-24: Starter $25/month, Pro $100/month.
 - Editorial scarcity: 10 customers fitting one request → portfolio allocator + conflict rules.
 - Sender reputation: separate sending subdomain (e.g. mail.<domain>), SPF/DKIM/DMARC, complaint monitoring.
 - Outcome proof: Placement Verifier (real mentions/links/rel attrs/dates), not "submitted" counters.

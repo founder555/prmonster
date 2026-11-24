@@ -12,5 +12,6 @@ export interface Env {
   INNGEST_BASE_URL?: string;
   TURNSTILE_SECRET_KEY?: string;       // Required before public launch (standing rule).
   PUBLIC_LAUNCH?: string;              // "true" => Turnstile becomes mandatory.
+  RESEND_API_KEY?: string;            // product + auth email via Resend
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
 }
