@@ -178,7 +178,8 @@ export function heroDecision(entityKind: string, hasSite: boolean, cands: any[],
     vision_note: c.vision_note ?? null, width: c.width ?? null, height: c.height ?? null, entity: c.entity_label ?? null, checked: !!c.checked_at, rejected: c.rejected_reason ?? null,
     score: c.checked_at ? pictureScore(c, type) : null }));
   const chosen = list.find((c) => c.chosen);
-  const business = ["company", "organisation", "project"].includes(entityKind) && hasSite;
+  // A band or an artist's studio can be classed as an organisation: what the subject IS (musician, artist, athlete...) decides.
+  const business = (profile ? type === "business" : ["company", "organisation", "project"].includes(entityKind)) && hasSite;
   const usable = list.filter((c) => !c.rejected && !(c.checked && c.score == null));
   const ranked = [...usable].sort((a, b) => business ? (a.kind === "site_screenshot" ? -1 : b.kind === "site_screenshot" ? 1 : (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9))
     : (b.score ?? -1) - (a.score ?? -1) || (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || b.confidence - a.confidence);

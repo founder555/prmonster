@@ -200,7 +200,7 @@ async function thesportsdb(subj: PicSubject, name: string): Promise<{ cands: Pic
       if (out.length >= 6) break;
     }
   }
-  return { cands: out, note: `thesportsdb: ${notes.join("; ") || "no same-name player"}` };
+  return { cands: out, note: `thesportsdb: ${notes.join("; ") || (d?.error ? `unavailable (${d.error})` : `no same-name player among ${(d?.player ?? []).length} results`)}` };
 }
 
 /** Open Library: the author photo, then book covers. A match needs the same name plus a book or subject we already know. */
