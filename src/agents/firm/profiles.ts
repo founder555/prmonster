@@ -131,9 +131,10 @@ export async function siteHeroCandidates(db: Db, env: Env, scanId: string, siteU
   const mi = ml?.data?.image; if (mi?.url) pool.push({ url: mi.url, width: mi.width ?? null, height: mi.height ?? null, type: mi.type ?? null });
   if (exaImages) { const links = await exaImages(siteUrl).catch(() => [] as string[]); for (const u of links ?? []) if (typeof u === "string") pool.push({ url: u.startsWith("//") ? `https:${u}` : u }); }
   const own = pool.filter((p) => { const h = hostOf(p.url); return /^https:/.test(p.url) && h && (h === host || h.endsWith(`.${host}`) || OWN_CDN.some((re) => re.test(h))); });
-  const best = await bestHero(own, 10);
+  const best = await bestHero(own, 12, mi?.url ?? null);
+  if (best) await db.delete("hero_candidates", `scan_id=eq.${scanId}&kind=eq.site_image&url=neq.${encodeURIComponent(best.url)}`).catch(() => null);
   const rejected = pool.length - (best ? 1 : 0);
-  if (best) out.push({ url: best.url, kind: "site_image", evidence: `The largest image on the subject's own site ${host} (${best.width}x${best.height})`, confidence: 0.9 });
+  if (best) out.push({ url: best.url, kind: "site_image", evidence: `${best.url === mi?.url ? "The lead image" : "The largest image"} on the subject's own site ${host} (${best.width}x${best.height})`, confidence: 0.9 });
   const rows = out.map((o) => ({ scan_id: scanId, url: o.url, source_url: siteUrl, kind: o.kind, match_basis: "own_domain", match_evidence: o.evidence, confidence: o.confidence, found_by: "profiles_desk" }));
   if (rows.length) await db.insert("hero_candidates", rows, { upsertOn: "scan_id,url", ignoreDuplicates: true });
   return { candidates: out, images_checked: pool.length, images_refused: rejected, screenshot_error: shot ? null : String(ml?.error ?? ml?.message ?? ml?.code ?? "no screenshot").slice(0, 200) };

@@ -49,11 +49,13 @@ export async function probeImage(url: string, timeoutMs = 6000): Promise<ImageFa
 }
 function cat(parts: Uint8Array[], n: number) { const b = new Uint8Array(n); let o = 0; for (const p of parts) { b.set(p, o); o += p.byteLength; } return b; }
 
-/** Largest image that passes judgeHero, probing only those whose size is not already known. */
-export async function bestHero(cands: ImageFacts[], max = 10): Promise<(ImageFacts & { verdict: Verdict }) | null> {
+/** Pixels an image keeps inside the hero frame (40:21, object-fit cover), so a wide image beats a tall one of the same size. */
+export const frameArea = (w: number, h: number, ratio = 40 / 21) => Math.min(w, h * ratio) * Math.min(h, w / ratio);
+/** The image that passes judgeHero and fills the hero frame best; a preferred url (the page's lead image) wins when it passes. */
+export async function bestHero(cands: ImageFacts[], max = 10, prefer?: string | null): Promise<(ImageFacts & { verdict: Verdict }) | null> {
   const seen = new Set<string>(); const list = cands.filter((c) => c?.url && !seen.has(c.url) && (seen.add(c.url), true)).slice(0, max);
   const facts = await Promise.all(list.map(async (c) => (c.width && c.height ? c : { ...c, ...((await probeImage(c.url)) ?? {}) })));
   const ok = facts.map((f) => ({ ...f, verdict: judgeHero(f) })).filter((f) => f.verdict.ok);
-  ok.sort((a, b) => (b.width! * b.height!) - (a.width! * a.height!));
+  ok.sort((a, b) => (a.url === prefer ? -1 : b.url === prefer ? 1 : 0) || frameArea(b.width!, b.height!) - frameArea(a.width!, a.height!));
   return ok[0] ?? null;
 }
