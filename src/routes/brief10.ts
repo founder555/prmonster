@@ -8,7 +8,6 @@ import type { Db } from "../lib/db";
 import { matchBank, type Profile } from "../agents/firm/brief";
 
 type Any = Record<string, any>;
-const DONE = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
 export const host = (u?: string | null) => { try { return u ? new URL(u.startsWith("http") ? u : `https://${u}`).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
 
 /** No em or en dashes in anything a reader sees (Sam 16:04). Same rules as data.py nodash. */
@@ -84,7 +83,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
     db.select<Any>("agent_messages", `scan_id=eq.${id}&kind=eq.objection&select=body&order=created_at.asc&limit=100`),
     db.select<Any>("evidence_items", `scan_id=eq.${id}&select=id,claim,supporting_passage,section,sources(url,domain,title,origin_class)&order=created_at.asc&limit=600`),
     db.select<Any>("customer_questions", `scan_id=eq.${id}&state=eq.open&select=id,question,why,kind,options,affects&order=created_at.asc&limit=10`),
-    db.select<{ id: string }>("customer_questions", `scan_id=eq.${id}&state=eq.answered&select=id&limit=20`),
+    db.select<{ id: string; answered_at: string | null }>("customer_questions", `scan_id=eq.${id}&state=eq.answered&select=id,answered_at&limit=20`),
   ]);
   // ---- team
   const byAgent: Record<string, Record<string, number>> = {};
@@ -149,7 +148,8 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   else if (site) { const og = await ogImage(site); if (og) hero = { kind: "og", src: og.url, source_url: site, alt: og.alt ?? `The image ${siteHost} shows when it is shared` }; }
 
   const out = {
-    firm: true as const, brief_id: b.id, version: b.version, scan_state: scan.state, rescoring: !DONE.has(scan.state) && answered.length > 0,
+    firm: true as const, brief_id: b.id, version: b.version, scan_state: scan.state, // Answers newer than this brief mean a rescore is under way (the scan itself stays terminal).
+    rescoring: answered.some((q) => q.answered_at && Date.parse(q.answered_at) > Date.parse(b.created_at)),
     subject, site, site_host: siteHost, headline: F.headline ?? subject, summary: F.summary ?? "",
     score: { total: F.score?.total ?? 0, checks_run: F.score?.checks_run ?? 16, dimensions: F.score?.dimensions ?? {} },
     team: { agents: F.team?.agents ?? team.length, steps: steps.length, pages_read: pages.size, searches, members: team },

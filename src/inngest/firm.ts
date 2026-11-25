@@ -231,7 +231,8 @@ export const firmRescore = inngest.createFunction(
         entity_match: "matched", verification: "unverified", retrieved_via: "customer", found_by: "interviewer",
         section: (x.q.affects ?? []).includes("proof") && /\d/.test(x.q.answer) ? "metric" : (x.q.affects ?? []).includes("story") ? "person" : (x.q.affects ?? []).includes("findability") ? "presence" : "work" }));
       if (rows.length) await db.insert("evidence_items", rows);
-      await setState(db, scanId, "running", "Your answers are in. The team is following up.");
+      // A finished scan is terminal (scans_state_guard, PM001), so a rescore never moves its state: it reports progress as events.
+      await scanEvent(db, scanId, "progress", "rescore", "Your answers are in. The team is following up.", { answered: fresh.length });
       return { content: b?.content ?? null, answers: fresh.map((q: any) => `Q: ${q.question}\nA: ${q.answer}`).join("\n\n"), subjectId: scan?.subject_id, input: scan?.input_normalized };
     });
     if (!ctx.content) return { missing: true };
@@ -246,7 +247,7 @@ export const firmRescore = inngest.createFunction(
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run(`${label}done`, async () => { const { db } = deps("exa:free_scan", scanId);
       await scanEvent(db, scanId, "result", "result", "Rescored", { brief_id: brief.briefId, score: brief.score, places: brief.places, version: brief.version });
-      await setState(db, scanId, "succeeded", "Rescored with your answers"); });
+      await scanEvent(db, scanId, "state", "rescore", "Rescored with your answers", { version: brief.version }); });
     return brief;
   },
 );
