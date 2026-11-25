@@ -630,7 +630,8 @@ img { display: block; max-width: 100%; }
   /* Scene 4: the press brief */
   function renderBrief(d) {
     stopPoll(); closeSheet(true);
-    var b = d.brief; if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
+    var b = d.brief; if (b && b.firm && !b.locked) { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
+    if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
     var h = b.headline || {}, sent = h.sentence || "";
     var low = (sent || "").toLowerCase(), sj = (h.subject || "").toLowerCase();
     var title = sent ? (low.indexOf(sj) === 0 ? sent : h.subject + " — " + sent.charAt(0).toLowerCase() + sent.slice(1)) : h.subject;
@@ -797,6 +798,8 @@ img { display: block; max-width: 100%; }
     apiGet().then(function (d) {
       S = d; if (!startedAt) startedAt = new Date(d.scan.started_at).getTime() || Date.now();
       if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
+      // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
+      if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
       if (d.stage === "waiting" && (d.candidates || []).length) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);

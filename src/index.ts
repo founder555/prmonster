@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "./env";
 import { api } from "./routes/api";
 import { v3 } from "./routes/v3";
-import { v3Page } from "./pages/v3.gen";
+import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { scanPage, accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
@@ -33,6 +33,8 @@ const v3Html = (c: any) => c.html(v3Page, 200, { "x-robots-tag": "noindex, nofol
 const v3Home = homepage.split('location.href = "/scan/"').join('location.href = "/v3/scan/"');
 const v3HomeHtml = (c: any) => c.html(v3Home, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" });
 app.get("/v3", v3HomeHtml); app.get("/v3/", v3HomeHtml); app.get("/v3/scan/:id", v3Html);
+// Step 4 for firm briefs (schema v3): the v10 Brief screen. Older briefs keep rendering inside /v3/scan/:id.
+app.get("/v3/brief/:id", (c) => c.html(v3BriefPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));
 const priv = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" };
 app.get("/auth/callback", (c) => c.html(callbackPage, 200, priv));
 app.get("/account", (c) => c.html(accountPage, 200, priv));

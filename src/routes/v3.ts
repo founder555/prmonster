@@ -9,6 +9,7 @@
 import { Hono } from "hono";
 import type { Env } from "../env";
 import { authorizeScan, accessFor, type Authorized } from "./api";
+import { briefView } from "./brief10";
 
 export const v3 = new Hono<{ Bindings: Env }>();
 const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
@@ -115,7 +116,8 @@ function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
   const readiness = have === 5 ? "All 5 things journalists look for are already public. You're ready to be pitched."
     : have >= 3 ? `You're closer than you think: ${have} of 5 things journalists look for are already public.`
     : `${have} of 5 things journalists look for are public so far. Your team can fix the rest.`;
-  const base = { subject, headline, readiness, strategy_state: g.state ?? null };
+  // firm: a schema v3 agent-firm brief, which /v3/brief/:id renders (v10 design); older briefs stay on this screen.
+  const base = { subject, headline, readiness, strategy_state: g.state ?? null, firm: c.schema_version === 3 && !!c.firm };
   if (access === "anon") return { ...base, locked: true };
   // One link per site, so a row never repeats the same domain; each still points at the exact page.
   const sourcesOf = (ids: string[] = []) => [...new Map(ids.map((i) => byId.get(i)).filter((e): e is Any => !!e?.url).reverse().map((e) => [host(e.url), { url: e.url, domain: host(e.url) }])).values()].reverse().slice(0, 3);
@@ -138,7 +140,7 @@ v3.get("/scans/:id", async (c) => {
     a.db.select<Any>("scan_events", `scan_id=eq.${id}&select=seq,kind,stage,message,data,created_at&order=seq.asc&limit=300`),
     a.db.select<EvRow>("evidence_items", `scan_id=eq.${id}&select=id,kind,claim,supporting_passage,entity_match,created_at,published_at,desk_jobs(desk_id),sources(url,domain,title,origin_class)&order=created_at.asc&limit=400`),
     a.db.select<Any>("opportunities", `scan_id=eq.${id}&select=id,name,url,created_at&order=created_at.asc&limit=20`),
-    DONE.has(a.scan.state) ? a.db.select<Any>("briefs", `scan_id=eq.${id}&select=content,created_at&order=version.desc&limit=1`) : Promise.resolve([] as Any[]),
+    a.db.select<Any>("briefs", `scan_id=eq.${id}&select=content,created_at&order=version.desc&limit=1`), // also while a rescore runs, so a firm brief stays reachable
     accessFor(c, a),
   ]);
   const st = a.scan.state;
@@ -157,4 +159,12 @@ v3.get("/scans/:id", async (c) => {
     found: ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched").length,
     brief,
   }, 200, PRIVATE);
+});
+
+/** Brief v10 (step 4 for firm briefs): the full view model for /v3/brief/:id. Signed-in owners only; anon gets 403 locked. */
+v3.get("/scans/:id/brief", async (c) => {
+  const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const v = await accessFor(c, a);
+  if (v.access === "anon") return c.json({ error: "locked", viewer: { signed_in: v.signedIn, claimed: v.claimed } }, 403, PRIVATE);
+  return c.json(await briefView(a.db, a.scan, v.access), 200, PRIVATE);
 });
