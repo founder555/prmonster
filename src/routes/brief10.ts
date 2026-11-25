@@ -164,7 +164,9 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
     alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : F.hero.kind === "site_image" ? `An image from ${host(F.hero.source) || siteHost}` : F.hero.kind === "cover_art" ? `Cover art by ${subject}` : subject,
     // Credit line for images from licensed or catalogue sources (never for the subject's own site or upload).
     credit: F.hero.credit && !["own_site", "microlink_screenshot"].includes(F.hero.source_api ?? "") && F.hero.confirmed_by !== "user" ? creditLine(F.hero) : null,
-    licence: F.hero.licence ?? null, confidence: F.hero.confidence ?? null };
+    licence: F.hero.licence ?? null, confidence: F.hero.confidence ?? null,
+    // A small portrait (a 200-480 px profile photo) is shown at its own size on the card, never blown up to fill the frame.
+    small: !!(F.hero.width && F.hero.height && Math.min(F.hero.width, F.hero.height) < 480) };
   else if (meta.og) hero = { kind: "og", src: meta.og.url, source_url: site, alt: meta.og.alt ?? `The image ${siteHost} shows when it is shared` };
 
   const out = {

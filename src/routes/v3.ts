@@ -146,12 +146,15 @@ v3.get("/scans/:id", async (c) => {
   const st = a.scan.state;
   const stage = stageOf(st, events);
   const candEv = st === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
-  const candidates = ((candEv?.data?.candidates ?? []) as Any[]).slice(0, 5).map((x) => ({ name: clip(x.name, 90), what: clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40),
+  const isPhoto = candEv?.data?.stop === "photo" || candEv?.data?.origin === "picture_desk";
+  const candidates = ((candEv?.data?.candidates ?? []) as Any[]).slice(0, 5).map((x) => ({ name: clip(x.name, 90),
+    // A photo card's own credit line ("Photo: <their name> on linkedin") only repeats the card: keep it for licensed credits only.
+    what: isPhoto && String(x.what ?? "").toLowerCase().includes(String(x.name ?? "").toLowerCase()) ? "" : clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40),
     sources: (Array.isArray(x.sources) && x.sources.length ? x.sources : [x.source ?? host(x.url)]).filter(Boolean).slice(0, 6).map((h: unknown) => clip(h, 40)), members: Number(x.members) || 1,
     image: typeof x.image === "string" && /^https:\/\//.test(x.image) ? x.image : null }));
   const heroUpload = candEv?.data?.hero_upload ? true : false;
   // Which stop this is: identity (pick every match that is you) or photo (pick every photo of you). seq lets the client never re-show an answered stop.
-  const stop = candEv ? { id: candEv.seq, kind: candEv.data?.stop === "photo" || candEv.data?.origin === "picture_desk" ? "photo" : "identity", multi: true } : null;
+  const stop = candEv ? { id: candEv.seq, kind: isPhoto ? "photo" : "identity", multi: true } : null;
   const t = opps.find((o) => o.url && o.name);
   const done = stage === "done";
   const teaser = t ? (done ? { name: t.name, url: t.url, domain: host(t.url) } : { len: Math.min(60, String(t.name).length) }) : null;

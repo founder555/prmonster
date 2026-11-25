@@ -193,7 +193,7 @@ async function picturePhase(step: any, scanId: string, subject: any, profile: Pr
       for (const c of dec.candidates) { if (!CONFIRMED.has(c.match) || c.match === "user_uploaded" || !c.checked || (c.score ?? 0) <= 0 || c.depicts !== "person_photo" || c.vision_fit === false || seen.has(c.url)) continue; seen.add(c.url); offer.push(c); if (offer.length >= 4) break; }
       if (!offer.length) return { ask: null, confirm: null };
       const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-      return { ask: null, confirm: { candidates: offer.map((c) => ({ name: subject.name, what: c.credit ? `Photo: ${String(c.credit).slice(0, 80)}` : "", url: c.source, source: host(c.source ?? "") || c.source_api, image: c.url, image_id: c.id })),
+      return { ask: null, confirm: { candidates: offer.map((c) => ({ name: subject.name, what: c.credit && c.licence && /(^|\b)(cc|public domain|cc0)/i.test(String(c.licence)) ? `Photo: ${String(c.credit).slice(0, 80)}, ${String(c.licence).slice(0, 30)}` : "", url: c.source, source: host(c.source ?? "") || c.source_api, image: c.url, image_id: c.id })),
         images: offer.map((c, i) => ({ id: c.id, url: c.url, source_url: c.source, kind: c.kind, identity_index: i })) } };
     }
     if (dec.hero.url) return { ask: null, confirm: null };

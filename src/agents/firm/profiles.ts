@@ -188,7 +188,7 @@ export function heroDecision(entityKind: string, hasSite: boolean, cands: any[],
     : (b.score ?? -1) - (a.score ?? -1) || (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || b.confidence - a.confidence);
   let hero: Record<string, unknown> = { url: null, source: null, kind: "neutral", confirmed_by: "none" };
   const set = (c: any, by: string) => { hero = { url: c.url, source: c.source, kind: c.kind, confirmed_by: by, source_api: c.source_api, licence: c.licence, licence_url: c.licence_url, credit: c.credit,
-    depicts: c.depicts, confidence: c.score ?? c.confidence, match: c.match, match_evidence: c.match_evidence }; };
+    depicts: c.depicts, confidence: c.score ?? c.confidence, match: c.match, match_evidence: c.match_evidence, width: c.width ?? null, height: c.height ?? null }; };
   if (chosen) set(chosen, "user");
   else if (business) { const own = ranked.find((c) => c.match === "own_domain" && ["site_screenshot", "site_image"].includes(c.kind)); if (own) set(own, "own_domain"); }
   else {
