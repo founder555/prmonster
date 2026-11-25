@@ -1,6 +1,6 @@
 import { BudgetGuard, EXA_PRICES, ProviderRejected } from "./budget";
 
-export interface ExaResult { url: string; title?: string | null; publishedDate?: string | null; author?: string | null; text?: string; highlights?: string[] }
+export interface ExaResult { image?: string | null; extras?: { imageLinks?: string[] }; id?: string; url: string; title?: string | null; publishedDate?: string | null; author?: string | null; text?: string; highlights?: string[] }
 export interface ExaSearch { query: string; numResults?: number; type?: "auto" | "fast" | "deep"; category?: string; includeDomains?: string[]; excludeDomains?: string[]; startPublishedDate?: string; text?: boolean; highlights?: boolean }
 
 /** Exa Search/Contents. Every call passes through the budget guard with a stable operation key. */
@@ -27,10 +27,10 @@ export class Exa {
       return { result: d.results ?? [], actualUsd: d.costDollars?.total, providerRequestId: d.requestId };
     });
   }
-  contents(opKey: string, urls: string[]): Promise<ExaResult[]> {
+  contents(opKey: string, urls: string[], extras?: { imageLinks?: number; links?: number }): Promise<ExaResult[]> {
     const list = urls.slice(0, 10);
     return this.guard.spend(opKey, "contents.text", list.length * EXA_PRICES["contents.text_per_page"], async () => {
-      const d = await this.post("/contents", { urls: list, text: { maxCharacters: 8000 } });
+      const d = await this.post("/contents", { urls: list, text: { maxCharacters: 8000 }, ...(extras ? { extras } : {}) });
       return { result: d.results ?? [], actualUsd: d.costDollars?.total, providerRequestId: d.requestId };
     });
   }

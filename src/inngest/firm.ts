@@ -12,6 +12,7 @@ import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
 import { runCopyDesk } from "../agents/firm/copy";
+import { siteHeroCandidates } from "../agents/firm/profiles";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
@@ -28,7 +29,7 @@ function deps(pool: string, scanId?: string) {
   const env = getRuntimeEnv(); const db = new Db(env);
   const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, pool, scanId), env.EXA_BASE_URL || undefined) : null;
   const daytona = (env as any).DAYTONA_API_KEY ? new Daytona((env as any).DAYTONA_API_KEY) : null;
-  return { db, exa, llm: makeLlm(env), daytona, today: today() };
+  return { db, exa, llm: makeLlm(env), daytona, today: today(), env };
 }
 async function setState(db: Db, id: string, state: string, reason: string | null, extra: Record<string, unknown> = {}) {
   await db.update("scans", `id=eq.${id}`, { state, state_reason: reason, ...extra });
@@ -159,13 +160,29 @@ export const firmScan = inngest.createFunction(
     s = { ...s, name: s.name ?? ident.patch?.displayName ?? undefined, themes: ident.patch?.themes ?? [] };
     let ambiguous = ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"));
     if (ambiguous) {
-      await step.run("await-identity", async () => { const { db } = deps("exa:free_scan", scanId);
-        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { candidates: ident.candidates });
+      await step.run("await-identity", async () => { const d = deps("exa:free_scan", scanId); const db = d.db;
+        // The same stop confirms the image: top candidates from each match's own page, plus an upload option. Nothing is shown as theirs until they pick.
+        const imgs: any[] = [];
+        try {
+          const urls = ident.candidates.slice(0, 4).map((c: any) => c.url).filter(Boolean);
+          const pages = urls.length && d.exa ? await d.exa.contents(`${scanId}:identity-images`, urls, { imageLinks: 3 }) : [];
+          for (const [i, c] of ident.candidates.slice(0, 4).entries()) {
+            const pg: any = pages.find((p: any) => p.url === c.url || p.id === c.url); const img = pg?.image ?? pg?.extras?.imageLinks?.[0];
+            if (img) imgs.push({ scan_id: scanId, url: img, source_url: c.url, kind: "profile_image", match_basis: "pending_user", match_evidence: `Image on the page for match ${i + 1}: ${c.name}`, confidence: 0.3, identity_index: i, found_by: "identity_verifier" });
+          }
+        } catch (e) { console.error("identity_images_failed", String(e).slice(0, 200)); }
+        const saved = imgs.length ? await db.insert<any>("hero_candidates", imgs, { upsertOn: "scan_id,url", ignoreDuplicates: true }) : [];
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { candidates: ident.candidates,
+          image_candidates: saved.slice(0, 4).map((r: any) => ({ id: r.id, url: r.url, source_url: r.source_url, kind: r.kind, identity_index: r.identity_index })),
+          hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
         await setState(db, scanId, "awaiting_information", "Several matches found. Pick the one that is you."); });
       const reply = await step.waitForEvent("identity-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
       const url = (reply?.data as any)?.url as string | undefined;
       if (url) { s = { ...s, anchor: url }; ambiguous = false;
-        await step.run("identity-picked", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "running", "Thanks. Continuing with the one you picked."); }); }
+        await step.run("identity-picked", async () => { const { db } = deps("exa:free_scan", scanId);
+          const idx = ident.candidates.findIndex((c: any) => c.url === url);
+          if (idx >= 0) await db.update("hero_candidates", `scan_id=eq.${scanId}&identity_index=eq.${idx}&match_basis=eq.pending_user`, { match_basis: "user_confirmed", confidence: 0.7, match_evidence: "Image from the match you confirmed as you" });
+          await setState(db, scanId, "running", "Thanks. Continuing with the one you picked."); }); }
     }
     const profile: Profile = await step.run("classify", async () => {
       const d = deps("exa:free_scan", scanId);
@@ -175,6 +192,9 @@ export const firmScan = inngest.createFunction(
       return p;
     });
     const subject = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, subject_id: s.subjectId, themes: s.themes };
+    await step.run("hero-site", async () => { const d = deps("exa:free_scan", scanId);
+      if (!s.host) return { skipped: "no site" };
+      try { return await siteHeroCandidates(d.db, d.env, scanId, `https://${s.host}`); } catch (e) { return { error: String(e).slice(0, 200) }; } });
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
       firstRoundExtra: `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
     await reviewPhase(step, scanId, subject, profile);

@@ -13,6 +13,7 @@ import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
 import { firmFunctions } from "../inngest/firm";
 import { runCopyDesk } from "../agents/firm/copy";
+import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
 import { composeBrief } from "../agents/firm/brief";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
@@ -127,7 +128,7 @@ api.get("/scans/:id", async (c) => {
   const candEv = state === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
   const candidates = (candEv?.data?.candidates ?? []) as { name: string; what: string; url: string; source: string }[];
   return c.json({
-    candidates,
+    candidates, image_candidates: candEv?.data?.image_candidates ?? [], hero_upload: candEv?.data?.hero_upload ?? null,
     scan: { id, state, state_reason, input_raw, created_at, completed_at },
     events: events.map((e) => ({ seq: e.seq, kind: e.kind, stage: e.stage, message: e.message, data: e.data?.state ? { state: e.data.state } : {}, created_at: e.created_at })),
     live, access: v.access, locked: v.access !== "paid", viewer: { signed_in: v.signedIn, claimed: v.claimed },
@@ -174,6 +175,45 @@ api.post("/scans/:id/identity", async (c) => {
   await inngest.send({ name: EVENTS.identityProvided, data });
   await audit(a.db, { actor: "visitor:capability", action: "scan.identity_provided", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
   return c.json({ ok: true }, 202, PRIVATE);
+});
+
+/**
+ * The customer confirms their hero image: one of the candidates we showed ({candidate_id}), their own upload
+ * (multipart field 'image'), or none ({none:true} keeps the neutral fallback). Only a user choice ever puts a
+ * person's or artist's image on the brief. The latest brief is updated in place.
+ */
+api.post("/scans/:id/hero", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const db = a.db; const scanId = a.scan.id; const ct = c.req.header("content-type") ?? "";
+  let chosenId: string | null = null; let none = false;
+  if (ct.startsWith("multipart/form-data")) {
+    const form = await c.req.parseBody(); const f = form["image"];
+    if (!(f instanceof File)) return c.json({ error: "image_required" }, 400, PRIVATE);
+    if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) return c.json({ error: "png_jpeg_or_webp_only" }, 415, PRIVATE);
+    if (f.size > 5 * 1024 * 1024) return c.json({ error: "max_5mb" }, 413, PRIVATE);
+    const ext = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
+    const url = await storeImage(c.env, `${scanId}/upload-${Date.now()}.${ext}`, await f.arrayBuffer(), f.type);
+    const [row] = await db.insert<{ id: string }>("hero_candidates", { scan_id: scanId, url, source_url: null, kind: "uploaded", match_basis: "user_uploaded", match_evidence: "Uploaded by you", confidence: 1, found_by: "customer" });
+    chosenId = row.id;
+  } else {
+    const body = await c.req.json<{ candidate_id?: string; none?: boolean }>().catch(() => ({} as { candidate_id?: string; none?: boolean }));
+    if (body.none) none = true;
+    else { if (!/^[0-9a-f-]{36}$/.test(String(body.candidate_id))) return c.json({ error: "candidate_id_or_upload_required" }, 400, PRIVATE);
+      const [row] = await db.select<{ id: string }>("hero_candidates", `id=eq.${body.candidate_id}&scan_id=eq.${scanId}&select=id`); if (!row) return c.json({ error: "unknown_candidate" }, 404, PRIVATE); chosenId = row.id; }
+  }
+  await db.update("hero_candidates", `scan_id=eq.${scanId}&chosen=is.true`, { chosen: false, chosen_by: null });
+  if (chosenId) await db.update("hero_candidates", `id=eq.${chosenId}`, { chosen: true, chosen_by: "user" });
+  const rows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=id,url,source_url,kind,match_basis,match_evidence,confidence,chosen,identity_index&order=created_at.asc&limit=40`);
+  const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=id,content&order=version.desc&limit=1`);
+  let hero: unknown = null;
+  if (b?.content?.firm) {
+    const [scan] = await db.select<{ input_kind: string }>("scans", `id=eq.${scanId}&select=input_kind`);
+    const d = heroDecision(b.content.firm.profile?.entity_kind ?? "unknown", scan?.input_kind === "url", none ? rows.map((r: any) => ({ ...r, chosen: false })) : rows);
+    hero = none && !["company", "organisation", "project"].includes(b.content.firm.profile?.entity_kind) ? { url: null, source: null, kind: "neutral", confirmed_by: "user_declined" } : d.hero;
+    await db.update("briefs", `id=eq.${b.id}`, { content: { ...b.content, firm: { ...b.content.firm, hero, hero_candidates: d.candidates, hero_needs_confirmation: false } } });
+  }
+  await audit(db, { actor: "visitor:capability", action: "scan.hero_chosen", entity: "scan", entity_id: scanId, scan_id: scanId, detail: { candidate_id: chosenId, none } });
+  return c.json({ ok: true, hero, candidate_id: chosenId }, 200, PRIVATE);
 });
 
 api.post("/scans/:id/cancel", async (c) => {
@@ -335,6 +375,24 @@ api.get("/ops/bank", async (c) => {
   const by: Record<string, number> = {}; for (const r of rows) by[r.category ?? "seed"] = (by[r.category ?? "seed"] ?? 0) + 1;
   return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester" || r.discovered_by === "exa_websets").length,
     by_state: rows.reduce<Record<string, number>>((m, r) => { m[r.freshness_state] = (m[r.freshness_state] ?? 0) + 1; return m; }, {}), by_category: by }, 200, PRIVATE);
+});
+
+/** Operator: run the Profiles desk on an existing firm scan (own-site hero candidates + one profiles_desk agent task). */
+api.post("/ops/profiles/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
+  const [scan] = await db.select<any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subject_id`);
+  if (!b?.content?.firm?.profile || !scan) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
+  const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
+  const profile = b.content.firm.profile;
+  const subject = { input: scan.input_normalized, name: b.content.subject, host, anchor: null, subject_id: scan.subject_id, profile };
+  const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
+  const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: id, agent: "profiles_desk", role: "scout", round: 1, created_by: "chief_of_staff", max_turns: 8,
+    goal: `Find ${b.content.subject} (${profile.one_line}) on every public platform. Segments: ${(profile.segments ?? []).join(", ")}. Regions: ${(profile.regions ?? []).join(", ")}.`, context: { subject, extra: null } });
+  await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } });
+  return c.json({ ok: true, task_id: t.id, hero }, 202, PRIVATE);
 });
 
 /** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). */

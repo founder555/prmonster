@@ -4,6 +4,7 @@ import { ROLES, assertOwns } from "../roles";
 import { SEGMENTS } from "./catalog";
 import { computeScore, type Score } from "./score";
 import { PLANS } from "../strategy";
+import { heroDecision, isSocialUrl } from "./profiles";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
@@ -52,8 +53,9 @@ const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile"
 /** Brief Editor + composer: writes the diagnosis from the firm's findings and saves brief v3 (legacy keys kept). */
 export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subject: string; profile: Profile; ambiguous: boolean }) {
   assertOwns(ROLES.verbatim_editor, "briefs");
-  const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&select=id,section,kind,claim,supporting_passage,published_at,origin,verification,entity_match,found_by,sources(url,title,origin_class)&order=created_at.asc&limit=600`);
-  const good = ev.filter((e: any) => e.verification !== "contradicted" && e.entity_match !== "namesake" && (e.sources?.url || e.origin === "customer_verbatim"));
+  const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&select=id,section,kind,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,found_by,sources(url,title,origin_class)&order=created_at.asc&limit=600`);
+  const good = ev.filter((e: any) => e.verification !== "contradicted" && e.entity_match !== "namesake" && (e.sources?.url || e.origin === "customer_verbatim")
+    && !(e.sources?.url && isSocialUrl(e.sources.url) && !e.identity_basis));
   const score: Score = await computeScore(db, scanId);
   const [prev] = await db.select<{ version: number }>("briefs", `scan_id=eq.${scanId}&select=version&order=version.desc&limit=1`);
   const version = (prev?.version ?? 0) + 1;
@@ -75,6 +77,9 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const tasks = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&select=agent,state,turns,round,result&limit=100`);
   const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
 
+  const heroRows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=id,url,source_url,kind,match_basis,match_evidence,confidence,chosen,identity_index&order=created_at.asc&limit=40`);
+  const [scanRow] = await db.select<{ input_kind: string }>("scans", `id=eq.${scanId}&select=input_kind`);
+  const heroPick = heroDecision(ctx.profile.entity_kind, scanRow?.input_kind === "url", heroRows);
   const evIds = new Set(good.map((e: any) => e.id));
   const evLines = good.slice(0, 50).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
   const failing = Object.entries(score.dimensions).flatMap(([d, v]) => v.checks.filter((c) => !c.passed || c.points < c.max).map((c) => `${d}: ${c.label} (${c.points}/${c.max}) - ${c.detail}. Fix: ${c.fix}`)).join("\n");
@@ -100,6 +105,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const bankExtra = bank.places.filter((b) => !agentPlaceUrls.has(b.official_url));
   const firm = {
     version, editor_error: editorError, profile: ctx.profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
+    hero: heroPick.hero, hero_candidates: heroPick.candidates, hero_needs_confirmation: heroPick.needs_confirmation,
     score: { total: score.total, method: score.method, checks_run: score.checks_run, dimensions: score.dimensions,
       note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
     questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer })),

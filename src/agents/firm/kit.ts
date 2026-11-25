@@ -12,7 +12,7 @@ import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc
 export interface FirmState { pages: ToolCtx["pages"]; done: boolean; summary: string | null; calls: number; iter: number }
 
 const PARAMS: Record<ToolName, z.ZodObject<any>> = {
-  web_search: z.object({ query: z.string(), num: z.number().int().min(1).max(10).optional(), category: z.enum(["company", "news", "research paper", "pdf", "github", "personal site", "linkedin profile"]).optional(),
+  web_search: z.object({ query: z.string(), num: z.number().int().min(1).max(10).optional(), category: z.enum(["company", "news", "research paper", "pdf", "github", "personal site", "linkedin profile", "people", "tweet"]).optional(),
     include_domains: z.array(z.string()).optional(), exclude_domains: z.array(z.string()).optional(), after: z.string().optional().describe("YYYY-MM-DD") }),
   read_pages: z.object({ urls: z.array(z.string()).max(5) }),
   browse: z.object({ url: z.string() }),
@@ -23,7 +23,13 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
     evidence_url: z.string().optional(), evidence_passage: z.string().optional() }),
   post: z.object({ kind: z.enum(["finding", "question", "request", "objection", "handoff", "note"]), body: z.string(), to: z.string().optional() }),
   read_board: z.object({}),
-  delegate: z.object({ agent: z.enum(["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"]), goal: z.string() }),
+  delegate: z.object({ agent: z.enum(["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist", "profiles_desk"]), goal: z.string() }),
+  lookup_profiles: z.object({ name: z.string(), host: z.string().optional(), kind: z.enum(["company", "person", "app", "artist"]).optional() }),
+  record_profile: z.object({ platform: z.string(), url: z.string(), handle: z.string().optional(), passage: z.string().describe("exact text copied from the page you read"),
+    followers: z.number().int().optional().describe("only if the page states it"), followers_label: z.string().optional().describe("followers, subscribers, ratings, monthly listeners..."),
+    image_url: z.string().optional(), location_seen: z.string().optional().describe("location text the page shows, if any") }),
+  propose_hero: z.object({ image_url: z.string(), source_url: z.string(), kind: z.enum(["uploaded", "work", "profile_image", "site_screenshot", "og_image"]), why_it_is_them: z.string(),
+    confidence: z.number().min(0).max(1) }),
   ask_customer: z.object({ question: z.string(), why: z.string(), kind: z.enum(["text", "choice", "link", "number"]), options: z.array(z.string()).optional(), affects: z.array(z.enum(["findability", "proof", "story", "authority"])) }),
   verdict: z.object({ evidence_id: z.string(), verdict: z.enum(["supported", "contradicted", "unrelated", "affiliated"]), note: z.string() }),
   rate_place: z.object({ opportunity_id: z.string(), keep: z.boolean(), fit_score: z.number().int().min(1).max(5), note: z.string(), how_to: z.string().optional() }),

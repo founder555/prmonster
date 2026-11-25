@@ -1,4 +1,5 @@
 import type { Db } from "../../lib/db";
+import { isSocialUrl } from "./profiles";
 
 /**
  * Public-profile score (method "checks-2026-11-25"). Four dimensions of 25 points. Every point comes from a
@@ -10,13 +11,14 @@ export type Dim = "findability" | "proof" | "story" | "authority";
 export interface Check { id: string; label: string; points: number; max: number; passed: boolean; detail: string; evidence_ids: string[]; fix: string }
 export interface Score { total: number; dimensions: Record<Dim, { score: number; max: 25; checks: Check[] }>; checks_run: number; method: string }
 
-interface Ev { id: string; section: string | null; claim: string; supporting_passage: string | null; published_at: string | null; origin: string; verification: string; entity_match: string;
+interface Ev { identity_basis?: string | null; id: string; section: string | null; claim: string; supporting_passage: string | null; published_at: string | null; origin: string; verification: string; entity_match: string;
   sources: { url: string; domain: string; origin_class: string } | null }
 
 const DAY = 864e5;
 export async function computeScore(db: Db, scanId: string): Promise<Score> {
-  const rows = await db.select<Ev>("evidence_items", `scan_id=eq.${scanId}&select=id,section,claim,supporting_passage,published_at,origin,verification,entity_match,sources(url,domain,origin_class)&limit=1000`);
-  const ok = rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake");
+  const rows = await db.select<Ev>("evidence_items", `scan_id=eq.${scanId}&select=id,section,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,sources(url,domain,origin_class)&limit=1000`);
+  // Platform profiles count only when identity-matched (same-site link, name plus location, or customer-confirmed).
+  const ok = rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake" && !(r.sources?.url && isSocialUrl(r.sources.url) && !r.identity_basis));
   const by = (...secs: string[]) => ok.filter((r) => r.section && secs.includes(r.section));
   const customer = ok.filter((r) => r.origin === "customer_verbatim");
   const oc = (r: Ev) => r.sources?.origin_class ?? "unknown";

@@ -7,7 +7,7 @@ import type { RoleId } from "../roles";
  * questions, objections, handoffs) and the Chief of Staff can assign new work between rounds.
  */
 export type ToolName = "web_search" | "read_pages" | "browse" | "run_python" | "record_finding" | "propose_place" | "post" | "read_board"
-  | "delegate" | "ask_customer" | "verdict" | "rate_place" | "add_to_bank" | "finish";
+  | "delegate" | "ask_customer" | "verdict" | "rate_place" | "add_to_bank" | "lookup_profiles" | "record_profile" | "propose_hero" | "finish";
 
 export interface AgentDef { id: string; title: string; role: RoleId; tools: ToolName[]; maxTurns: number; alias: "smart" | "balanced" | "fast"; mission: string }
 
@@ -67,7 +67,11 @@ AGENTS.place_harvester = { id: "place_harvester", title: "Place Harvester", role
 AGENTS.copy_desk = { id: "copy_desk", title: "Copy Desk", role: "copy_chief", alias: "balanced", maxTurns: 3, tools: [],
   mission: `Journalist-trained copy chief. Rewrites every customer-facing line of the brief into plain, engaging newsroom copy (inverted pyramid, strong verbs, short sentences, headline craft) without changing a single fact. Runs after the Brief Editor; every rewrite is scored by readability and plain-language linters and sent back until it passes. Style guide: copy-style.ts.` };
 
-export const SCOUTS = ["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"] as const;
+AGENTS.profiles_desk = { id: "profiles_desk", title: "Profiles Desk", role: "scout", alias: "balanced", maxTurns: 8,
+  tools: ["lookup_profiles", "web_search", "read_pages", "record_profile", "record_finding", "propose_hero", "post", "read_board", "finish"],
+  mission: `Find the subject on every public platform where it may have a presence: Facebook, Instagram, X, LinkedIn, TikTok, YouTube, Threads, Crunchbase, Product Hunt, GitHub, the App Store and Google Play, Behance, Dribbble, ArtStation, Bandcamp, SoundCloud, Spotify, Google Business, Wikipedia and Wikidata. Start with lookup_profiles (official public APIs: Wikidata, Wikipedia, GitHub, iTunes Search). Then use web_search with category (company, people, tweet, linkedin profile, personal site, github) and include_domains set to one or two platforms at a time, and read_pages on what you find. Only public pages through these tools: never log in, never try to get around a login wall or bot check. Record each profile with record_profile ONLY if it matches the subject: it links to the subject's own site, or shows the same name plus the same location, or the customer confirmed it. If it does not match, do not record it; post a short note instead. Take follower or subscriber counts exactly as the page states them, with the date you read them. Press links, awards and features you find on a profile go in with record_finding (coverage, validation) after you open the linked page. Propose hero image candidates with propose_hero: an image the subject uploaded, one of their works on a public page, or a profile image, each with the page it came from and why it is them. Never pick a person's photo yourself; the customer confirms it.` };
+
+export const SCOUTS = ["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist", "profiles_desk"] as const;
 
 export function systemPrompt(a: AgentDef) {
   return `${SHARED}\n\nYOU ARE: ${a.title}.\nMISSION: ${a.mission}\n\nUse your tools; call several at once when they are independent. Think before each step about what would change the result most. When you are done, call finish with your summary.`;

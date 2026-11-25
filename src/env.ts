@@ -16,5 +16,11 @@ export interface Env {
   DAYTONA_API_KEY?: string;           // agents' computer (Daytona sandbox)
   DEBUG_TOKEN?: string;               // operator-only endpoints
   FIRM_DEFAULT?: string;              // "true" => new scans run on the agent firm            // product + auth email via Resend
+  // Profiles desk: paid or keyed platform APIs, each off unless its key AND its flag are set (Sam approves spend first).
+  X_BEARER_TOKEN?: string; PROFILES_X_ENABLED?: string;                 // X API pay-per-use: $0.010 per user read (2026)
+  CRUNCHBASE_API_KEY?: string; PROFILES_CRUNCHBASE_ENABLED?: string;    // sales-licensed only, no public price
+  PRODUCTHUNT_TOKEN?: string; PROFILES_PRODUCTHUNT_ENABLED?: string;    // developer token; non-commercial by default
+  SPOTIFY_CLIENT_ID?: string; PROFILES_SPOTIFY_ENABLED?: string;        // registered app required
+  GOOGLE_PLACES_API_KEY?: string; PROFILES_GOOGLE_PLACES_ENABLED?: string; // paid per request
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
 }

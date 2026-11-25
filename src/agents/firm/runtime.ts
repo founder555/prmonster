@@ -4,6 +4,8 @@ import type { Llm } from "../../lib/llm";
 import type { Daytona } from "../../lib/daytona";
 import { ROLES, assertOwns, assertTool } from "../roles";
 import { canonicalize } from "../sources";
+import type { Env } from "../../env";
+import { identityMatch, isSocialUrl, lookupProfiles, platformOf } from "./profiles";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName } from "./catalog";
 
 /**
@@ -12,7 +14,7 @@ import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName }
  * budget, the shared board, and the records each role owns.
  */
 export interface TaskRow { id: string; scan_id: string | null; agent: string; role: string; goal: string; context: any; round: number; max_turns: number; created_by: string }
-export interface RuntimeDeps { db: Db; exa: Exa | null; llm: Llm; daytona: Daytona | null; today: string }
+export interface RuntimeDeps { db: Db; exa: Exa | null; llm: Llm; daytona: Daytona | null; today: string; env?: Env }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
 const clip = (s: unknown, n: number) => { const t = String(s ?? ""); return t.length > n ? t.slice(0, n) + "…" : t; };
@@ -20,7 +22,7 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 const okUrl = (u: unknown): u is string => typeof u === "string" && /^https?:\/\/[^\s]+$/.test(u) && u.length < 2000;
 
 const TOOL_DOCS: Record<ToolName, string> = {
-  web_search: `web_search {query, num?: 1-10, category?: "company"|"news"|"research paper"|"pdf"|"github"|"personal site"|"linkedin profile", include_domains?: [..], exclude_domains?: [..], after?: "YYYY-MM-DD"} -> results with url, title, date and the page text (pages become readable for findings).`,
+  web_search: `web_search {query, num?: 1-10, category?: "company"|"news"|"research paper"|"pdf"|"github"|"personal site"|"linkedin profile"|"people"|"tweet", include_domains?: [..], exclude_domains?: [..], after?: "YYYY-MM-DD"} -> results with url, title, date and the page text (pages become readable for findings).`,
   read_pages: `read_pages {urls: [up to 5]} -> full text of each page (via crawler).`,
   browse: `browse {url} -> open one page in a real browser on the agents' computer (JS-rendered): text, links and any forms. Use for submission pages and listings that need JavaScript.`,
   run_python: `run_python {code} -> run a short Python 3 analysis on data you already have (no web access). Print what you need.`,
@@ -33,6 +35,9 @@ const TOOL_DOCS: Record<ToolName, string> = {
   verdict: `verdict {evidence_id, verdict: supported|contradicted|unrelated|affiliated, note} -> rules on a finding after you re-read it.`,
   rate_place: `rate_place {opportunity_id, keep: true|false, fit_score: 1-5, note: one line, how_to?: the most useful step in} -> rules on a proposed place.`,
   add_to_bank: `add_to_bank {places: [up to 15 of {name, url: the place's own submission or listing page, category, segments: [..], topics: [..], regions: ["global"|country|region], submission: free_listing|editorial_pitch|application|paid|community_post|unknown, how_to, cost?, passage?: exact text from that page proving the route is open}]} -> adds places to the shared Place Bank (deduplicated).`,
+  lookup_profiles: `lookup_profiles {name, host?: the subject's own domain, kind?: company|person|app|artist} -> official public APIs (Wikidata incl. follower counts with dates and awards, Wikipedia, GitHub, App Store via iTunes Search; keyed APIs only if configured). Results become readable pages for record_profile.`,
+  record_profile: `record_profile {platform, url, handle?, passage: exact text from that page, followers?: number as the page states it, followers_label?, image_url?, location_seen?} -> saves an identity-matched profile as evidence (and a dated follower figure). Rejected unless the page links to the subject's site, shows the same name plus location, or the customer confirmed it.`,
+  propose_hero: `propose_hero {image_url, source_url: page you read, kind: uploaded|work|profile_image|site_screenshot|og_image, why_it_is_them, confidence 0-1} -> adds a hero image candidate for the customer to confirm. Never final for a person or artist.`,
   finish: `finish {summary} -> end your task with what you found and what is still unknown.`,
 };
 
@@ -65,7 +70,7 @@ export async function logStep(db: Db, task: TaskRow, turn: number, tool: string,
 export const toolDoc = (t: ToolName) => TOOL_DOCS[t];
 
 const DESK: Record<string, string> = { chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
-  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk" };
+  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk", profiles_desk: "profiles_desk" };
 export const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
 
 const ORIGIN: Record<string, string> = { owned: "owned", profile: "profile", directory: "directory", earned: "earned_reported", contributed: "earned_contributed", paid: "paid", partner: "partner", affiliated: "partner", unknown: "unknown" };
@@ -125,11 +130,14 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const page = s.pages[url] ?? Object.entries(s.pages).find(([k]) => canonicalize(k).canonical === canonicalize(url).canonical)?.[1];
       if (!page) return "rejected: you have not read this page in this task. Read it first.";
       if (!norm(page.text).includes(norm(passage))) return "rejected: passage not found literally on the page. Copy it exactly.";
+      // Social and platform profiles count only when they match the subject (same-site link, name plus location, or customer-confirmed).
+      let basis: string | null = null;
+      if (isSocialUrl(url)) { basis = identityMatch(url, page.text, subjRef(task)); if (!basis) { await post(db, task.scan_id, task.id, agent.id, "note", `Dropped ${url}: profile does not match the subject (no link to their site, no name plus location).`); return "dropped: this platform page does not match the subject's identity (no link to their site, no same name plus location, not confirmed by the customer)"; } }
       const c = canonicalize(url); const origin = ORIGIN[String(a.origin ?? "unknown")] ?? "unknown";
       const [src] = await db.insert<{ id: string }>("sources", { url, canonical_url: c.canonical, family_key: c.family, domain: c.domain, title: page.title, published_at: safeDate(a.published_at ?? page.date), origin_class: origin }, { upsertOn: "url" });
       const [ev] = await db.insert<{ id: string }>("evidence_items", { scan_id: task.scan_id, subject_id: task.context?.subject?.subject_id ?? null, desk_job_id: s.deskJobId, source_id: src.id,
         kind: type === "quote" ? "quote" : "fact", origin: "source", claim: claim.slice(0, 1000), supporting_passage: passage.slice(0, 2000), entity_match: "matched",
-        verification: "supported", published_at: safeDate(a.published_at ?? page.date), retrieved_via: "agent", section: type, found_by: agent.id });
+        verification: "supported", published_at: safeDate(a.published_at ?? page.date), retrieved_via: "agent", section: type, found_by: agent.id, identity_basis: basis });
       return `saved finding ${ev.id}`;
     }
     case "propose_place": {
@@ -168,7 +176,7 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
     case "delegate": {
       assertOwns(role, "agent_tasks");
       const target = String(a.agent); const def = AGENTS[target];
-      if (!def || !["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"].includes(target)) return "unknown specialist";
+      if (!def || !["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist", "profiles_desk"].includes(target)) return "unknown specialist";
       const open = await db.select<{ id: string }>("agent_tasks", `scan_id=eq.${task.scan_id}&round=eq.${task.round}&created_by=eq.chief_of_staff&select=id`);
       if (open.length >= 8) return "round is full (8 tasks)";
       const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: task.scan_id, parent_id: task.id, agent: target, role: def.role, goal: String(a.goal ?? "").slice(0, 2000),
@@ -230,8 +238,52 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       }
       return `added ${added}, already in bank ${dup}, invalid ${bad}${notes.length ? `. Not yet opened (unverified): ${notes.slice(0, 8).join(", ")}` : ""}`;
     }
+    case "lookup_profiles": {
+      assertTool(role, "exa.search"); if (!deps.env) return "profile APIs not available here";
+      const subj = subjRef(task);
+      const r = await lookupProfiles(deps.env, { name: String(a.name ?? subj.name ?? ""), host: a.host ? String(a.host) : subj.host, kind: a.kind });
+      for (const p of r.pages) s.pages[p.url] = { title: p.title, text: p.text, date: deps.today };
+      return (r.pages.length ? r.pages.map((p) => `== ${p.url} (${p.title})${p.image ? ` image: ${p.image}` : ""}\n${clip(p.text, 1200)}`).join("\n\n") : "no public API results") + `\nNOTES: ${r.notes.join(" ")}`;
+    }
+    case "record_profile": {
+      assertOwns(role, "evidence_items");
+      const url = a.url; const passage = String(a.passage ?? "").trim();
+      if (!okUrl(url) || passage.length < 8) return "rejected: need url and passage";
+      const page = s.pages[url] ?? Object.entries(s.pages).find(([k]) => canonicalize(k).canonical === canonicalize(url).canonical)?.[1];
+      if (!page) return "rejected: read the profile page first (read_pages, web_search or lookup_profiles)";
+      if (!norm(page.text).includes(norm(passage))) return "rejected: passage not found literally on the page";
+      const basis = identityMatch(url, page.text, subjRef(task));
+      if (!basis) { await post(db, task.scan_id, task.id, agent.id, "note", `Not recorded: ${url} does not match the subject.`); return "dropped: no identity match (needs a link to the subject's site, the same name plus location, or customer confirmation)"; }
+      const followers = Number.isFinite(Number(a.followers)) && a.followers != null ? Number(a.followers) : null;
+      if (followers != null && !page.text.replace(/[,.\s]/g, "").includes(String(followers)) && !/\d+(\.\d+)?\s*[kKmM]/.test(page.text)) return "rejected: the follower figure is not on the page as read";
+      const platform = String(a.platform ?? platformOf(url) ?? "profile").slice(0, 40); const label = String(a.followers_label ?? "followers").slice(0, 30);
+      const c = canonicalize(url);
+      const [src] = await db.insert<{ id: string }>("sources", { url, canonical_url: c.canonical, family_key: c.family, domain: c.domain, title: page.title, published_at: null, origin_class: "profile" }, { upsertOn: "url" });
+      const base = { scan_id: task.scan_id, subject_id: task.context?.subject?.subject_id ?? null, desk_job_id: s.deskJobId, source_id: src.id, kind: "fact", origin: "source", entity_match: "matched",
+        verification: "supported", retrieved_via: "agent", found_by: agent.id, identity_basis: basis };
+      const [ev] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${platform} profile${a.handle ? ` ${String(a.handle).slice(0, 60)}` : ""}`.slice(0, 300), supporting_passage: passage.slice(0, 2000),
+        published_at: null, section: "presence" });
+      let metric = "";
+      if (followers != null) { const [m] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${followers.toLocaleString("en-US")} ${label} on ${platform}, as of ${deps.today}`, supporting_passage: passage.slice(0, 2000),
+        published_at: new Date(deps.today).toISOString(), section: "metric" }); metric = `, figure ${m.id}`; }
+      return `saved profile ${ev.id}${metric} (identity: ${basis})`;
+    }
+    case "propose_hero": {
+      assertOwns(role, "evidence_items");
+      const img = a.image_url; const src = a.source_url;
+      if (!okUrl(img) || !okUrl(src)) return "rejected: need image_url and source_url";
+      const page = s.pages[src]; if (!page) return "rejected: read the source page first";
+      const subj = subjRef(task); const own = subj.host && hostOf(src) === subj.host;
+      const basis = own ? "own_domain" : identityMatch(src, page.text, subj);
+      if (!basis) return "rejected: the source page does not match the subject; candidates must come from a matched profile or their own site";
+      const kind = ["uploaded", "work", "profile_image", "site_screenshot", "og_image"].includes(a.kind) ? a.kind : "profile_image";
+      await db.insert("hero_candidates", { scan_id: task.scan_id, url: img, source_url: src, kind, match_basis: basis, match_evidence: String(a.why_it_is_them ?? "").slice(0, 400),
+        confidence: Math.max(0, Math.min(1, Number(a.confidence) || 0.5)), found_by: agent.id }, { upsertOn: "scan_id,url", ignoreDuplicates: true });
+      return `candidate saved (${basis}); the customer confirms before any personal image is shown`;
+    }
     case "finish": return "finished";
   }
   return "unknown tool";
 }
+function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, profile: sj.profile ?? undefined, locations: sj.locations ?? [] }; }
 const safeDate = (d?: unknown) => { if (!d) return null; const t = Date.parse(String(d)); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
