@@ -27,7 +27,7 @@ a { color:inherit; }
 .steps i { font-style: normal; font-variant-numeric: tabular-nums; width: 12px; height: 14px; line-height: 14px; display: inline-grid; place-items: center; color: var(--muted); }
 .steps .ok { color: var(--ink); }
 .steps .ok i { font-size: 0; }
-.steps .ok i::before { content: ""; width: 10px; height: 5px; border: solid var(--red); border-width: 0 0 1.5px 1.5px; transform: translateY(-2px) rotate(-45deg); }
+.steps .ok i::before { content: ""; width: 10px; height: 5px; border: solid var(--red); border-width: 0 0 1.5px 1.5px; transform: translateY(0) rotate(-45deg); }
 .steps .on { color: var(--ink); font-weight: 600; }
 .steps .on span { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 7px; }
 .steps .on i { color: var(--red); }
@@ -41,9 +41,9 @@ main { padding:24px 0 96px; }
 .doc__hd { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); font-size:var(--s); color:var(--muted); }
 .doc__hd b { color:var(--ink); font-weight:600; }
 .cf { display:inline-flex; align-items:center; gap:8px; color:var(--ink); white-space:nowrap; }
-.cf i { width:18px; height:18px; border-radius:50%; background:var(--red); display:grid; place-items:center; transform:scale(0); transition:transform .35s cubic-bezier(.3,1.6,.5,1); }
-.cf i::before { content:""; width:7px; height:4px; border:solid #fff; border-width:0 0 1.5px 1.5px; transform:translateY(-1px) rotate(-45deg); }
-.cf.on i { transform:scale(1); }
+.cf i { width:12px; height:14px; display:inline-grid; place-items:center; }
+.cf i::before { content:""; width:10px; height:5px; border:solid var(--red); border-width:0 0 1.5px 1.5px; transform:translateY(0) rotate(-45deg) scale(0); transform-origin:center; transition:transform .35s var(--e); }
+.cf.on i::before { transform:translateY(0) rotate(-45deg) scale(1); }
 .row { display:grid; grid-template-columns:184px 1fr; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); font-size:var(--s); line-height:1.5; }
 .row:last-child { border-bottom:0; }
 .row .k2 { color:var(--muted); } .row .k2 b { color:var(--ink); font-weight:600; }
