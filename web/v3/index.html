@@ -271,6 +271,35 @@ img { display: block; max-width: 100%; }
 .gate .btn { width: 100%; height: 50px; font-size: 16px; }
 .gate .fine { margin-top: 16px; color: var(--muted); }
 .gate .box__msg { margin: 0; }
+
+/* Sealed brief (sign-in gate, Sam picked A 2026-11-25) */
+.sb { background: #fff; border: 1px solid var(--line); border-radius: 16px; position: sticky; top: 24px; overflow: hidden; }
+.sb__hd { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); font-size: var(--s); color: var(--muted); }
+.sb__hd b { color: var(--ink); font-weight: 600; }
+.sb__row { padding: 16px 24px; border-bottom: 1px solid var(--line); font-size: var(--s); line-height: 1.5; }
+.sb__k { color: var(--muted); }
+.sb__k b { color: var(--ink); font-weight: 600; }
+.sb__v { margin-top: 6px; color: var(--ink); }
+.sb__v p { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; }
+.sb__v p .fav { flex: none; width: 18px; height: 18px; margin: 0; }
+.sb__v p .fav img { width: 14px; height: 14px; }
+.sb__q { background: linear-gradient(var(--red), var(--red)) no-repeat 0 100% / 100% 1.5px; }
+.sb__lk .sb__v { filter: blur(5px); user-select: none; transition: filter .7s var(--e, ease); }
+.sb.easy .sb__lk .sb__v { filter: blur(2.5px); }
+.sb.open .sb__lk .sb__v { filter: none; }
+.sb__lock { position: relative; padding: 0 24px 24px; margin-top: -72px; padding-top: 72px; background: linear-gradient(rgba(255,255,255,0), #fff 46%); }
+.sb__lock form { display: grid; gap: 10px; }
+.sb__lock input { height: 50px; border: 1px solid #e2dfda; border-radius: 999px; background: #fff; padding: 0 20px; font-size: 16px; outline: 0; transition: border-color .2s ease; }
+.sb__lock input:focus { border-color: var(--ink); }
+.sb__lock .btn { width: 100%; height: 50px; font-size: 16px; }
+.sb__lock .fine { margin: 12px 0 0; color: var(--muted); }
+.sb__lock .box__msg { margin: 0; }
+.sb__lock h2 { font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 300; margin: 0; }
+.sb__lock h2 b { font-weight: 600; }
+.sb__sweep { position: absolute; left: 0; right: 0; top: 56px; height: 1px; background: var(--red); opacity: 0; pointer-events: none; animation: sbsw 2.6s linear infinite; }
+@keyframes sbsw { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: .7; } 80% { opacity: .7; } 100% { opacity: 0; transform: translateY(240px); } }
+@media (prefers-reduced-motion: reduce) { .sb__sweep { display: none; } .sb__lk .sb__v { transition: none; } }
+@media (max-width: 960px) { .lv__grid:not(.solo) #feed { max-height: 280px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); } .sb { position: relative; top: 0; } .sb__row, .sb__hd { padding-left: 18px; padding-right: 18px; } .sb__lock { padding-left: 18px; padding-right: 18px; } }
 .lv__next { margin-top: 28px; }
 @media (max-width: 960px) {
   .lv__grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -521,7 +550,7 @@ img { display: block; max-width: 100%; }
     $("#skel").hidden = d.stage === "done";
     var signed = !!(me && me.email) || d.viewer.signed_in;
     $("#grid").classList.toggle("solo", signed && !gateSent);
-    if (!signed && !$("#gate")) renderGate();
+    if (!signed && !$("#gate")) renderGate(d); else if (!signed) updateGate(d);
     if (signed && $("#gate") && !gateSent) $("#gatebox").innerHTML = "";
     var t = $("#teaser");
     if (d.teaser) {
@@ -551,6 +580,7 @@ img { display: block; max-width: 100%; }
     var nx = $("#next"); if (!nx || nx.innerHTML) return;
     if (S.found === 0) { renderNothing(S); return; }
     if ($("#intro")) { $("#intro").hidden = true; $("#grid").hidden = false; }
+    if (!(me && me.email) && !(S.viewer && S.viewer.signed_in) && $("#sb")) return;
     nx.hidden = false; nx.innerHTML = '<button class="btn" id="open">Open your press brief</button>';
     $("#open").onclick = function () { swap(function () { window.scrollTo(0, 0); renderBrief(S); }); };
   }
@@ -675,10 +705,40 @@ img { display: block; max-width: 100%; }
     };
   }
   var gateSent = false;
-  function renderGate() {
+  function sbData(d) {
+    var f = (d && d.feed) || [], own = null, men = {}, opn = [], ready = d && d.brief && d.brief.readiness;
+    f.forEach(function (e) {
+      var t = e.text || "";
+      if (!own && /in your words: \u201c/.test(t)) { var m = t.split(/in your words: \u201c/)[1]; own = { q: m.replace(/\u201d\.?\s*$/, ""), dom: e.domain }; }
+      if (e.domain && / mentions you:/.test(t) && !men[e.domain]) men[e.domain] = t.split(/ mentions you:\s*/)[1];
+      if (e.domain && /^Found an opening:/.test(t)) opn.push({ dom: e.domain, t: t.replace(/^Found an opening:\s*/, "").replace(/\.?\s*Checking whether it fits you\.?$/, "").replace(/\.\.$/, ".") });
+    });
+    if (d && d.brief && d.brief.headline) own = { q: d.brief.headline.sentence, dom: d.brief.headline.domain };
+    return { own: own, men: men, opn: opn, ready: ready };
+  }
+  function sbRows(d) {
+    var x = sbData(d), md = Object.keys(x.men), h = "";
+    h += '<div class="sb__row"><div class="sb__k">In your words</div><div class="sb__v">' + (x.own ? '<span class="sb__q">\u201c' + esc(x.own.q) + '\u201d</span><p class="s m">' + fav(x.own.dom) + esc(x.own.dom || "") + "</p>" : '<span class="s m">Reading your pages\u2026</span>') + "</div></div>";
+    h += '<div class="sb__row sb__lk"><div class="sb__k"><b>' + md.length + "</b> " + (md.length === 1 ? "place mentions" : "places mention") + ' you</div><div class="sb__v">' + (md.length ? md.slice(0, 3).map(function (k) { return "<p>" + fav(k) + esc(x.men[k]) + "</p>"; }).join("") : "<p>Still looking for mentions of you on the open web.</p>") + "</div></div>";
+    h += '<div class="sb__row sb__lk"><div class="sb__k"><b>' + x.opn.length + "</b> " + (x.opn.length === 1 ? "opening" : "openings") + ' found for you</div><div class="sb__v">' + (x.opn.length ? x.opn.slice(0, 3).map(function (o) { return "<p>" + fav(o.dom) + esc(o.t) + "</p>"; }).join("") : "<p>Places that feature people like you, with why each one fits.</p>") + "</div></div>";
+    h += '<div class="sb__row sb__lk"><div class="sb__k">Ready to be pitched?</div><div class="sb__v">' + esc(x.ready || "We check the five things journalists look for before they feature someone.") + "</div></div>";
+    return h;
+  }
+  function sbHead(d) { return "<span><b>Press brief</b> \u00b7 " + esc((d.brief && d.brief.subject) || short(d.scan.input)) + "</span><span>" + (d.found || 0) + " pages read</span>"; }
+  function updateGate(d) {
+    if (!$("#sb")) return;
+    var k = JSON.stringify([d.found, (d.feed || []).length, d.stage]);
+    if ($("#sb").getAttribute("data-k") === k) return;
+    $("#sb").setAttribute("data-k", k);
+    $("#sbhd").innerHTML = sbHead(d); $("#sbrows").innerHTML = sbRows(d);
+  }
+  function renderGate(dd) {
     var gb = $("#gatebox"); if (!gb) return;
-    gb.innerHTML = '<div class="gate" id="gate"><h2 id="gate-t">Your brief is<br><b>one step</b> away<span class="k">.</span></h2><ul><li>Your team keeps working while you check your inbox</li><li>See every place that could feature you, with why</li><li>Your first pitch, drafted from your own words</li></ul>' +
-      '<form id="si" novalidate><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="Email"><button class="btn" type="submit">Save my brief</button><p class="s m box__msg" role="status"></p></form><p class="s fine">Free. We email you a sign-in link, no password.</p></div>';
+    var d = dd || S;
+    gb.innerHTML = '<article class="sb" id="sb"><div class="sb__hd" id="sbhd">' + sbHead(d) + '</div><div id="sbrows">' + sbRows(d) + '</div>' + (reduce ? "" : '<span class="sb__sweep" aria-hidden="true"></span>') +
+      '<div class="sb__lock" id="gate"><form id="si" novalidate><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="Your email"><button class="btn" type="submit">Open my brief</button><p class="s m box__msg" role="status"></p></form><p class="s fine">Free. We email you a link, no password.</p></div></article>';
+    $("#sb").setAttribute("data-k", JSON.stringify([d.found, (d.feed || []).length, d.stage]));
+    $("#si-in").addEventListener("input", function () { $("#sb").classList.toggle("easy", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.value.trim())); });
     $("#si").onsubmit = function (e) {
       e.preventDefault(); var em = $("#si-in").value.trim(), m = $("#si .box__msg"), bt = $("#si button");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { m.textContent = "That email doesn't look right."; return; }
@@ -687,7 +747,8 @@ img { display: block; max-width: 100%; }
       fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) }).then(function (r) {
         if (!r.ok) { bt.disabled = false; m.textContent = r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn't send that. Try again."; return; }
         gateSent = true;
-        $("#gate").innerHTML = '<h2>Check your<br><b>inbox</b><span class="k">.</span></h2><p class="s m" style="margin-top:16px">We sent a link to ' + esc(em) + '. Open it on this device and this page carries on by itself, right where it was.</p><p style="margin-top:8px"><button class="tlink" id="si-re">Use a different email</button></p>';
+        var sw = $(".sb__sweep"); if (sw) sw.remove();
+        $("#gate").innerHTML = '<h2>Check your <b>inbox</b><span class="k">.</span></h2><p class="s m" style="margin-top:12px">We sent a link to ' + esc(em) + '. Open it on this device and your brief opens right here.</p><p style="margin-top:8px"><button class="tlink" id="si-re">Use a different email</button></p>';
         $("#si-re").onclick = function () { gateSent = false; renderGate(); };
         waitForSignIn();
       }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
