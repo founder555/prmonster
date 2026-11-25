@@ -58,7 +58,17 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const [prev] = await db.select<{ version: number }>("briefs", `scan_id=eq.${scanId}&select=version&order=version.desc&limit=1`);
   const version = (prev?.version ?? 0) + 1;
   await db.insert("scores", { scan_id: scanId, brief_version: version, total: score.total, dimensions: score.dimensions, method_version: score.method }, { upsertOn: "scan_id,brief_version" });
-  const places = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,name,url,category,fit_reason,how_to,fees,deadline_at,fit_score,critic_note,found_by,contact_route&order=fit_score.desc.nullslast,created_at.asc&limit=200`);
+  const rawPlaces = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,name,url,category,fit_reason,how_to,fees,deadline_at,fit_score,critic_note,found_by,contact_route&order=fit_score.desc.nullslast,created_at.asc&limit=200`);
+  // One place per site and category; closed deadlines and past-edition pages out; agent notes stripped from customer copy.
+  const nowYear = new Date().getUTCFullYear(); const seenPlace = new Set<string>();
+  const firstPerson = /(^|[.;]\s*)(I|We)\s(did not|didn't|could not|couldn't|have not|haven't|was unable|am unsure|cannot)[^.]*\.?/g;
+  const places = rawPlaces.filter((p: any) => {
+    if (p.deadline_at && new Date(p.deadline_at).getTime() < Date.now()) return false;
+    const yrs = (String(p.url ?? "").match(/20\d\d/g) ?? []).map(Number); if (yrs.length && Math.max(...yrs) < nowYear && !/\/20\d\d\/\d\d\//.test(String(p.url))) return false;
+    let dom = ""; try { dom = new URL(p.url).hostname.replace(/^www\./, ""); } catch { /* keep */ }
+    const k = `${dom}|${["press_outlet", "journalist", "contributed_article"].includes(p.category) ? "press" : p.category}`;
+    if (dom && seenPlace.has(k) && p.category !== "journalist") return false; seenPlace.add(k); return true;
+  }).map((p: any) => ({ ...p, how_to: p.how_to ? String(p.how_to).replace(firstPerson, "$1").trim() : p.how_to, fit_reason: p.fit_reason ? String(p.fit_reason).replace(firstPerson, "$1").trim() : p.fit_reason }));
   const bank = await matchBank(db, ctx.profile);
   const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=8`);
   const board = await db.select<any>("agent_messages", `scan_id=eq.${scanId}&kind=in.(objection,question,finding)&select=from_agent,kind,body&order=id.desc&limit=25`);
