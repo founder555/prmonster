@@ -322,16 +322,18 @@ api.post("/scans/:id/answers", async (c) => {
 /** Operator: grow the Place Bank now, and read its size. */
 api.post("/ops/harvest", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const cells = Number(c.req.query("cells") ?? 4);
-  await inngest.send({ name: EVENTS.harvestRequested, data: { cells } });
-  return c.json({ ok: true, cells }, 202, PRIVATE);
+  const cells = Number(c.req.query("cells") ?? 2); const count = Number(c.req.query("count") ?? 100);
+  const ids = (c.req.query("cell_ids") ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]+:[a-z_]+$/.test(x));
+  await inngest.send({ name: EVENTS.harvestRequested, data: { cells, count, ...(ids.length ? { cell_ids: ids } : {}) } });
+  return c.json({ ok: true, cells, count, cell_ids: ids }, 202, PRIVATE);
 });
 api.get("/ops/bank", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const db = new Db(c.env);
   const rows = await db.select<{ category: string | null; freshness_state: string; discovered_by: string | null }>("destinations", "select=category,freshness_state,discovered_by&limit=20000");
   const by: Record<string, number> = {}; for (const r of rows) by[r.category ?? "seed"] = (by[r.category ?? "seed"] ?? 0) + 1;
-  return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester").length, by_category: by }, 200, PRIVATE);
+  return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester" || r.discovered_by === "exa_websets").length,
+    by_state: rows.reduce<Record<string, number>>((m, r) => { m[r.freshness_state] = (m[r.freshness_state] ?? 0) + 1; return m; }, {}), by_category: by }, 200, PRIVATE);
 });
 
 /** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). */

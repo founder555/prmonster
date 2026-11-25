@@ -147,7 +147,7 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
         const existing = await db.select<{ id: string; times_matched: number }>("destinations", `official_url=eq.${encodeURIComponent(url)}&select=id,times_matched&limit=1`);
         if (existing.length) { destId = existing[0].id; await db.update("destinations", `id=eq.${destId}`, { times_matched: (existing[0].times_matched ?? 0) + 1 }); }
         else {
-          const [d] = await db.insert<{ id: string }>("destinations", { name: name.slice(0, 200), official_url: url, channel_type: cat, category: cat, fit_notes: String(a.why_fit ?? "").slice(0, 400),
+          const [d] = await db.insert<{ id: string }>("destinations", { name: name.slice(0, 200), official_url: url, domain: hostOf(url) || null, segments: (task.context?.subject?.profile?.segments ?? []).slice(0, 3), channel_type: cat, category: cat, fit_notes: String(a.why_fit ?? "").slice(0, 400),
             access_notes: String(a.how_to ?? "").slice(0, 600), discovered_by: agent.id, discovered_scan: task.scan_id, evidence_url: okUrl(a.evidence_url) ? a.evidence_url : null,
             evidence_passage: evPassageOk ? String(a.evidence_passage).slice(0, 800) : null, how_to: String(a.how_to ?? "").slice(0, 600), cost_note: a.cost ? String(a.cost).slice(0, 200) : null,
             freshness_state: "agent_discovered", times_matched: 1 });

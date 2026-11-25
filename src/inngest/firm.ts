@@ -11,6 +11,7 @@ import { post, type TaskRow } from "../agents/firm/runtime";
 import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
+import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
 /**
@@ -224,103 +225,70 @@ export const firmRescore = inngest.createFunction(
   },
 );
 
-const CATEGORY_TEXT: Record<string, string> = {
-  listing_directory: "directories and listing sites where they can add a profile or listing", review_platform: "review and comparison platforms where they can list and collect reviews",
-  launch_showcase: "launch platforms and product showcases where they can submit a launch", award: "awards and rankings with open entries or nominations",
-  press_outlet: "publications and blogs that accept story pitches, tips or press releases", podcast: "podcasts that accept guest applications",
-  speaking_event: "conferences, meetups and events with open calls for speakers", contributed_article: "publications that accept guest posts or contributed articles",
-  community: "online communities where members can share or launch their work", newsletter: "newsletters that accept submissions or features",
-  marketplace: "marketplaces and app stores where they can list", gallery_exhibition: "galleries, exhibitions and open calls for work",
-  grant_program: "grants, accelerators and programs with open applications", research_deposit: "repositories and archives that accept deposits",
-  backlink_resource: "resource pages, curated lists and tool roundups that accept suggestions",
-};
-const exaRest = async (method: string, path: string, body?: unknown) => {
+const exaRest: ExaRest = async (method, path, body) => {
   const key = getRuntimeEnv().EXA_API_KEY; if (!key) throw new Error("exa_not_configured");
   const r = await fetch(`https://api.exa.ai/websets/v0${path}`, { method, headers: { "x-api-key": key, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error(`websets_${r.status}:${(await r.text()).slice(0, 200)}`);
   return r.json() as Promise<any>;
 };
+type Cell = { id: string; segment: string; category: string; places_found: number; webset_id: string };
 
 /**
- * Grows the Place Bank with Exa Websets: for each grid cell, a Webset searches for every site that accepts
- * submissions from that kind of subject, verifies each against criteria, and enriches it with the submission
- * page, cost and how to submit. Verified items enter the bank tagged by segment and category.
- * Off until the 'harvest' kill switch is cleared (spend needs the owner's approval).
+ * Grows the Place Bank with Exa Websets. Each run (every 6 hours, or on demand) first ingests any finished webset
+ * that was not yet banked (self-healing if an earlier run died), then starts websets for the next due cells
+ * through the exa:harvest budget guard, waits for them, and banks their verified items one cell per step.
+ * Stops on the 'harvest' kill switch or when the pool cap is reached.
  */
 export const placeHarvest = inngest.createFunction(
-  { id: "place-harvest", name: "Place Bank harvest (Exa Websets)", retries: 1, concurrency: [{ limit: 1 }], timeouts: { finish: "2h" },
+  { id: "place-harvest", name: "Place Bank harvest (Exa Websets)", retries: 2, concurrency: [{ limit: 1 }], timeouts: { finish: "2h" },
     triggers: [{ cron: "TZ=UTC 15 */6 * * *" }, { event: EVENTS.harvestRequested }] },
   async ({ event, step }) => {
-    const n = Math.max(1, Math.min(6, Number((event?.data as any)?.cells) || 3));
+    const raw = (event?.data as any)?.cells;
+    const n = Math.max(0, Math.min(10, raw === undefined || raw === null ? 2 : Number(raw) || 0));
     const count = Math.max(10, Math.min(250, Number((event?.data as any)?.count) || 100));
-    const cells: { id: string; segment: string; category: string; webset: string }[] = await step.run("start-websets", async () => {
+    const only: string[] | null = Array.isArray((event?.data as any)?.cell_ids) ? (event!.data as any).cell_ids.map(String).slice(0, 10) : null;
+    const plan = await step.run("plan", async () => {
       const { db } = deps("exa:harvest");
-      const k = await db.select<{ id: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=key");
-      if (k.length) return [];
-      const rows = await db.select<any>("harvest_cells", `next_run_at=lte.${new Date().toISOString()}&select=id,segment,category,runs&order=priority.asc,next_run_at.asc&limit=${n}`);
-      const out = [];
+      const k = await db.select<{ key: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=key");
+      if (k.length) return { killed: true, pending: [] as Cell[] };
+      const pending = await db.select<Cell>("harvest_cells", "webset_id=not.is.null&ingested_at=is.null&select=id,segment,category,places_found,webset_id&limit=20");
+      return { killed: false, pending };
+    });
+    if (plan.killed) return { skipped: "kill switch" };
+    const started: Cell[] = n === 0 ? [] : await step.run("start-websets", async () => {
+      const { db } = deps("exa:harvest");
+      const q = only ? `id=in.(${only.map((c) => `"${c}"`).join(",")})&webset_id=is.null` : `next_run_at=lte.${new Date().toISOString()}&or=(webset_id.is.null,ingested_at.not.is.null)`;
+      const rows = await db.select<any>("harvest_cells", `${q}&select=id,segment,category,runs,places_found&order=priority.asc,next_run_at.asc&limit=${n}`);
+      const out: Cell[] = [];
       for (const c of rows) {
-        const who = c.segment.replace(/_/g, " ");
         const guard = new BudgetGuard(db, "exa:harvest");
-        // Websets bills ACUs + searches; ~$0.02-0.06 per verified match incl. enrichments (Exa, Nov 2026). Reserve the high end.
+        // Websets bills ACUs + searches (pilot: ~$2.8-3.0 search cost per 100 matches, enrichments extra and not itemized). Reserve $0.06 per match.
         let ws: any;
-        try { ws = await guard.spend(`webset:${c.id}:${new Date().toISOString().slice(0, 13)}`, "websets.create", count * 0.06, async () => ({ result: await exaRest("POST", "/websets", {
-          externalId: `${c.id}:${Date.now()}`,
-          search: { query: `${CATEGORY_TEXT[c.category] ?? c.category} that accept submissions from ${who} businesses, creators or professionals`, count,
-            entity: { type: "custom", description: "A website that accepts submissions, listings, pitches or applications" },
-            criteria: [{ description: `The site has a public way for ${who} subjects to submit, list, pitch or apply (a form, a submission page, an email route or an application).` },
-              { description: "The site is active: content or submissions from the last 12 months." }] },
-          enrichments: [{ description: "URL of the page where you submit, list, pitch or apply", format: "url" },
-            { description: "Is it free or paid? If paid, the price as stated", format: "text" },
-            { description: "How to submit, in one sentence", format: "text" },
-            { description: "Main topics or audience of the site, comma separated", format: "text" },
-            { description: "Country or region it serves, or global", format: "text" }],
-          metadata: { cell: c.id },
-        }) })); } catch (e) { if (e instanceof BudgetDenied) break; throw e; }
-        await db.update("harvest_cells", `id=eq.${c.id}`, { last_run_at: new Date().toISOString(), runs: (c.runs ?? 0) + 1, next_run_at: new Date(Date.now() + 14 * 864e5).toISOString(), notes: `webset ${ws.id}` });
-        out.push({ id: c.id, segment: c.segment, category: c.category, webset: ws.id });
+        try { ws = await guard.spend(`webset:${c.id}:${new Date().toISOString().slice(0, 13)}`, "websets.create", count * 0.06, async () => ({ result: await exaRest("POST", "/websets", websetRequest(c, count)) })); }
+        catch (e) { if (e instanceof BudgetDenied) break; throw e; }
+        await db.update("harvest_cells", `id=eq.${c.id}`, { last_run_at: new Date().toISOString(), runs: (c.runs ?? 0) + 1, next_run_at: new Date(Date.now() + 30 * 864e5).toISOString(),
+          webset_id: ws.id, ingested_at: null, notes: `webset ${ws.id} started` });
+        out.push({ id: c.id, segment: c.segment, category: c.category, places_found: c.places_found ?? 0, webset_id: ws.id });
       }
       return out;
     });
-    if (!cells.length) return { skipped: "kill switch or nothing due" };
-    for (let i = 0; i < 24; i++) {
-      await step.sleep(`wait-${i}`, "3m");
-      const busy = await step.run(`status-${i}`, async () => { let b = 0; for (const c of cells) { const w = await exaRest("GET", `/websets/${c.webset}`); if (w.status !== "idle") b++; } return b; });
-      if (!busy) break;
-    }
-    return step.run("bank", async () => {
-      const { db } = deps("exa:harvest"); const tally: Record<string, number> = {};
-      for (const c of cells) {
-        let cursor: string | null = null; let added = 0;
-        do {
-          const page: any = await exaRest("GET", `/websets/${c.webset}/items?limit=100${cursor ? `&cursor=${cursor}` : ""}`);
-          for (const it of page.data ?? []) {
-            const ok = (it.evaluations ?? []).every((e: any) => e.satisfied === "yes"); if (!ok) continue;
-            const en = (k: number) => String(it.enrichments?.[k]?.result?.[0] ?? "").trim();
-            const url = /^https?:\/\//.test(en(0)) ? en(0) : it.properties?.url; if (!url) continue;
-            const dom = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } })(); if (!dom) continue;
-            const ex = await db.select<{ id: string; segments: string[] }>("destinations", `domain=eq.${encodeURIComponent(dom)}&category=eq.${c.category}&select=id,segments&limit=1`);
-            if (ex.length) { await db.update("destinations", `id=eq.${ex[0].id}`, { segments: [...new Set([...(ex[0].segments ?? []), c.segment])] }); continue; }
-            const cost = en(1); const region = en(4);
-            await db.insert("destinations", { name: String(it.properties?.custom?.title ?? it.properties?.description ?? dom).slice(0, 200), official_url: url, domain: dom,
-              channel_type: c.category, category: c.category, segments: [c.segment], audience_topics: en(3).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 8),
-              geographies: region && !/global|worldwide|international/i.test(region) ? [region.slice(0, 60)] : ["global"],
-              submission_kind: /free/i.test(cost) && !/paid|\$|€|£/.test(cost) ? "free_listing" : /paid|\$|€|£/.test(cost) ? "paid" : "unknown",
-              how_to: en(2).slice(0, 600), access_notes: en(2).slice(0, 600), cost_note: cost.slice(0, 200) || null, fit_notes: String(it.properties?.description ?? "").slice(0, 400),
-              evidence_url: it.properties?.url ?? null, evidence_passage: String(it.evaluations?.[0]?.reasoning ?? "").slice(0, 800),
-              discovered_by: "exa_websets", freshness_state: "checked", verified_at: new Date().toISOString(), times_matched: 0 });
-            added++;
-          }
-          cursor = page.hasMore ? page.nextCursor : null;
-        } while (cursor);
-        tally[c.id] = added;
-        try { const w = await exaRest("GET", `/websets/${c.webset}`); const cost = (w.searches ?? []).reduce((t: number, x: any) => t + (Number(x.cost?.total) || 0), 0);
-          await db.update("harvest_cells", `id=eq.${c.id}`, { notes: `webset ${c.webset}; added ${added}; cost $${cost.toFixed(2)}` }); } catch { /* cost is informational */ }
-        const [cell] = await db.select<any>("harvest_cells", `id=eq.${c.id}&select=places_found`);
-        await db.update("harvest_cells", `id=eq.${c.id}`, { places_found: (cell?.places_found ?? 0) + added });
+    const todo: Cell[] = [...plan.pending, ...started];
+    if (!todo.length) return { skipped: "nothing due or budget reached" };
+    const tally: Record<string, unknown> = {};
+    let left = todo;
+    for (let i = 0; i < 30 && left.length; i++) {
+      const still: Cell[] = [];
+      for (const c of left) {
+        const r = await step.run(`ingest-${c.id}-${i}`, async () => { const { db } = deps("exa:harvest");
+          const [fresh] = await db.select<{ places_found: number }>("harvest_cells", `id=eq.${c.id}&select=places_found`);
+          return ingestWebset(db, exaRest, { ...c, places_found: fresh?.places_found ?? 0 }, c.webset_id); });
+        if ((r as any).pending) still.push(c); else tally[c.id] = r;
       }
-      return tally;
-    });
+      left = still;
+      if (left.length) await step.sleep(`wait-${i}`, "3m");
+    }
+    for (const c of left) tally[c.id] = { pending: true, note: "left for the next run" };
+    return tally;
   },
 );
 
