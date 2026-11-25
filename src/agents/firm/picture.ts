@@ -53,7 +53,7 @@ const sameName = (a: string, b: string) => { const x = low(a), y = low(b); retur
 // ---------- sources ----------
 
 /** Own site: the lead image, gallery and about-page images (size-checked), plus the screenshot for businesses. */
-async function ownSite(db: Db, env: Env, exa: Exa | null, subj: PicSubject): Promise<{ cands: PicCand[]; note: string }> {
+async function ownSite(db: Db, env: Env, exa: Exa | null, subj: PicSubject): Promise<{ cands: PicCand[]; note: string; kept?: number }> {
   if (!subj.host) return { cands: [], note: "own_site: no site" };
   const exaImages = async (u: string) => {
     if (!exa) return [] as string[];
@@ -68,7 +68,7 @@ async function ownSite(db: Db, env: Env, exa: Exa | null, subj: PicSubject): Pro
     return imgs;
   };
   const r = await siteHeroCandidates(db, env, subj.scanId, `https://${subj.host}`, exaImages, { keep: subj.type === "business" ? 1 : 4, screenshot: subj.type === "business" });
-  return { cands: [], note: `own_site: ${r.candidates.length} kept of ${r.images_checked} images (${r.images_refused} refused)${r.screenshot_error ? `; screenshot: ${r.screenshot_error}` : ""}` };
+  return { cands: [], kept: r.candidates.length, note: `own_site: ${r.candidates.length} kept of ${r.images_checked} images (${r.images_refused} refused)${r.screenshot_error ? `; screenshot: ${r.screenshot_error}` : ""}` };
 }
 
 /** Commons licence and credit for a file name (extmetadata), with a 1200 px rendition. */
@@ -240,7 +240,8 @@ async function social(exa: Exa | null, subj: PicSubject, name: string): Promise<
 export async function findImages(db: Db, env: Env, exa: Exa | null, subj: PicSubject, sources: PicSource[], name: string) {
   const want = new Set(sources.filter((s) => PIC_SOURCES.includes(s)));
   const notes: string[] = []; const cands: PicCand[] = [];
-  const run = async (s: PicSource, f: () => Promise<{ cands: PicCand[]; note: string }>) => { if (!want.has(s)) return; try { const r = await f(); cands.push(...r.cands); notes.push(r.note); } catch (e) { notes.push(`${s}: error ${String(e).slice(0, 100)}`); } };
+  let kept = 0;
+  const run = async (s: PicSource, f: () => Promise<{ cands: PicCand[]; note: string; kept?: number }>) => { if (!want.has(s)) return; try { const r = await f(); cands.push(...r.cands); notes.push(r.note); kept += r.kept ?? 0; } catch (e) { notes.push(`${s}: error ${String(e).slice(0, 100)}`); } };
   await Promise.all([run("own_site", () => ownSite(db, env, exa, subj)), run("wikidata", () => wikidata(subj, name)), run("thesportsdb", () => thesportsdb(subj, name)),
     run("openlibrary", () => openlibrary(subj, name)), run("social", () => social(exa, subj, name))]);
   if (want.has("musicbrainz") || want.has("deezer") || want.has("discogs") || want.has("spotify")) {
@@ -256,7 +257,7 @@ export async function findImages(db: Db, env: Env, exa: Exa | null, subj: PicSub
   const rows = [...byUrl.values()].slice(0, 24).map((c) => ({ scan_id: subj.scanId, url: c.url, source_url: c.source_url, kind: c.kind, match_basis: c.match_basis, match_evidence: c.match_evidence.slice(0, 400), confidence: c.confidence,
     found_by: "picture_desk", source_api: c.source_api, licence: c.licence ?? null, licence_url: c.licence_url ?? null, credit: c.credit ?? null, entity_label: c.entity_label?.slice(0, 200) ?? null, width: c.width ?? null, height: c.height ?? null }));
   if (rows.length) await db.insert("hero_candidates", rows, { upsertOn: "scan_id,url", ignoreDuplicates: true });
-  return { stored: rows.length, notes };
+  return { stored: rows.length + kept, notes };
 }
 
 // ---------- checks ----------
@@ -266,6 +267,16 @@ const VISION_SCHEMA = { type: "object", additionalProperties: false, required: [
     index: { type: "integer" }, class: { type: "string", enum: [...VISION_CLASSES] }, fits_subject: { type: "boolean" }, confidence: { type: "number" },
     frame_ok: { type: "boolean" }, note: { type: "string" } } } } } } as const;
 
+/** Fetches an image (max 3 MB) and returns it as a data URL for the vision model. */
+export async function inlineImage(url: string): Promise<string | null> {
+  try {
+    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; PRmonsterBot/1.0; +https://prmonster.samueladu1970.workers.dev)", accept: "image/avif,image/webp,image/jpeg,image/png,image/*" }, signal: AbortSignal.timeout(12_000) });
+    if (!r.ok) return null; const ct = (r.headers.get("content-type") ?? "image/jpeg").split(";")[0]; if (!/^image\/(jpeg|png|webp|gif)$/.test(ct)) return null;
+    const b = new Uint8Array(await r.arrayBuffer()); if (b.byteLength > 3 * 1024 * 1024) return null;
+    let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return `data:${ct};base64,${btoa(bin)}`;
+  } catch { return null; }
+}
 /** Size checks (heroimg.ts) then one vision call per batch of up to 6 images. Writes the verdicts on each row. */
 export async function checkImages(db: Db, llm: Llm, subj: PicSubject, opts: { ids?: string[]; max?: number } = {}) {
   const q = opts.ids?.length ? `id=in.(${opts.ids.map((i) => `"${i}"`).join(",")})` : "checked_at=is.null";
@@ -283,8 +294,10 @@ export async function checkImages(db: Db, llm: Llm, subj: PicSubject, opts: { id
     let verdicts: any[] = [];
     try {
       const content: any[] = [{ type: "text", text: `Subject: ${subj.name} (${subj.type.replace(/_/g, " ")}). What we know: ${String(subj.context).slice(0, 600)}\nFor each image (in order, index from 0), say what it shows: person_photo (a photo of a real person), artwork_or_work (a painting, artwork, album or book cover, a photo of their work or performance venue), product_or_ui (a product, app screen or website), logo_or_icon (a logo, wordmark, icon or avatar graphic), placeholder (a default or blank image, a stock silhouette), or unrelated. fits_subject: could this image honestly represent THIS subject on their press brief (right kind of subject, e.g. a footballer in kit, a musician, an author, this artist's style of work)? You cannot know a face, so judge only kind and context, never identity. confidence 0-1. frame_ok: would a wide 40:21 crop keep the main subject (a face or the work) without cutting it badly? note: under 15 words.` }];
-      batch.forEach((b, j) => { content.push({ type: "text", text: `Image ${j} (from ${b.source_api}, ${b.width}x${b.height}):` }); content.push({ type: "image_url", image_url: { url: b.url } }); });
-      const r = await llm.json<{ images: any[] }>({ alias: "vision", schemaName: "picture_check", schema: VISION_SCHEMA as any, maxTokens: 900, timeoutMs: 60_000, messages: [{ role: "user", content }] });
+      // The model's gateway cannot fetch many hosts (Wikimedia, CDNs with bot rules), so images go inline as data URLs.
+      const inl = await Promise.all(batch.map((b) => inlineImage(b.url)));
+      batch.forEach((b, j) => { content.push({ type: "text", text: `Image ${j} (from ${b.source_api}, ${b.width}x${b.height})${inl[j] ? "" : " [could not be loaded]"}:` }); if (inl[j]) content.push({ type: "image_url", image_url: { url: inl[j]! } }); });
+      const r = await llm.json<{ images: any[] }>({ alias: "vision", schemaName: "picture_check", schema: VISION_SCHEMA as any, maxTokens: 1600, timeoutMs: 60_000, messages: [{ role: "user", content }] });
       verdicts = r.data.images ?? [];
     } catch (e) { report.push(`vision failed: ${String(e).slice(0, 120)}`); }
     for (const [j, b] of batch.entries()) {
@@ -294,7 +307,7 @@ export async function checkImages(db: Db, llm: Llm, subj: PicSubject, opts: { id
         vision_note: `${String(v.note ?? "").slice(0, 160)}${v.frame_ok === false ? " (tight in a wide frame)" : ""}`, ...(v.frame_ok === false ? { frame_fit: Math.min(b.frame_fit, 0.4) } : {}) });
       else patch.vision_note = "vision check unavailable";
       await db.update("hero_candidates", `id=eq.${b.id}`, patch);
-      report.push(`${b.id.slice(0, 8)} ${b.source_api} ${b.kind} ${b.width}x${b.height} basis ${b.match_basis}: ${v ? `${v.class}, fits ${v.fits_subject}, ${v.confidence}, ${v.note}` : "no vision verdict"}`);
+      report.push(`${b.id} ${b.source_api} ${b.kind} ${b.width}x${b.height} basis ${b.match_basis}: ${v ? `${v.class}, fits ${v.fits_subject}, ${v.confidence}, ${v.note}` : "no vision verdict"}`);
     }
   }
   return { checked: rows.length, passed_size: passed.length, report };

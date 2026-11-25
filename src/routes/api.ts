@@ -14,6 +14,7 @@ import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
 import { firmFunctions } from "../inngest/firm";
 import { runCopyDesk } from "../agents/firm/copy";
+import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
 import { composeBrief } from "../agents/firm/brief";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
@@ -423,7 +424,7 @@ api.get("/ops/starouter/models", async (c) => {
   if (img) {
     const t0 = Date.now();
     const p = await fetch(`${base}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${c.env.STAROUTER_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: c.req.query("model") || "vision", max_tokens: 120, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: "In ten words, what does this image show?" }, { type: "image_url", image_url: { url: img } }] }] }) });
+      body: JSON.stringify({ model: c.req.query("model") || "vision", max_tokens: 120, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: "In ten words, what does this image show?" }, { type: "image_url", image_url: { url: c.req.query("inline") ? ((await inlineImage(img)) ?? img) : img } }] }] }) });
     const j: any = await p.json().catch(() => null);
     probe = { status: p.status, model: p.headers.get("x-starouter-model"), ms: Date.now() - t0, text: j?.choices?.[0]?.message?.content ?? j };
   }

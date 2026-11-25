@@ -115,8 +115,10 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     name: `${def.id}-${task.id.slice(0, 8)}`, agents: [agent], defaultModel: firmModel(env, def.alias), maxIter: task.max_turns, defaultState: state,
     router: ({ network: n, callCount }) => { n.state.data.iter = callCount; return n.state.data.done || callCount >= task.max_turns ? undefined : agent; },
   });
-  await network.run(`Begin: ${task.goal}`);
-  const data = network.state.data; data.iter = Math.max(data.iter, (network.state as any).results?.length ?? 0);
+  // network.run() works on its own NetworkRun copy of the state: read the summary, turns and token counts from that run.
+  const run: any = await network.run(`Begin: ${task.goal}`);
+  const st = (run?.state ?? network.state) as typeof network.state;
+  const data = st.data; data.iter = Math.max(data.iter, (st as any).results?.length ?? 0);
   const summary = data.summary ?? "Stopped at the step limit before calling finish.";
   const pend = data.pend; data.pend = { p: 0, c: 0 };
   await step.run("close-task", async () => { await meter.tokens(pend.p, pend.c); return closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls); });
