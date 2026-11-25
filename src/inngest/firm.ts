@@ -1,4 +1,4 @@
-import { BudgetGuard } from "../lib/budget";
+import { BudgetDenied, BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
 import { Exa } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
@@ -261,7 +261,10 @@ export const placeHarvest = inngest.createFunction(
       const out = [];
       for (const c of rows) {
         const who = c.segment.replace(/_/g, " ");
-        const ws = await exaRest("POST", "/websets", {
+        const guard = new BudgetGuard(db, "exa:harvest");
+        // Websets bills ACUs + searches; ~$0.02-0.06 per verified match incl. enrichments (Exa, Nov 2026). Reserve the high end.
+        let ws: any;
+        try { ws = await guard.spend(`webset:${c.id}:${new Date().toISOString().slice(0, 13)}`, "websets.create", count * 0.06, async () => ({ result: await exaRest("POST", "/websets", {
           externalId: `${c.id}:${Date.now()}`,
           search: { query: `${CATEGORY_TEXT[c.category] ?? c.category} that accept submissions from ${who} businesses, creators or professionals`, count,
             entity: { type: "custom", description: "A website that accepts submissions, listings, pitches or applications" },
@@ -273,7 +276,7 @@ export const placeHarvest = inngest.createFunction(
             { description: "Main topics or audience of the site, comma separated", format: "text" },
             { description: "Country or region it serves, or global", format: "text" }],
           metadata: { cell: c.id },
-        });
+        }) })); } catch (e) { if (e instanceof BudgetDenied) break; throw e; }
         await db.update("harvest_cells", `id=eq.${c.id}`, { last_run_at: new Date().toISOString(), runs: (c.runs ?? 0) + 1, next_run_at: new Date(Date.now() + 14 * 864e5).toISOString(), notes: `webset ${ws.id}` });
         out.push({ id: c.id, segment: c.segment, category: c.category, webset: ws.id });
       }
@@ -311,6 +314,8 @@ export const placeHarvest = inngest.createFunction(
           cursor = page.hasMore ? page.nextCursor : null;
         } while (cursor);
         tally[c.id] = added;
+        try { const w = await exaRest("GET", `/websets/${c.webset}`); const cost = (w.searches ?? []).reduce((t: number, x: any) => t + (Number(x.cost?.total) || 0), 0);
+          await db.update("harvest_cells", `id=eq.${c.id}`, { notes: `webset ${c.webset}; added ${added}; cost $${cost.toFixed(2)}` }); } catch { /* cost is informational */ }
         const [cell] = await db.select<any>("harvest_cells", `id=eq.${c.id}&select=places_found`);
         await db.update("harvest_cells", `id=eq.${c.id}`, { places_found: (cell?.places_found ?? 0) + added });
       }
