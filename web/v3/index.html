@@ -294,7 +294,10 @@ img { display: block; max-width: 100%; }
 .is-photo .idc { grid-template-columns: 112px minmax(0, 1fr) 24px; column-gap: 20px; }
 .is-photo .idc__ph { width: 112px; height: 112px; border-radius: 12px; }
 .idc__tx { display: grid; gap: 2px; min-width: 0; }
-.idc__n { font-weight: 600; line-height: 1.35; }
+.idc__n { font-weight: 600; line-height: 1.35; min-width: 0; }
+.nw { white-space: nowrap; }
+.nwx .nw { white-space: normal; }
+.nwz .nw { overflow-wrap: anywhere; }
 .idc__w { color: var(--body); font-size: var(--s); line-height: 1.45; }
 .idc__s { color: var(--muted); font-size: var(--s); line-height: 1.45; }
 .tick { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #d6d3cd; display: grid; place-items: center; transition: box-shadow .2s ease; }
@@ -416,6 +419,16 @@ img { display: block; max-width: 100%; }
   var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function $(s, r) { return (r || document).querySelector(s); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Names never break at a hyphen (Sam, 2026-11-26): each hyphenated word sits in a nowrap span, and fitNames() drops the
+  // font size of a [data-fit] element whose name is wider than its box (up to three 8% steps, then it may wrap at the hyphen) instead of letting it overflow.
+  function nb(s) { return esc(s).replace(/[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+(?:-[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+)+/g, function (w) { return '<span class="nw">' + w + "</span>"; }); }
+  function fitNames(root) { Array.prototype.forEach.call((root || document).querySelectorAll("[data-fit]"), function (el) { el.style.fontSize = "";
+    el.classList.remove("nwx", "nwz"); var f0 = parseFloat(getComputedStyle(el).fontSize), over = function () { return el.scrollWidth > el.clientWidth + 1; };
+    var shrink = function () { el.style.fontSize = ""; for (var i = 0; i < 3 && over(); i++) el.style.fontSize = (f0 * Math.pow(0.92, i + 1)).toFixed(1) + "px"; };
+    shrink();
+    // A name too long even three sizes down may wrap at its hyphen (sized again); only a single part wider than the box breaks inside.
+    if (over()) { el.classList.add("nwx"); shrink(); if (over()) el.classList.add("nwz"); } }); }
+  var fitT; window.addEventListener("resize", function () { clearTimeout(fitT); fitT = setTimeout(function () { fitNames(); }, 120); });
   function swap(fn) { if (!reduce && document.startViewTransition) document.startViewTransition(fn); else fn(); }
   function fav(domain, cls) {
     if (!domain) return '<span class="fav is-us ' + (cls || "") + '" aria-hidden="true"></span>';
@@ -656,7 +669,7 @@ img { display: block; max-width: 100%; }
       '<ul class="idl' + (photo ? " is-photo" : "") + '" id="cands" data-stop="' + esc(stop.id) + '" role="group" aria-label="' + (photo ? "Photos that may be you" : "Matches for your name") + '">' +
       d.candidates.map(function (c, i) {
         return '<li><button type="button" class="idc" aria-pressed="false" data-i="' + i + '"><span class="idc__ph">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : fav(c.domain)) + '</span>' +
-          '<span class="idc__tx"><span class="idc__n">' + esc(c.name) + '</span>' + (c.what ? '<span class="idc__w">' + esc(c.what) + '</span>' : '') + '<span class="idc__s">' + more(c) + '</span></span><span class="tick" aria-hidden="true"></span></button></li>';
+          '<span class="idc__tx"><span class="idc__n" data-fit>' + nb(c.name) + '</span>' + (c.what ? '<span class="idc__w" data-fit>' + nb(c.what) + '</span>' : '') + '<span class="idc__s">' + more(c) + '</span></span><span class="tick" aria-hidden="true"></span></button></li>';
       }).join("") + '</ul>' +
       '<div class="idf"><button class="btn" id="go" type="button" disabled>Continue</button><p class="s m idf__n" id="gon" role="status">' + (one ? "Tick it, or choose None of these." : "Pick at least one, or choose None of these.") + '</p></div>' +
       '<div class="idf__alt">' + (d.hero_upload ? '<label class="tlink" for="upf">Upload a photo of you</label><input id="upf" class="vh" type="file" accept="image/png,image/jpeg,image/webp">' : '') +
@@ -664,6 +677,7 @@ img { display: block; max-width: 100%; }
       (photo ? '' : '<div id="nonef" class="idn" hidden><form id="f3" novalidate><label class="b" for="f3-in">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:14px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" type="button" id="skip">Skip and keep going</button></div>') +
       '</div></section>';
     var go = $("#go"), gon = $("#gon");
+    fitNames(app); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitNames(app); });
     function count() { var n = Object.keys(picked).length; go.disabled = !n; gon.textContent = n ? (n === 1 ? "1 picked" : n + " picked") : one ? "Tick it, or choose None of these." : "Pick at least one, or choose None of these."; }
     function done() { answered[stop.id] = true; swap(function () { renderScanShell(S); tick(); }); }
     function lock(v) { Array.prototype.forEach.call(document.querySelectorAll(".idc, #go, #none, #skip"), function (x) { x.disabled = v; }); if (!v) count(); }
@@ -816,7 +830,7 @@ img { display: block; max-width: 100%; }
     h += '<div class="sb__row sb__lk"><div class="sb__k">Ready to be pitched?</div><div class="sb__v">' + esc(x.ready || "We check the five things journalists look for before they feature someone.") + "</div></div>";
     return h;
   }
-  function sbHead(d) { return "<span><b>Press brief</b> \u00b7 " + esc((d.brief && d.brief.subject) || short(d.scan.input)) + "</span><span>" + (d.found || 0) + " pages read</span>"; }
+  function sbHead(d) { return "<span><b>Press brief</b> \u00b7 " + nb((d.brief && d.brief.subject) || short(d.scan.input)) + "</span><span>" + (d.found || 0) + " pages read</span>"; }
   function updateGate(d) {
     if (!$("#sb")) return;
     var k = JSON.stringify([d.found, (d.feed || []).length, d.stage]);

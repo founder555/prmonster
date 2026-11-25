@@ -66,6 +66,7 @@ main { padding:24px 0 96px; }
 @media (max-width:700px) { .row { grid-template-columns:1fr; gap:4px; padding:14px 18px; } .doc__hd { padding:14px 18px; } .hd1 { margin-top:28px; } .doc { margin-top:28px; } .sub { max-width:34ch; } .cta .btn { width:100%; } .nav .who { display:none; } }
 @media (max-width: 380px) { .steps { flex-wrap:nowrap; column-gap:12px; font-size:13px; white-space:nowrap; } .steps li { gap:6px; } .lt { font-size:30px; } .row .v p { align-items:flex-start; } .row .v .fav { margin-top:2px; } .pbl, .pbs { display:none; } .sbj { color:var(--ink); font-weight:600; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
+.nw { white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -85,6 +86,8 @@ main { padding:24px 0 96px; }
   function $(s) { return document.querySelector(s); }
   function W(ms) { return new Promise(function (r) { setTimeout(r, RM ? 0 : ms); }); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Names never break at a hyphen (2026-11-26): hyphenated words sit in a nowrap span.
+  function nb(s) { return esc(s).replace(/[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+(?:-[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+)+/g, function (w) { return '<span class="nw">' + w + "</span>"; }); }
   function fav(d) { return d ? '<span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(d) + '" onerror="this.outerHTML=\'<i>' + esc(d.charAt(0).toUpperCase()) + '</i>\'"></span>' : ""; }
   function short(u) { return String(u || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""); }
   function steps(n) { $("#st").innerHTML = ["Scan", "Sign in", "Confirm", "Brief"].map(function (s, i) { return '<li class="' + (i < n ? "ok" : i === n ? "on" : "") + '"' + (i === n ? ' aria-current="step"' : "") + "><i>" + (i + 1) + "</i><span>" + s + "</span></li>"; }).join(""); }
@@ -126,7 +129,7 @@ main { padding:24px 0 96px; }
 
   var d = await scanP, doc = $("#doc"), body = d ? rows(d) : "";
   if (body) {
-    doc.innerHTML = '<div class="doc__hd"><span><b class="pbl">Press brief</b><span class="pbs"> \u00b7 </span><span class="sbj">' + esc((d.brief && d.brief.subject) || short(d.scan.input)) + '</span></span><span class="cf" id="ok"><i></i><span id="okt">Checking your link</span></span></div>' + body;
+    doc.innerHTML = '<div class="doc__hd"><span><b class="pbl">Press brief</b><span class="pbs"> \u00b7 </span><span class="sbj">' + nb((d.brief && d.brief.subject) || short(d.scan.input)) + '</span></span><span class="cf" id="ok"><i></i><span id="okt">Checking your link</span></span></div>' + body;
     doc.hidden = false;
   }
   var r = await sessP;

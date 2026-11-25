@@ -186,6 +186,7 @@ details[open] summary .lnk{color:var(--red-ink)}details p{margin-top:4px;animati
 @media (max-width:760px){.c-sc{align-self:stretch;width:100%}.dims li{grid-template-columns:76px minmax(48px,1fr) 4.4em}}
 /* 320 px phones: the score number sits above the four bars so '15 of 25' keeps the gutter (2026-11-26) */
 @media (max-width:360px){.c-sc{align-self:stretch;width:100%}.sbx{grid-template-columns:minmax(0,1fr);row-gap:10px;width:100%}.sbx .dims{width:100%;justify-self:stretch}.sbx .sn{flex-direction:row;align-items:baseline;gap:10px;margin:0}}
+.nw{white-space:nowrap}.nwx .nw{white-space:normal}.nwz .nw{overflow-wrap:anywhere}.who .w{min-width:0;max-width:100%}
 </style>
 </head>
 <body>
@@ -205,6 +206,16 @@ var MASCOT = "{{MASCOT}}", ME = "";
 var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function $(s, r) { return (r || document).querySelector(s); } function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+// Names never break at a hyphen (Sam, 2026-11-26): each hyphenated word sits in a nowrap span, and fitNames() drops the
+// font size of a [data-fit] element whose name is wider than its box (up to three 8% steps, then it may wrap at the hyphen) instead of letting it overflow.
+function nb(s) { return esc(s).replace(/[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+(?:-[0-9A-Za-z\u00C0-\u024F\u1E00-\u1EFF.]+)+/g, function (w) { return '<span class="nw">' + w + "</span>"; }); }
+function fitNames(root) { Array.prototype.forEach.call((root || document).querySelectorAll("[data-fit]"), function (el) { el.style.fontSize = "";
+  el.classList.remove("nwx", "nwz"); var f0 = parseFloat(getComputedStyle(el).fontSize), over = function () { return el.scrollWidth > el.clientWidth + 1; };
+    var shrink = function () { el.style.fontSize = ""; for (var i = 0; i < 3 && over(); i++) el.style.fontSize = (f0 * Math.pow(0.92, i + 1)).toFixed(1) + "px"; };
+    shrink();
+    // A name too long even three sizes down may wrap at its hyphen (sized again); only a single part wider than the box breaks inside.
+    if (over()) { el.classList.add("nwx"); shrink(); if (over()) el.classList.add("nwz"); } }); }
+
 function fit(t) { var p = t.querySelector('.tpp'); if (!p) return; p.style.left = '0px'; p.style.top = ''; var r = p.getBoundingClientRect(), m = 16;
   if (r.right > innerWidth - m) p.style.left = (innerWidth - m - r.right) + 'px'; r = p.getBoundingClientRect(); if (r.left < m) p.style.left = (parseFloat(p.style.left) + m - r.left) + 'px';
   r = p.getBoundingClientRect(); if (r.bottom > innerHeight - m && t.getBoundingClientRect().top > r.height + 24) p.style.top = 'auto', p.style.bottom = 'calc(100% + 8px)'; else p.style.bottom = ''; }
@@ -341,8 +352,8 @@ function qcard(qs, cid) {
     '<div class="qd" hidden><p class="qp"><span id="' + cid + '-h">Thanks.</span> <span class="m" id="' + cid + '-st"></span></p></div>' +
     '<div class="qb"><button type="button" class="lnk s qsk">Skip</button><button type="button" class="nx s">Next</button></div></div>';
 }
-function head(t, nb) { t = String(t || "").trim(); var end = /\.$/.test(t); t = t.replace(/\.+$/, ""); var w = t.split(" "); nb = Math.min(nb || 4, w.length);
-  return esc(w.slice(0, w.length - nb).join(" ")) + " <b>" + esc(w.slice(w.length - nb).join(" ")) + "</b>" + (end ? '<span class="k">.</span>' : ""); }
+function head(t, n2) { t = String(t || "").trim(); var end = /\.$/.test(t); t = t.replace(/\.+$/, ""); var w = t.split(" "); n2 = Math.min(n2 || 4, w.length);
+  return nb(w.slice(0, w.length - n2).join(" ")) + " <b>" + nb(w.slice(w.length - n2).join(" ")) + "</b>" + (end ? '<span class="k">.</span>' : ""); }
 function short(n) { return String(n).split(/ powered by| \(|, \d/)[0]; }
 
 function render(B) {
@@ -359,16 +370,16 @@ function render(B) {
     '<ul class="dims">' + DIMS.map(function (d) { return dimrow(d[0], d[1]); }).join("") + "</ul></div>";
   var HR = B.hero || { kind: "type" }, SF = B.site_icon === false ? "" : favUrl(B.site_host), HERO;
   // The typographic card: name and domain only. No favicon here: a builder's default icon must never stand in for the subject.
-  function typeHero() { return '<figure class="og ty' + (String(B.subject || "").length > 22 ? " l" : "") + '" aria-label="' + esc(B.subject) + '"><span class="tyn">' + esc(B.subject) + "</span>" + (B.site_host ? '<span class="tyr" aria-hidden="true"></span><span class="tyh">' + esc(B.site_host) + "</span>" : "") + "</figure>"; }
+  function typeHero() { return '<figure class="og ty' + (String(B.subject || "").length > 22 ? " l" : "") + '" aria-label="' + esc(B.subject) + '"><span class="tyn" data-fit>' + nb(B.subject) + "</span>" + (B.site_host ? '<span class="tyr" aria-hidden="true"></span><span class="tyh">' + esc(B.site_host) + "</span>" : "") + "</figure>"; }
   if (HR.kind === "type" || !HR.src) HERO = typeHero();
   else HERO = '<figure class="og' + (/upload|profile|work|portrait|cover/.test(HR.kind) ? " ph" : "") + (HR.small ? " sm" : "") + '"><img src="' + esc(HR.src) + '" width="1200" height="630" alt="' + esc(HR.alt || B.subject) + '" id="heroimg"></figure>' +
     // Licensed images carry their credit (Commons CC licences require it).
     (HR.credit ? '<p class="cr" id="herocr">' + (HR.source_url ? '<a href="' + esc(HR.source_url) + '" target="_blank" rel="noopener">' + esc(HR.credit) + "</a>" : esc(HR.credit)) + "</p>" : "");
-  var WHO = '<p class="who s">' + (SF ? '<img src="' + SF + '" width="20" height="20" alt="" class="fv">' : "") + '<span class="w">' + esc(B.subject) + '</span><span class="m">' +
+  var WHO = '<p class="who s">' + (SF ? '<img src="' + SF + '" width="20" height="20" alt="" class="fv">' : "") + '<span class="w" data-fit>' + nb(B.subject) + '</span><span class="m">' +
     tip("Filed by " + T.agents + " agents", teamTip) + ", " + tip(T.steps + " steps", "Every tool call the agents made on this brief, counted from the run log.") + ", " +
     tip(T.pages_read + " pages read", "Distinct pages the agents opened and read in full.") + "</span></p>";
   var QS = B.questions || [];
-  var COVER = '<section class="cov"><div class="cl"><div class="c-who rise">' + WHO + '</div><h1 class="d c-h1 rise">' + head(B.headline) + '</h1><p class="bd c-sum rise">' + esc(B.summary) + "</p>" +
+  var COVER = '<section class="cov"><div class="cl"><div class="c-who rise">' + WHO + '</div><h1 class="d c-h1 rise" data-fit>' + head(B.headline) + '</h1><p class="bd c-sum rise">' + esc(B.summary) + "</p>" +
     (QS.length || B.rescoring ? '<div class="c-q rise">' + (QS.length ? qcard(QS, "qk") : '<div class="qk done" id="qk"><div class="qt s">' + mascot() + '</div><div class="qd"><p class="qp">Your answers are in. <span class="m" id="qk-st">The team is checking them now. Your score stays at ' + SC.total + " until they finish, and the new one shows here.</span></p></div></div>") + "</div>" : "") +
     '</div><div class="cr"><div class="c-fig rise">' + HERO + '</div><div class="c-sc rise">' + SCORE + "</div></div></section>";
   // ---- dossier: what's holding you back
@@ -504,7 +515,9 @@ fetch("/api/me", { credentials: "same-origin" }).then(function (r) { return r.ok
 getBrief().then(function (x) {
   if (x.s === 404 || x.s === 403 || (x.s === 200 && x.j && x.j.firm === false)) return back();
   if (x.s !== 200) throw x.s;
-  render(x.j);
+  render(x.j); fitNames();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitNames(); });
+  var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { fitNames(); }, 120); });
 }).catch(function () { $("#body").innerHTML = '<p class="ld s" role="status">We could not reach PRmonster. Reload the page to try again.</p>'; });
 })();
 </script>
