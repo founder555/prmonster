@@ -264,8 +264,10 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const [ev] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${platform} profile${a.handle ? ` ${String(a.handle).slice(0, 60)}` : ""}`.slice(0, 300), supporting_passage: passage.slice(0, 2000),
         published_at: null, section: "presence" });
       let metric = "";
-      if (followers != null) { const [m] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${followers.toLocaleString("en-US")} ${label} on ${platform}, as of ${deps.today}`, supporting_passage: passage.slice(0, 2000),
-        published_at: new Date(deps.today).toISOString(), section: "metric" }); metric = `, figure ${m.id}`; }
+      // The count is dated by when the page copy was captured (crawler date), else today when read live.
+      const asOf = (page.date && !Number.isNaN(Date.parse(page.date)) ? page.date : deps.today).slice(0, 10);
+      if (followers != null) { const [m] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${followers.toLocaleString("en-US")} ${label} on ${platform}, as of ${asOf}`, supporting_passage: passage.slice(0, 2000),
+        published_at: new Date(asOf).toISOString(), section: "metric" }); metric = `, figure ${m.id} (as of ${asOf})`; }
       return `saved profile ${ev.id}${metric} (identity: ${basis})`;
     }
     case "propose_hero": {
