@@ -77,9 +77,9 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const tasks = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&select=agent,state,turns,round,result&limit=100`);
   const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
 
-  const heroRows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=id,url,source_url,kind,match_basis,match_evidence,confidence,chosen,identity_index&order=created_at.asc&limit=40`);
+  const heroRows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
   const [scanRow] = await db.select<{ input_kind: string }>("scans", `id=eq.${scanId}&select=input_kind`);
-  const heroPick = heroDecision(ctx.profile.entity_kind, scanRow?.input_kind === "url", heroRows);
+  const heroPick = heroDecision(ctx.profile.entity_kind, scanRow?.input_kind === "url", heroRows, ctx.profile);
   const evIds = new Set(good.map((e: any) => e.id));
   const evLines = good.slice(0, 50).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
   const failing = Object.entries(score.dimensions).flatMap(([d, v]) => v.checks.filter((c) => !c.passed || c.points < c.max).map((c) => `${d}: ${c.label} (${c.points}/${c.max}) - ${c.detail}. Fix: ${c.fix}`)).join("\n");

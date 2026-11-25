@@ -13,7 +13,8 @@ import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
 import { runCopyDesk } from "../agents/firm/copy";
-import { siteHeroCandidates } from "../agents/firm/profiles";
+import { heroDecision } from "../agents/firm/profiles";
+import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, subjectTypeOf } from "../agents/firm/picture";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
@@ -145,6 +146,38 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
   await invoke(step, `${label}run-interviewer`, iv);
 }
 
+/**
+ * Picture desk: one AgentKit agent picks the sources for this kind of subject, gathers and checks images (size + vision via
+ * StaRouter, inside the scan's call caps). If the agent stops without checking anything, the default sources for the type run
+ * deterministically. Returns the up-to-4 same-name candidates to put in the identity stop when nothing is confirmed.
+ */
+async function picturePhase(step: any, scanId: string, subject: any, profile: Profile, notes: string, label: string) {
+  const taskId = await step.run(`${label}picture-task`, async () => { const { db } = deps("exa:free_scan", scanId);
+    await scanEvent(db, scanId, "progress", "picture", "Picture Desk: finding an image that is really you");
+    const type = subjectTypeOf(profile, profile.entity_kind);
+    return newTask(db, scanId, "picture_desk", `Find the hero image for ${subject.name} (${profile.one_line}). Subject type: ${type.replace(/_/g, " ")}${subject.host ? `; own site ${subject.host}` : "; no own site"}. Suggested sources: ${DEFAULT_SOURCES[type].join(", ")}.`, 1, "system", notes, subject); });
+  await invoke(step, `${label}run-picture`, taskId);
+  return step.run(`${label}picture-decide`, async () => {
+    const d = deps("exa:free_scan", scanId); const type = subjectTypeOf(profile, profile.entity_kind);
+    let rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
+    if (!rows.some((r: any) => r.checked_at) && d.env) {
+      const ps = { name: subject.name, host: subject.host, anchor: subject.anchor, profile, locations: [], type, scanId, context: [profile.one_line, ...profile.topics, ...profile.regions, notes.slice(0, 2000)].join("\n") };
+      try { await findImages(d.db, d.env, d.exa, ps, DEFAULT_SOURCES[type], subject.name); await checkImages(d.db, d.llm, ps); } catch (e) { console.error("picture_fallback_failed", String(e).slice(0, 200)); }
+      rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
+    }
+    const dec = heroDecision(profile.entity_kind, !!subject.host, rows, profile);
+    await scanEvent(d.db, scanId, "progress", "picture", dec.hero.url ? "Picture Desk found an image that is yours" : "Picture Desk: no confirmed image yet",
+      { hero: dec.hero, candidates: dec.candidates.length, type });
+    if (dec.hero.url || type === "business") return { ask: null };
+    // Up to 4 distinct same-name entries (one image each), best first.
+    const seen = new Set<string>(); const offer: any[] = [];
+    for (const c of dec.candidates) { if (CONFIRMED.has(c.match) || (c.score ?? 0) <= 0 || !c.source) continue; const k = c.entity ?? c.source; if (seen.has(k)) continue; seen.add(k); offer.push(c); if (offer.length >= 4) break; }
+    if (!offer.length) return { ask: null };
+    return { ask: { candidates: offer.map((c) => ({ name: String(c.entity ?? subject.name).split(",")[0].slice(0, 90), what: String(c.entity ?? c.match_evidence ?? "").split(",").slice(1).join(",").trim().slice(0, 140), url: c.source, source: c.source_api, image: c.url })),
+      images: offer.map((c, i) => ({ id: c.id, url: c.url, source_url: c.source, kind: c.kind, identity_index: i })) } };
+  });
+}
+
 /** The free scan, run by the agent firm. Only scans created with engine='firm' run here. */
 export const firmScan = inngest.createFunction(
   { id: "firm-scan", name: "Agent firm scan", retries: 2, idempotency: "event.data.scan_id", concurrency: [{ limit: 4 }], timeouts: { finish: "45m" },
@@ -214,10 +247,21 @@ export const firmScan = inngest.createFunction(
       if (s.subjectId) await d.db.update("subjects", `id=eq.${s.subjectId}`, { ...(s.name ? { display_name: s.name } : {}) });
       return p;
     });
-    const subject = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, subject_id: s.subjectId, themes: s.themes };
-    await step.run("hero-site", async () => { const d = deps("exa:free_scan", scanId);
-      if (!s.host) return { skipped: "no site" };
-      try { return await siteHeroCandidates(d.db, d.env, scanId, `https://${s.host}`, async (u) => { const [r] = d.exa ? await d.exa.contents(`${scanId}:hero-og`, [u], { imageLinks: 10 }) : []; return [r?.image, ...(r?.extras?.imageLinks ?? [])].filter(Boolean) as string[]; }); } catch (e) { return { error: String(e).slice(0, 200) }; } });
+    const subject: any = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, subject_id: s.subjectId, themes: s.themes };
+    const pic = await picturePhase(step, scanId, { ...subject, profile }, profile, `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}`, "");
+    // Several plausible same-name images and nothing confirmed: ask once, in the same "Which one is you?" stop (only if identity did not already stop).
+    if (pic.ask && !ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"))) {
+      await step.run("await-picture", async () => { const { db } = deps("exa:free_scan", scanId);
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Is one of these you?", { origin: "picture_desk", candidates: pic.ask!.candidates, image_candidates: pic.ask!.images,
+          hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
+        await setState(db, scanId, "awaiting_information", "We found pictures that may be you. Pick yours or upload one."); });
+      const reply = await step.waitForEvent("picture-reply", { event: EVENTS.identityProvided, timeout: "20m", if: `async.data.scan_id == "${scanId}"` });
+      const url = (reply?.data as any)?.url as string | undefined;
+      await step.run("picture-picked", async () => { const { db } = deps("exa:free_scan", scanId);
+        if (url && pic.ask!.candidates.some((c: any) => c.url === url)) await db.update("hero_candidates", `scan_id=eq.${scanId}&source_url=eq.${encodeURIComponent(url)}&rejected_reason=is.null`, { match_basis: "user_confirmed", match_evidence: "You confirmed this is you" });
+        await setState(db, scanId, "running", url ? "Thanks. Continuing with the one you picked." : "Thanks. Continuing."); });
+      if (url && !subject.anchor && pic.ask.candidates.some((c: any) => c.url === url)) subject.anchor = url;
+    }
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
       firstRoundExtra: `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
     await reviewPhase(step, scanId, subject, profile);
@@ -344,4 +388,35 @@ export const placeHarvest = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest];
+/**
+ * Operator re-run of the Picture desk on a finished scan (POST /api/ops/picture/:id): gathers and checks images, then
+ * re-derives content.firm.hero and hero_candidates on the latest brief in place. No new brief version, no text change.
+ */
+export const pictureRefresh = inngest.createFunction(
+  { id: "picture-refresh", name: "Picture desk re-run", retries: 1, concurrency: [{ limit: 2 }], timeouts: { finish: "20m" }, triggers: [{ event: EVENTS.pictureRequested }] },
+  async ({ event, step }) => {
+    const scanId = (event.data as { scan_id: string }).scan_id;
+    const ctx = await step.run("load", async () => { const { db } = deps("exa:free_scan", scanId);
+      const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=content&order=version.desc&limit=1`);
+      const [scan] = await db.select<any>("scans", `id=eq.${scanId}&select=input_kind,input_normalized,subject_id`);
+      if (!b?.content?.firm?.profile || !scan) return null;
+      const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
+      const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&section=in.(identity,person,presence)&select=claim&limit=15`);
+      return { profile: b.content.firm.profile, subject: { input: scan.input_normalized, name: b.content.subject, host, anchor: null, subject_id: scan.subject_id }, notes: ev.map((e: any) => String(e.claim).slice(0, 200)).join("\n") };
+    });
+    if (!ctx) return { error: "not_a_firm_brief" };
+    await picturePhase(step, scanId, { ...ctx.subject, profile: ctx.profile }, ctx.profile, `What the team verified:\n${ctx.notes}`, "pr-");
+    return step.run("apply", async () => { const { db } = deps("exa:free_scan", scanId);
+      const rows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
+      const [scan] = await db.select<any>("scans", `id=eq.${scanId}&select=input_kind`);
+      const [lb] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=id,content&order=version.desc,created_at.desc&limit=1`);
+      const d = heroDecision(ctx.profile.entity_kind ?? "unknown", scan?.input_kind === "url", rows, ctx.profile);
+      if (lb?.content?.firm && !(lb.content.firm.hero?.confirmed_by === "user_declined" && !rows.some((r: any) => r.chosen)))
+        await db.update("briefs", `id=eq.${lb.id}`, { content: { ...lb.content, firm: { ...lb.content.firm, hero: d.hero, hero_candidates: d.candidates, hero_needs_confirmation: d.needs_confirmation } } });
+      try { await usageEvent(db, scanId, "Model calls and research spend after the picture desk re-run", { phase: "picture" }); } catch { /* reporting only */ }
+      return { hero: d.hero, needs_confirmation: d.needs_confirmation, candidates: d.candidates.map((c: any) => ({ url: c.url, api: c.source_api, kind: c.kind, depicts: c.depicts, match: c.match, score: c.score, licence: c.licence })) };
+    });
+  },
+);
+
+export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh];

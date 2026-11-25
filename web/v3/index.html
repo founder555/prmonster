@@ -132,6 +132,11 @@ img { display: block; max-width: 100%; }
 .cand .fav { width: 40px; height: 40px; margin: 0; }
 .cand .fav img { width: 22px; height: 22px; }
 .cand .s { color: var(--muted); margin-top: 2px; }
+.cands.pics .cand { grid-template-columns: 72px 1fr 22px; }
+.cand .ph { width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--cream); }
+.cand .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.up { margin-top: 18px; }
+.up input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .radio { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #c9c6c0; transition: box-shadow .2s ease; }
 .cand.is-on .radio { box-shadow: inset 0 0 0 7px var(--red); }
 .cand.is-on { background: var(--cream); }
@@ -592,15 +597,25 @@ img { display: block; max-width: 100%; }
   function renderIdentity(d) {
     if ($("#cands")) return;
     document.title = "Which one is you? — PRmonster";
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">Which one is you?</h1><p class="b head__sub">We found a few people called ' + esc(d.scan.input) + '. Pick yours, and we\'ll only use pages about them.</p></div><ul class="cands" id="cands">' +
-      d.candidates.map(function (c, i) { return '<li><button class="cand" data-i="' + i + '">' + fav(c.domain) + '<span><span class="b w" style="display:block">' + esc(c.name) + '</span><span class="s" style="display:block">' + esc(c.what) + (c.what ? " · " : "") + "Found on " + esc(c.source || c.domain) + '</span></span><span class="radio" aria-hidden="true"></span></button></li>'; }).join("") +
-      '</ul><div class="none"><button class="tlink" id="none" aria-expanded="false">None of these — tell us about you</button><div id="nonef" hidden><form id="f3" novalidate><label class="b" for="f3-in" style="display:block">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:18px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" id="skip">Skip — keep going without it</button></div></div></section>';
+    var pics = d.candidates.some(function (c) { return c.image; });
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + (pics ? "Is one of these you?" : "Which one is you?") + '</h1><p class="b head__sub">' + (pics ? "We found pictures that may be you. Pick yours, or upload your own. We never show a picture of you that you have not confirmed." : "We found a few people called " + esc(d.scan.input) + ". Pick yours, and we\'ll only use pages about them.") + '</p></div><ul class="cands' + (pics ? " pics" : "") + '" id="cands">' +
+      d.candidates.map(function (c, i) { return '<li><button class="cand" data-i="' + i + '">' + (c.image ? '<span class="ph"><img src="' + esc(c.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : fav(c.domain)) + '<span><span class="b w" style="display:block">' + esc(c.name) + '</span><span class="s" style="display:block">' + esc(c.what) + (c.what ? " · " : "") + "Found on " + esc(c.source || c.domain) + '</span></span><span class="radio" aria-hidden="true"></span></button></li>'; }).join("") +
+      '</ul>' + (d.hero_upload ? '<div class="up"><label class="tlink" for="upf">Upload a photo of you instead</label><input id="upf" type="file" accept="image/png,image/jpeg,image/webp"><p class="s m" id="upm" role="status"></p></div>' : '') + '<div class="none"><button class="tlink" id="none" aria-expanded="false">None of these — tell us about you</button><div id="nonef" hidden><form id="f3" novalidate><label class="b" for="f3-in" style="display:block">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:18px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" id="skip">Skip — keep going without it</button></div></div></section>';
     Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (b) {
       b.onclick = function () {
         if (b.disabled) return; b.classList.add("is-on"); Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (x) { x.disabled = true; });
         post("/identity", { pick: Number(b.getAttribute("data-i")) }).then(function () { setTimeout(function () { swap(function () { renderScanShell(S); tick(); }); }, reduce ? 0 : 350); });
       };
     });
+    if ($("#upf")) $("#upf").onchange = function () {
+      var f = this.files && this.files[0], m = $("#upm"); if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { m.textContent = "That file is over 5 MB. Try a smaller one."; return; }
+      var fd = new FormData(); fd.append("image", f); var t = token(); m.textContent = "Uploading…";
+      fetch("/api/scans/" + scanId() + "/hero", { method: "POST", credentials: "same-origin", headers: t ? { "x-scan-token": t } : {}, body: fd }).then(function (r) {
+        if (!r.ok) { m.textContent = "That upload didn't work. Use a PNG, JPEG or WebP under 5 MB."; return; }
+        post("/identity", { skip: true }).then(function () { swap(function () { renderScanShell(S); tick(); }); });
+      });
+    };
     $("#none").onclick = function () { var o = $("#nonef").hidden; $("#nonef").hidden = !o; this.setAttribute("aria-expanded", String(o)); if (o) $("#f3-in").focus(); };
     $("#skip").onclick = function () { post("/identity", { skip: true }).then(function () { swap(function () { renderScanShell(S); tick(); }); }); };
     $("#f3").onsubmit = function (e) {

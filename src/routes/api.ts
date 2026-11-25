@@ -204,12 +204,12 @@ api.post("/scans/:id/hero", async (c) => {
   }
   await db.update("hero_candidates", `scan_id=eq.${scanId}&chosen=is.true`, { chosen: false, chosen_by: null });
   if (chosenId) await db.update("hero_candidates", `id=eq.${chosenId}`, { chosen: true, chosen_by: "user" });
-  const rows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=id,url,source_url,kind,match_basis,match_evidence,confidence,chosen,identity_index&order=created_at.asc&limit=40`);
+  const rows = await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
   const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=id,content&order=version.desc&limit=1`);
   let hero: unknown = null;
   if (b?.content?.firm) {
     const [scan] = await db.select<{ input_kind: string }>("scans", `id=eq.${scanId}&select=input_kind`);
-    const d = heroDecision(b.content.firm.profile?.entity_kind ?? "unknown", scan?.input_kind === "url", none ? rows.map((r: any) => ({ ...r, chosen: false })) : rows);
+    const d = heroDecision(b.content.firm.profile?.entity_kind ?? "unknown", scan?.input_kind === "url", none ? rows.map((r: any) => ({ ...r, chosen: false })) : rows, b.content.firm.profile);
     hero = none && !["company", "organisation", "project"].includes(b.content.firm.profile?.entity_kind) ? { url: null, source: null, kind: "neutral", confirmed_by: "user_declined" } : d.hero;
     await db.update("briefs", `id=eq.${b.id}`, { content: { ...b.content, firm: { ...b.content.firm, hero, hero_candidates: d.candidates, hero_needs_confirmation: false } } });
   }
@@ -393,9 +393,9 @@ api.post("/ops/profiles/:id", async (c) => {
   const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`, exaImg).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
   if (c.req.query("hero_only")) {
     // Re-derive the brief's hero from the candidates in place (no new brief version, no LLM).
-    const rows = await db.select<any>("hero_candidates", `scan_id=eq.${id}&select=id,url,source_url,kind,match_basis,match_evidence,confidence,chosen,identity_index&order=created_at.asc&limit=40`);
+    const rows = await db.select<any>("hero_candidates", `scan_id=eq.${id}&select=*&order=created_at.asc&limit=60`);
     const [lb] = await db.select<any>("briefs", `scan_id=eq.${id}&select=id,content&order=version.desc,created_at.desc&limit=1`);
-    const d = heroDecision(profile.entity_kind ?? "unknown", scan.input_kind === "url", rows);
+    const d = heroDecision(profile.entity_kind ?? "unknown", scan.input_kind === "url", rows, profile);
     if (lb?.content?.firm && !(lb.content.firm.hero?.confirmed_by === "user_declined" && !rows.some((r: any) => r.chosen)))
       await db.update("briefs", `id=eq.${lb.id}`, { content: { ...lb.content, firm: { ...lb.content.firm, hero: d.hero, hero_candidates: d.candidates, hero_needs_confirmation: d.needs_confirmation } } });
     return c.json({ ok: true, hero, decided: d.hero }, 200, PRIVATE);
@@ -404,6 +404,30 @@ api.post("/ops/profiles/:id", async (c) => {
     goal: `Find ${b.content.subject} (${profile.one_line}) on every public platform. Segments: ${(profile.segments ?? []).join(", ")}. Regions: ${(profile.regions ?? []).join(", ")}.`, context: { subject, extra: null } });
   await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } });
   return c.json({ ok: true, task_id: t.id, hero }, 202, PRIVATE);
+});
+
+/** Operator: re-run the Picture desk on a finished firm scan; the hero is re-derived on the latest brief in place (no text change). */
+api.post("/ops/picture/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const ids = await inngest.send({ name: EVENTS.pictureRequested, data: { scan_id: id } });
+  return c.json({ ok: true, event: ids }, 202, PRIVATE);
+});
+/** Operator: StaRouter's model list (to confirm the vision alias), and an optional one-image vision probe. */
+api.get("/ops/starouter/models", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const base = (c.env.STAROUTER_BASE_URL || "https://starouter.lovable.app/api/public/v1").replace(/\/$/, "");
+  const r = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${c.env.STAROUTER_API_KEY}` } });
+  const models = await r.json().catch(() => null);
+  let probe: unknown = null; const img = c.req.query("image");
+  if (img) {
+    const t0 = Date.now();
+    const p = await fetch(`${base}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${c.env.STAROUTER_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: c.req.query("model") || "vision", max_tokens: 120, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: "In ten words, what does this image show?" }, { type: "image_url", image_url: { url: img } }] }] }) });
+    const j: any = await p.json().catch(() => null);
+    probe = { status: p.status, model: p.headers.get("x-starouter-model"), ms: Date.now() - t0, text: j?.choices?.[0]?.message?.content ?? j };
+  }
+  return c.json({ status: r.status, models, probe }, 200, PRIVATE);
 });
 
 /** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). */

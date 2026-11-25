@@ -5,7 +5,8 @@ import type { Daytona } from "../../lib/daytona";
 import { ROLES, assertOwns, assertTool } from "../roles";
 import { canonicalize } from "../sources";
 import type { Env } from "../../env";
-import { identityMatch, isSocialUrl, lookupProfiles, platformOf } from "./profiles";
+import { heroDecision, identityMatch, isSocialUrl, lookupProfiles, platformOf } from "./profiles";
+import { checkImages, findImages, subjectTypeOf, type PicSource, type PicSubject } from "./picture";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName } from "./catalog";
 
 /**
@@ -38,6 +39,9 @@ const TOOL_DOCS: Record<ToolName, string> = {
   lookup_profiles: `lookup_profiles {name, host?: the subject's own domain, kind?: company|person|app|artist} -> official public APIs (Wikidata incl. follower counts with dates and awards, Wikipedia, GitHub, App Store via iTunes Search; keyed APIs only if configured). Results become readable pages for record_profile.`,
   record_profile: `record_profile {platform, url, handle?, passage: exact text from that page, followers?: number as the page states it, followers_label?, image_url?, location_seen?} -> saves an identity-matched profile as evidence (and a dated follower figure). Rejected unless the page links to the subject's site, shows the same name plus location, or the customer confirmed it.`,
   propose_hero: `propose_hero {image_url, source_url: page you read, kind: uploaded|work|profile_image|site_screenshot|og_image, why_it_is_them, confidence 0-1} -> adds a hero image candidate for the customer to confirm. Never final for a person or artist.`,
+  find_images: `find_images {sources: [own_site|wikidata|musicbrainz|deezer|discogs|spotify|thesportsdb|openlibrary|social], name?: the name they are publicly known by, alt_name?} -> gathers image candidates from those sources (each with its match to the subject, licence and credit) and lists what each source found.`,
+  check_images: `check_images {} -> size-checks every new candidate and classifies it with a vision model (person photo, artwork or work, product or UI, logo or icon, placeholder, unrelated; fits the subject or not), then shows the ranked list and which image would lead the brief.`,
+  drop_image: `drop_image {candidate_id, reason} -> removes a candidate that is plainly not the subject (another person or thing with the same name).`,
   finish: `finish {summary} -> end your task with what you found and what is still unknown.`,
 };
 
@@ -70,7 +74,7 @@ export async function logStep(db: Db, task: TaskRow, turn: number, tool: string,
 export const toolDoc = (t: ToolName) => TOOL_DOCS[t];
 
 const DESK: Record<string, string> = { chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
-  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk", profiles_desk: "profiles_desk" };
+  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk", profiles_desk: "profiles_desk", picture_desk: "picture_desk" };
 export const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
 
 const ORIGIN: Record<string, string> = { owned: "owned", profile: "profile", directory: "directory", earned: "earned_reported", contributed: "earned_contributed", paid: "paid", partner: "partner", affiliated: "partner", unknown: "unknown" };
@@ -283,9 +287,35 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
         confidence: Math.max(0, Math.min(1, Number(a.confidence) || 0.5)), found_by: agent.id }, { upsertOn: "scan_id,url", ignoreDuplicates: true });
       return `candidate saved (${basis}); the customer confirms before any personal image is shown`;
     }
+    case "find_images": {
+      assertTool(role, "exa.search"); if (!deps.env) return "image sources not available here";
+      const ps = picSubject(task); const sources = (Array.isArray(a.sources) ? a.sources : []).map(String) as PicSource[];
+      const names = [String(a.name ?? ps.name ?? "").trim(), String(a.alt_name ?? "").trim()].filter((n, i, xs) => n && xs.indexOf(n) === i).slice(0, 2);
+      if (!names.length) return "no name";
+      const notes: string[] = []; let stored = 0;
+      for (const [i, n] of names.entries()) { const r = await findImages(db, deps.env, deps.exa, ps, i === 0 ? sources : sources.filter((x) => x !== "own_site"), n); stored += r.stored; notes.push(...r.notes.map((x) => `[${n}] ${x}`)); }
+      return `stored ${stored} candidate images\n${notes.join("\n")}`;
+    }
+    case "check_images": {
+      const ps = picSubject(task);
+      const r = await checkImages(db, deps.llm, ps);
+      const rows = await db.select<any>("hero_candidates", `scan_id=eq.${task.scan_id}&select=*&order=created_at.asc&limit=60`);
+      const d = heroDecision(task.context?.subject?.profile?.entity_kind ?? "unknown", !!ps.host, rows, task.context?.subject?.profile);
+      const list = d.candidates.map((c: any) => `${c.id} | ${c.source_api ?? c.kind} | ${c.kind} | ${c.depicts ?? "unchecked"} | match ${c.match} | score ${c.score ?? "-"} | ${c.licence ?? ""} | ${String(c.entity ?? c.match_evidence ?? "").slice(0, 140)}`).join("\n");
+      return `checked ${r.checked} (${r.passed_size} passed the size checks)\n${r.report.join("\n")}\nRANKED:\n${list || "(none usable)"}\nLEADS THE BRIEF: ${d.hero.url ? `${d.hero.url} (${d.hero.source_api ?? d.hero.kind}, ${d.hero.confirmed_by})` : "nothing confirmed yet"}${d.needs_confirmation ? "\nSame-name matches wait for the customer to confirm." : ""}`;
+    }
+    case "drop_image": {
+      const id = String(a.candidate_id ?? ""); if (!/^[0-9a-f-]{36}$/.test(id)) return "bad candidate_id";
+      await db.update("hero_candidates", `id=eq.${id}&scan_id=eq.${task.scan_id}&chosen=is.false`, { rejected_reason: `picture_desk: ${String(a.reason ?? "").slice(0, 200)}`, checked_at: new Date().toISOString() });
+      return "dropped";
+    }
     case "finish": return "finished";
   }
   return "unknown tool";
+}
+function picSubject(task: TaskRow): PicSubject {
+  const sj = task.context?.subject ?? {}; const p = sj.profile ?? {};
+  return { ...subjRef(task), type: subjectTypeOf(p, p.entity_kind), scanId: task.scan_id!, context: [p.one_line, ...(p.topics ?? []), ...(p.regions ?? []), String(task.context?.extra ?? "").slice(0, 2500)].filter(Boolean).join("\n") };
 }
 function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, profile: sj.profile ?? undefined, locations: sj.locations ?? [] }; }
 const safeDate = (d?: unknown) => { if (!d) return null; const t = Date.parse(String(d)); return Number.isNaN(t) ? null : new Date(t).toISOString(); };

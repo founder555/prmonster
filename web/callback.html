@@ -40,6 +40,7 @@ main { padding:24px 0 96px; }
 .doc { margin:32px auto 0; max-width:640px; border:1px solid var(--line); border-radius:16px; background:#fff; overflow:hidden; }
 .doc__hd { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); font-size:var(--s); color:var(--muted); }
 .doc__hd b { color:var(--ink); font-weight:600; }
+.doc__hd > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cf { display:inline-flex; align-items:center; gap:8px; color:var(--ink); white-space:nowrap; }
 .cf i { width:12px; height:14px; display:inline-grid; place-items:center; }
 .cf i::before { content:""; width:10px; height:5px; border:solid var(--red); border-width:0 0 1.5px 1.5px; transform:translateY(0) rotate(-45deg) scale(0); transform-origin:center; transition:transform .35s var(--e); }
@@ -62,7 +63,8 @@ main { padding:24px 0 96px; }
 .btn:hover { background:var(--red-ink); }
 .btn.hide { visibility:hidden; opacity:0; }
 :focus-visible { outline:2px solid var(--red); outline-offset:3px; border-radius:6px; }
-@media (max-width:700px) { .row { grid-template-columns:1fr; gap:4px; padding:12px 18px; } .doc__hd { padding:14px 18px; } .hd1 { margin-top:28px; } .steps { justify-content:flex-start; } .hd1 { text-align:left; } .sub { margin-left:0; } .cta .btn { width:100%; } .nav .who { display:none; } }
+@media (max-width:700px) { .row { grid-template-columns:1fr; gap:4px; padding:14px 18px; } .doc__hd { padding:14px 18px; } .hd1 { margin-top:28px; } .doc { margin-top:28px; } .sub { max-width:34ch; } .cta .btn { width:100%; } .nav .who { display:none; } }
+@media (max-width: 380px) { .steps { flex-wrap:nowrap; column-gap:12px; font-size:13px; white-space:nowrap; } .steps li { gap:6px; } .lt { font-size:30px; } .row .v p { align-items:flex-start; } .row .v .fav { margin-top:2px; } .pbl, .pbs { display:none; } .sbj { color:var(--ink); font-weight:600; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
 </style>
 </head>
@@ -124,7 +126,7 @@ main { padding:24px 0 96px; }
 
   var d = await scanP, doc = $("#doc"), body = d ? rows(d) : "";
   if (body) {
-    doc.innerHTML = '<div class="doc__hd"><span><b>Press brief</b> \u00b7 ' + esc((d.brief && d.brief.subject) || short(d.scan.input)) + '</span><span class="cf" id="ok"><i></i><span id="okt">Checking your link</span></span></div>' + body;
+    doc.innerHTML = '<div class="doc__hd"><span><b class="pbl">Press brief</b><span class="pbs"> \u00b7 </span><span class="sbj">' + esc((d.brief && d.brief.subject) || short(d.scan.input)) + '</span></span><span class="cf" id="ok"><i></i><span id="okt">Checking your link</span></span></div>' + body;
     doc.hidden = false;
   }
   var r = await sessP;

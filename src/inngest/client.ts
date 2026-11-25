@@ -15,4 +15,5 @@ export const EVENTS = {
   answersProvided: "prmonster/scan.answers_provided",
   agentRun: "prmonster/agent.run",
   harvestRequested: "prmonster/harvest.requested",
+  pictureRequested: "prmonster/picture.requested",
 } as const;

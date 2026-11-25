@@ -12,8 +12,9 @@ CHROME = "\n".join(cb_line(s) for s in [":root {", "@media (max-width:760px) { :
     ".steps {", ".steps li {", ".steps li + li::before", ".steps i {", ".steps .ok {", ".steps .ok i {", ".steps .ok i::before", ".steps .on {", ".steps .on span", ".steps .on i", "@media (max-width: 760px) { .steps",
     "main {", ":focus-visible"])
 m = cb_line("@media (max-width:700px)")
-assert ".steps { justify-content:flex-start; }" in m and ".nav .who { display:none; }" in m and "justify-content: center" in cb_line(".steps {")
-CHROME += "\n@media (max-width:700px) { .steps { justify-content:flex-start; } .nav .who { display:none; } }"
+# The step bar is centred at every width (Sam, 2026-11-25); the narrow-phone rule keeps it on one line.
+assert "justify-content" not in m and ".nav .who { display:none; }" in m and "justify-content: center" in cb_line(".steps {")
+CHROME += "\n@media (max-width:700px) { .nav .who { display:none; } }\n" + cb_line("@media (max-width: 380px) { .steps").replace(" .lt { font-size:30px; } .row .v p { align-items:flex-start; } .row .v .fav { margin-top:2px; }", "")
 STEPS = '<ol class="steps" id="st" aria-label="Progress">' + "".join('<li class="' + ("ok" if i < 3 else "on") + '"' + (' aria-current="step"' if i == 3 else "") + f"><i>{i + 1}</i><span>{s}</span></li>"
     for i, s in enumerate(["Scan", "Sign in", "Confirm", "Brief"])) + "</ol>"
 MASCOT = "data:image/webp;base64," + base64.b64encode(pathlib.Path("web/img/mascot-24.webp").read_bytes()).decode()

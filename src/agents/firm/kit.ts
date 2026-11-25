@@ -38,6 +38,10 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
   rate_place: z.object({ opportunity_id: z.string(), keep: z.boolean(), fit_score: z.number().int().min(1).max(5), note: z.string(), how_to: z.string().optional() }),
   add_to_bank: z.object({ places: z.array(z.object({ name: z.string(), url: z.string(), category: z.enum(PLACE_CATEGORIES), segments: z.array(z.string()), topics: z.array(z.string()),
     regions: z.array(z.string()), submission: z.enum(["free_listing", "editorial_pitch", "application", "paid", "community_post", "unknown"]), how_to: z.string(), cost: z.string().optional(), passage: z.string().optional() })).max(15) }),
+  find_images: z.object({ sources: z.array(z.enum(["own_site", "wikidata", "musicbrainz", "deezer", "discogs", "spotify", "thesportsdb", "openlibrary", "social"])).min(1),
+    name: z.string().optional().describe("the name the subject is publicly known by"), alt_name: z.string().optional() }),
+  check_images: z.object({}),
+  drop_image: z.object({ candidate_id: z.string(), reason: z.string() }),
   finish: z.object({ summary: z.string() }),
 };
 

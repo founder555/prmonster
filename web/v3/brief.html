@@ -90,7 +90,7 @@ textarea:focus{outline:0;border-color:var(--ink)}
 .c-h1{animation-delay:.05s}.c-sum{animation-delay:.1s}.c-sc{animation-delay:.15s}.c-q{animation-delay:.25s}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.who .m{margin-left:8px}
 .c-fig{align-self:stretch;width:100%;min-width:0}.og{width:100%;max-width:100%;border-radius:16px;overflow:hidden;background:var(--cream);aspect-ratio:40/21}.og img{display:block;width:100%;height:100%;object-fit:cover}
-.og.ph{aspect-ratio:4/3}.og.ph img{object-position:50% 30%}
+.og.ph{aspect-ratio:4/3}.cr{margin-top:8px;font-size:12px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cr a{color:inherit;text-decoration:none}.cr a:hover{color:var(--ink)}.og.ph img{object-position:50% 30%}
 .og.ty{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-width:0;padding:clamp(20px,2.4vw,32px);padding-top:calc(clamp(20px,2.4vw,32px) + 24px);background:linear-gradient(160deg,#f6f3ee 0%,#efebe4 100%);box-shadow:inset 0 0 0 1px rgba(17,17,17,.04)}
 .og.ty::before{content:"";position:absolute;top:clamp(20px,2.4vw,32px);left:clamp(20px,2.4vw,32px);width:8px;height:8px;border-radius:50%;background:var(--red)}
 .og.ty .tyn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;flex:0 1 auto;min-height:0;max-width:100%;font-size:clamp(28px,2.9vw,42px);line-height:1.04;letter-spacing:-.03em;font-weight:600;color:var(--ink);text-wrap:balance;overflow-wrap:normal;word-break:normal;hyphens:none}
@@ -357,7 +357,9 @@ function render(B) {
   // The typographic card: name and domain only. No favicon here: a builder's default icon must never stand in for the subject.
   function typeHero() { return '<figure class="og ty' + (String(B.subject || "").length > 22 ? " l" : "") + '" aria-label="' + esc(B.subject) + '"><span class="tyn">' + esc(B.subject) + "</span>" + (B.site_host ? '<span class="tyr" aria-hidden="true"></span><span class="tyh">' + esc(B.site_host) + "</span>" : "") + "</figure>"; }
   if (HR.kind === "type" || !HR.src) HERO = typeHero();
-  else HERO = '<figure class="og' + (/upload|profile|work/.test(HR.kind) ? " ph" : "") + '"><img src="' + esc(HR.src) + '" width="1200" height="630" alt="' + esc(HR.alt || B.subject) + '" id="heroimg"></figure>';
+  else HERO = '<figure class="og' + (/upload|profile|work|portrait|cover/.test(HR.kind) ? " ph" : "") + '"><img src="' + esc(HR.src) + '" width="1200" height="630" alt="' + esc(HR.alt || B.subject) + '" id="heroimg"></figure>' +
+    // Licensed images carry their credit (Commons CC licences require it).
+    (HR.credit ? '<p class="cr" id="herocr">' + (HR.source_url ? '<a href="' + esc(HR.source_url) + '" target="_blank" rel="noopener">' + esc(HR.credit) + "</a>" : esc(HR.credit)) + "</p>" : "");
   var WHO = '<p class="who s">' + (SF ? '<img src="' + SF + '" width="20" height="20" alt="" class="fv">' : "") + '<span class="w">' + esc(B.subject) + '</span><span class="m">' +
     tip("Filed by " + T.agents + " agents", teamTip) + ", " + tip(T.steps + " steps", "Every tool call the agents made on this brief, counted from the run log.") + ", " +
     tip(T.pages_read + " pages read", "Distinct pages the agents opened and read in full.") + "</span></p>";
@@ -415,7 +417,7 @@ function render(B) {
       '><span class="rd"></span><span class="w">' + esc(p.name) + '</span></span><span class="num">$' + p.price_usd_month + "/mo</span></label>"; }).join("") + "</div>" +
     '<button class="btn" type="submit" id="buy">Subscribe for $' + (PLANS[0] ? PLANS[0].price_usd_month : 25) + '/mo</button><p class="s m" id="buym">' + esc(B.terms) + "</p></form></section>";
   document.getElementById("body").innerHTML = COVER + DOSSIER + PLACES_S + BUY;
-  var hi = document.getElementById("heroimg"); if (hi) hi.onerror = function () { hi.parentNode.outerHTML = typeHero(); };
+  var hi = document.getElementById("heroimg"); if (hi) hi.onerror = function () { var cr = document.getElementById("herocr"); if (cr) cr.remove(); hi.parentNode.outerHTML = typeHero(); };
   wireCommon(); wirePage(B);
 }
 

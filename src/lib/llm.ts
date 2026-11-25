@@ -2,8 +2,9 @@ import type { Env } from "../env";
 import { LlmCapped, usageOf, type LlmMeter } from "./meter";
 
 /** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
-export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto";
-export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
+export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto" | "vision";
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+export interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ContentPart[] }
 export interface JsonRequest { alias: Alias; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; maxTokens?: number; neverDowngrade?: boolean; timeoutMs?: number }
 export interface LlmResult<T> { data: T; model: string | null; downgraded: boolean }
 export class LlmNotConfigured extends Error { constructor() { super("starouter_not_configured"); } }

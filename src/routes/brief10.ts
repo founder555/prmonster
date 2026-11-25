@@ -55,6 +55,12 @@ const fmtDay = (d: Date) => `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "M
 /** Locked text is sent only as a same-shape scramble, so the blur looks right and the words never leave the server. */
 const scramble = (t: string) => { let h = 7; return t.replace(/[A-Za-z]/g, (ch) => { h = (h * 31 + 7) % 9973; const a = "etaoinshrdlucmfwyp"; const c = a[h % a.length]; return ch === ch.toUpperCase() ? c.toUpperCase() : c; }); };
 
+const SRC_NAME: Record<string, string> = { wikidata_commons: "Wikimedia Commons", musicbrainz_caa: "Cover Art Archive", deezer: "Deezer", discogs: "Discogs", spotify: "Spotify", thesportsdb: "TheSportsDB", openlibrary: "Open Library" };
+function creditLine(h: Any) {
+  const who = String(h.credit ?? "").replace(/\s+/g, " ").trim().slice(0, 70); const where = SRC_NAME[h.source_api] ?? (String(h.source_api ?? "").startsWith("exa_") ? String(h.source_api).slice(4).replace(/^x$/, "X").replace(/^./, (c: string) => c.toUpperCase()) : "");
+  const lic = /^(cc|public domain|pd)/i.test(String(h.licence ?? "")) ? String(h.licence) : "";
+  return [h.kind === "portrait" || h.kind === "profile_image" ? `Photo: ${who}` : who, lic, where].filter(Boolean).join(", ");
+}
 /** The site's share image (only if it passes the hero checks) and whether its favicon is a site-builder default. */
 async function siteMeta(site: string): Promise<{ og: { url: string; alt: string | null } | null; iconDefault: boolean }> {
   try {
@@ -154,7 +160,10 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   let hero: Any = { kind: "type" };
   const meta = site ? await siteMeta(site) : { og: null, iconDefault: false };
   if (F.hero?.url && judgeHero({ url: F.hero.url, width: 1200, height: 800 }).ok) hero = { kind: F.hero.kind ?? "backend", src: F.hero.url, source_url: F.hero.source ?? null,
-    alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : F.hero.kind === "site_image" ? `An image from ${host(F.hero.source) || siteHost}` : subject };
+    alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : F.hero.kind === "site_image" ? `An image from ${host(F.hero.source) || siteHost}` : F.hero.kind === "cover_art" ? `Cover art by ${subject}` : subject,
+    // Credit line for images from licensed or catalogue sources (never for the subject's own site or upload).
+    credit: F.hero.credit && !["own_site", "microlink_screenshot"].includes(F.hero.source_api ?? "") && F.hero.confirmed_by !== "user" ? creditLine(F.hero) : null,
+    licence: F.hero.licence ?? null, confidence: F.hero.confidence ?? null };
   else if (meta.og) hero = { kind: "og", src: meta.og.url, source_url: site, alt: meta.og.alt ?? `The image ${siteHost} shows when it is shared` };
 
   const out = {
