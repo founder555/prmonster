@@ -12,6 +12,7 @@ import { parseScanInput } from "../lib/input";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
 import { firmFunctions } from "../inngest/firm";
+import { runCopyDesk } from "../agents/firm/copy";
 import { composeBrief } from "../agents/firm/brief";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
@@ -343,9 +344,13 @@ api.post("/ops/recompose/:id", async (c) => {
   const db = new Db(c.env);
   const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
   if (!b?.content?.firm?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
-  const r = await composeBrief(db, makeLlm(c.env), id, { subject: b.content.subject, profile: b.content.firm.profile, ambiguous: false });
+  const llm = makeLlm(c.env);
+  const r = await composeBrief(db, llm, id, { subject: b.content.subject, profile: b.content.firm.profile, ambiguous: false });
+  // The latest pitch draft carries over so the Copy Desk edits it with the rest of the brief.
+  if (b.content.pitch) { const [cur] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: b.content.pitch } }); }
+  let copy: unknown = null; try { copy = await runCopyDesk(db, llm, id, r.briefId); } catch (e) { copy = { error: String(e).slice(0, 300) }; }
   const [nb] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`);
-  return c.json({ ...r, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null }, 200, PRIVATE);
+  return c.json({ ...r, copy_desk: copy, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null }, 200, PRIVATE);
 });
 
 const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions] });

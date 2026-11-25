@@ -14,6 +14,11 @@
     "exa-js": "^2.29.0",
     "hono": "^4.6.0",
     "inngest": "^4.27.0",
+    "retext": "^9.0.0",
+    "retext-simplify": "^8.0.0",
+    "text-readability": "^1.1.1",
+    "vfile": "^6.0.3",
+    "write-good": "^1.0.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

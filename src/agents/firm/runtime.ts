@@ -65,7 +65,7 @@ export async function logStep(db: Db, task: TaskRow, turn: number, tool: string,
 export const toolDoc = (t: ToolName) => TOOL_DOCS[t];
 
 const DESK: Record<string, string> = { chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
-  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester" };
+  voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk" };
 export const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
 
 const ORIGIN: Record<string, string> = { owned: "owned", profile: "profile", directory: "directory", earned: "earned_reported", contributed: "earned_contributed", paid: "paid", partner: "partner", affiliated: "partner", unknown: "unknown" };

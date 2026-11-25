@@ -11,13 +11,14 @@ import { post, type TaskRow } from "../agents/firm/runtime";
 import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
+import { runCopyDesk } from "../agents/firm/copy";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
 /**
  * The agent firm on Inngest. agentRun runs ONE agent task on AgentKit (durable inference and tool steps). firmScan is the
  * engagement: identity -> classification -> Chief of Staff rounds (plan, delegate, review) with specialists in
- * parallel -> Fact-checker and Outlet-fit Critic -> Interviewer -> Brief Editor -> pitch. firmRescore reruns the
+ * parallel -> Fact-checker and Outlet-fit Critic -> Interviewer -> Brief Editor -> pitch -> Copy Desk. firmRescore reruns the
  * relevant work when the customer answers questions. placeHarvest grows the shared Place Bank on a schedule.
  */
 const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
@@ -181,6 +182,9 @@ export const firmScan = inngest.createFunction(
       await scanEvent(d.db, scanId, "progress", "strategy", "Brief Editor writing your diagnosis");
       return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous }); });
     await step.run("pitch", async () => { const d = deps("exa:free_scan", scanId); try { await buildPitch(d.db, d.llm, brief.briefId, 0); } catch (e) { console.error("pitch_failed", String(e).slice(0, 200)); } });
+    await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId);
+      await scanEvent(d.db, scanId, "progress", "strategy", "Copy Desk editing every line of your brief");
+      try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run("result", async () => { const { db } = deps("exa:free_scan", scanId);
       await scanEvent(db, scanId, "result", "result", "Results ready", { brief_id: brief.briefId, brief_state: brief.state, score: brief.score, places: brief.places });
       await setState(db, scanId, brief.state === "complete" ? "succeeded" : "partial", "Results ready", { lease_owner: null, lease_until: null });
@@ -202,7 +206,7 @@ export const firmRescore = inngest.createFunction(
       const fresh = qs.filter((q: any) => q.answer);
       const prior = await db.select<{ claim: string }>("evidence_items", `scan_id=eq.${scanId}&origin=eq.customer_verbatim&select=claim&limit=100`);
       const have = new Set(prior.map((p) => p.claim));
-      const rows = fresh.map((q: any) => ({ claim: `${q.question} — Your answer: ${String(q.answer).slice(0, 600)}`, q })).filter((x: any) => !have.has(x.claim)).map((x: any) => ({
+      const rows = fresh.map((q: any) => ({ claim: `${q.question} Your answer: ${String(q.answer).slice(0, 600)}`, q })).filter((x: any) => !have.has(x.claim)).map((x: any) => ({
         scan_id: scanId, subject_id: scan?.subject_id ?? null, kind: "fact", origin: "customer_verbatim", claim: x.claim, supporting_passage: String(x.q.answer).slice(0, 1000),
         entity_match: "matched", verification: "unverified", retrieved_via: "customer", found_by: "interviewer",
         section: (x.q.affects ?? []).includes("proof") && /\d/.test(x.q.answer) ? "metric" : (x.q.affects ?? []).includes("story") ? "person" : (x.q.affects ?? []).includes("findability") ? "presence" : "work" }));
@@ -218,6 +222,8 @@ export const firmRescore = inngest.createFunction(
       firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). Previous score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
     await reviewPhase(step, scanId, subject, profile, label);
     const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false }); });
+    await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId);
+      try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run(`${label}done`, async () => { const { db } = deps("exa:free_scan", scanId);
       await scanEvent(db, scanId, "result", "result", "Rescored", { brief_id: brief.briefId, score: brief.score, places: brief.places, version: brief.version });
       await setState(db, scanId, "succeeded", "Rescored with your answers"); });

@@ -64,6 +64,9 @@ AGENTS.place_harvester = { id: "place_harvester", title: "Place Harvester", role
   tools: ["web_search", "read_pages", "browse", "add_to_bank", "post", "finish"],
   mission: `You build PRmonster's Place Bank: every website that accepts submissions, listings, pitches, applications or guest contributions from a given kind of subject. Go far beyond the famous names: niche and regional directories, "submit your startup/tool/app" pages, "add your listing", "write for us", "suggest a guest", open calls, award entries, community launch threads, curated lists that take submissions, resource pages that link out. Use many query variants (synonyms, languages, regions, "inurl:submit", "alternatives to <known place>", lists of lists) and mine the lists you find for more places. Open each place's own page before adding it (read_pages takes 5 at once) and confirm the route is open now. Exclude malware, scams and dead sites; low-traffic but genuine places are welcome. Add places in batches with honest tags. Aim for 30 to 80 genuine places for your cell, then finish.` };
 
+AGENTS.copy_desk = { id: "copy_desk", title: "Copy Desk", role: "copy_chief", alias: "balanced", maxTurns: 3, tools: [],
+  mission: `Journalist-trained copy chief. Rewrites every customer-facing line of the brief into plain, engaging newsroom copy (inverted pyramid, strong verbs, short sentences, headline craft) without changing a single fact. Runs after the Brief Editor; every rewrite is scored by readability and plain-language linters and sent back until it passes. Style guide: copy-style.ts.` };
+
 export const SCOUTS = ["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"] as const;
 
 export function systemPrompt(a: AgentDef) {

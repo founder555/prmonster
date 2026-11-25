@@ -28,6 +28,7 @@ export const ROLES = {
   data_analyst: r("data_analyst", "evidence", "Data Analyst", ["evidence_items", "scores", "agent_messages"], ["llm.json", "sandbox.python"]),
   verbatim_editor: r("verbatim_editor", "editorial", "Verbatim Editor", ["evidence_items", "briefs", "agent_messages"], ["llm.json"]),
   fact_checker: r("fact_checker", "editorial", "Fact-checker", ["evidence_items", "briefs", "agent_messages"], ["exa.search", "exa.contents", "llm.json", "browser.read"]),
+  copy_chief: r("copy_chief", "editorial", "Copy Chief", ["briefs", "customer_questions", "agent_messages"], ["llm.json"]),
   outlet_fit_critic: r("outlet_fit_critic", "editorial", "Outlet-fit Critic", ["opportunities", "destinations", "agent_messages"], ["exa.search", "exa.contents", "llm.json", "browser.read"]),
   publisher: r("publisher", "distribution", "Publisher", ["outreach"], ["cms.draft", "email.send"], true),
   submission_clerk: r("submission_clerk", "distribution", "Submission Clerk", ["outreach"], ["browser.read", "email.send"], true),
