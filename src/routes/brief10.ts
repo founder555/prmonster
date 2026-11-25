@@ -59,7 +59,8 @@ const SRC_NAME: Record<string, string> = { wikidata_commons: "Wikimedia Commons"
 function creditLine(h: Any) {
   const who = String(h.credit ?? "").replace(/\s+/g, " ").trim().slice(0, 70); const where = SRC_NAME[h.source_api] ?? (String(h.source_api ?? "").startsWith("exa_") ? String(h.source_api).slice(4).replace(/^x$/, "X").replace(/^./, (c: string) => c.toUpperCase()) : "");
   const lic = /^(cc|public domain|pd)/i.test(String(h.licence ?? "")) ? String(h.licence) : "";
-  return [h.kind === "portrait" || h.kind === "profile_image" ? `Photo: ${who}` : who, lic, where].filter(Boolean).join(", ");
+  const by = who.replace(new RegExp(`\\s+on\\s+${where.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), "");
+  return [h.kind === "portrait" || h.kind === "profile_image" ? `Photo: ${by}` : by, lic, where].filter(Boolean).join(", ");
 }
 /** The site's share image (only if it passes the hero checks) and whether its favicon is a site-builder default. */
 async function siteMeta(site: string): Promise<{ og: { url: string; alt: string | null } | null; iconDefault: boolean }> {
