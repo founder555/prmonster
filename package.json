@@ -13,6 +13,7 @@
     "@inngest/agent-kit": "^0.13.2",
     "exa-js": "^2.29.0",
     "hono": "^4.6.0",
+    "image-size": "^2.1.0",
     "inngest": "^4.27.0",
     "retext": "^9.0.0",
     "retext-simplify": "^8.0.0",

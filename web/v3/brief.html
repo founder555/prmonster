@@ -91,7 +91,11 @@ textarea:focus{outline:0;border-color:var(--ink)}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.who .m{margin-left:8px}
 .og{border-radius:16px;overflow:hidden;background:var(--cream);aspect-ratio:40/21}.og img{display:block;width:100%;height:100%;object-fit:cover}
 .og.ph{aspect-ratio:4/3}.og.ph img{object-position:50% 30%}
-.og.ty{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:24px 32px}.og.ty .tyn{font-size:var(--d);line-height:1.05;letter-spacing:-.03em;font-weight:600}.og.ty .tyh{display:flex;align-items:center;gap:8px}
+.og.ty{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-width:0;padding:clamp(20px,2.4vw,32px);background:linear-gradient(160deg,#f6f3ee 0%,#efebe4 100%);box-shadow:inset 0 0 0 1px rgba(17,17,17,.04)}
+.og.ty::before{content:"";position:absolute;top:clamp(20px,2.4vw,32px);left:clamp(20px,2.4vw,32px);width:8px;height:8px;border-radius:50%;background:var(--red)}
+.og.ty .tyn{display:block;max-width:100%;font-size:clamp(28px,2.9vw,42px);line-height:1.04;letter-spacing:-.03em;font-weight:600;color:var(--ink);text-wrap:balance;overflow-wrap:normal;word-break:normal;hyphens:none}
+.og.ty .tyr{display:block;flex:none;width:32px;height:1.5px;background:var(--ink);opacity:.18;margin:16px 0 12px}
+.og.ty .tyh{display:block;max-width:100%;font-size:13px;line-height:1.4;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbx{display:grid;grid-template-columns:112px 1fr;gap:0 32px;align-items:center}
 .sn{display:flex;flex-direction:column;align-items:flex-start}
 .sn .big{font-size:88px;line-height:.9;font-weight:300;letter-spacing:-.05em;display:inline-block;transform-origin:left bottom}
@@ -162,13 +166,13 @@ details[open] summary .lnk{color:var(--red-ink)}details p{margin-top:4px;animati
 .buy{display:flex;flex-direction:column;gap:16px}.pls{display:grid;gap:8px}.buy .btn{width:100%}
 .plan{border:0;box-shadow:inset 0 0 0 1px #e3dfd9}.plan:hover{box-shadow:inset 0 0 0 1px #cfcac3}.plan:has(input:checked){box-shadow:inset 0 0 0 1.5px var(--ink)}
 @media (max-width:1000px){
-.cov{display:flex;flex-direction:column}.cl,.cr{display:contents}.c-who{order:1}.c-h1{order:2}.c-sc{order:3;margin-top:24px}.c-q{order:4;margin-top:24px}.c-sum{order:5;margin-top:32px}.c-fig{order:6;margin-top:32px}
+.cov{display:flex;flex-direction:column}.cl,.cr{display:contents}.c-who{order:1}.c-h1{order:2}.c-fig{order:3;margin-top:24px}.c-sc{order:4;margin-top:24px}.c-q{order:5;margin-top:24px}.c-sum{order:6;margin-top:32px}
 .ret{grid-template-columns:1fr;gap:32px}.fds,.evs{grid-template-columns:1fr}.sts{grid-template-columns:1fr}}
 @media (max-width:700px){
 .cov{margin-top:24px}.who .m{margin-left:0;flex-basis:100%}.c-h1{margin-top:12px}.c-sum{margin-top:32px}
 .c-h1{font-size:30px;line-height:1.12}
 .sbx{gap:0 16px;grid-template-columns:84px 1fr}.sn .big{font-size:64px}.dims li{grid-template-columns:76px minmax(48px,1fr) auto;gap:12px;min-height:24px}.dims{gap:2px}
-.c-sc{margin-top:16px}.c-q{margin-top:16px}
+.c-fig{margin-top:20px}.c-sc{margin-top:20px}.c-q{margin-top:16px}
 .dos{margin-top:72px}.tabs{gap:24px;margin:0 calc(var(--gut)*-1);padding:0 var(--gut)}
 [role=tabpanel]{margin-top:24px}.fds{gap:32px}.fd{padding-left:32px}.fmv{padding:24px}
 .clip{padding:24px}.clip.lkd{padding:24px}
@@ -349,8 +353,9 @@ function render(B) {
   var NOTE = "From " + (SC.checks_run || 16) + " checks on public evidence. It measures what we can verify today, not your odds of coverage.";
   var SCORE = '<div class="sbx" aria-label="Score ' + SC.total + ' of 100"><p class="sn"><span class="num big" id="tot">' + SC.total + '</span><span class="s m">' + tip("of 100", esc(NOTE)) + "</span></p>" +
     '<ul class="dims">' + DIMS.map(function (d) { return dimrow(d[0], d[1]); }).join("") + "</ul></div>";
-  var HR = B.hero || { kind: "type" }, SF = favUrl(B.site_host), HERO;
-  function typeHero() { return '<figure class="og ty"><span class="tyn">' + esc(B.subject) + "</span>" + (B.site_host ? '<span class="s m tyh"><img class="fv" src="' + SF + '" width="16" height="16" alt="">' + esc(B.site_host) + "</span>" : "") + "</figure>"; }
+  var HR = B.hero || { kind: "type" }, SF = B.site_icon === false ? "" : favUrl(B.site_host), HERO;
+  // The typographic card: name and domain only. No favicon here: a builder's default icon must never stand in for the subject.
+  function typeHero() { return '<figure class="og ty" aria-label="' + esc(B.subject) + '"><span class="tyn">' + esc(B.subject) + "</span>" + (B.site_host ? '<span class="tyr" aria-hidden="true"></span><span class="tyh">' + esc(B.site_host) + "</span>" : "") + "</figure>"; }
   if (HR.kind === "type" || !HR.src) HERO = typeHero();
   else HERO = '<figure class="og' + (/upload|profile|work/.test(HR.kind) ? " ph" : "") + '"><img src="' + esc(HR.src) + '" width="1200" height="630" alt="' + esc(HR.alt || B.subject) + '" id="heroimg"></figure>';
   var WHO = '<p class="who s">' + (SF ? '<img src="' + SF + '" width="20" height="20" alt="" class="fv">' : "") + '<span class="w">' + esc(B.subject) + '</span><span class="m">' +

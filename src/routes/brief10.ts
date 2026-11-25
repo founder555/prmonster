@@ -6,6 +6,7 @@
  */
 import type { Db } from "../lib/db";
 import { matchBank, type Profile } from "../agents/firm/brief";
+import { judgeHero, probeImage } from "../lib/heroimg";
 
 type Any = Record<string, any>;
 export const host = (u?: string | null) => { try { return u ? new URL(u.startsWith("http") ? u : `https://${u}`).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
@@ -54,15 +55,21 @@ const fmtDay = (d: Date) => `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "M
 /** Locked text is sent only as a same-shape scramble, so the blur looks right and the words never leave the server. */
 const scramble = (t: string) => { let h = 7; return t.replace(/[A-Za-z]/g, (ch) => { h = (h * 31 + 7) % 9973; const a = "etaoinshrdlucmfwyp"; const c = a[h % a.length]; return ch === ch.toUpperCase() ? c.toUpperCase() : c; }); };
 
-async function ogImage(site: string): Promise<{ url: string; alt: string | null } | null> {
+/** The site's share image (only if it passes the hero checks) and whether its favicon is a site-builder default. */
+async function siteMeta(site: string): Promise<{ og: { url: string; alt: string | null } | null; iconDefault: boolean }> {
   try {
     const r = await fetch(site, { headers: { "user-agent": "Mozilla/5.0 (compatible; PRmonsterBot/1.0)" }, signal: AbortSignal.timeout(4000), cf: { cacheTtl: 3600 } } as RequestInit);
-    if (!r.ok) return null; const h = (await r.text()).slice(0, 200_000);
+    if (!r.ok) return { og: null, iconDefault: false }; const h = (await r.text()).slice(0, 200_000);
     const m = (p: string) => { for (const re of [new RegExp(`<meta[^>]+(?:property|name)=["']${p}["'][^>]+content=["']([^"']+)`, "i"), new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${p}["']`, "i")]) { const x = h.match(re); if (x) return x[1].replace(/&amp;/g, "&"); } return null; };
-    let u = m("og:image") ?? m("og:image:url") ?? m("twitter:image") ?? m("twitter:image:src"); if (!u) return null;
+    const icons = [...h.matchAll(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]*>/gi)].map((x) => (x[0].match(/href=["']([^"']+)/i) ?? [])[1] ?? "");
+    const iconDefault = icons.length > 0 && icons.every((u) => judgeHero({ url: u.startsWith("//") ? "https:" + u : u, width: 1200, height: 800 }).reason === "builder_default");
+    let u = m("og:image") ?? m("og:image:url") ?? m("twitter:image") ?? m("twitter:image:src"); if (!u) return { og: null, iconDefault };
     if (u.startsWith("//")) u = "https:" + u; else if (u.startsWith("/")) u = new URL(site).origin + u;
-    return /^https:\/\//.test(u) ? { url: u, alt: m("og:image:alt") } : null;
-  } catch { return null; }
+    if (!/^https:\/\//.test(u)) return { og: null, iconDefault };
+    const w = Number(m("og:image:width")) || null, ht = Number(m("og:image:height")) || null;
+    const facts = w && ht ? { url: u, width: w, height: ht } : (await probeImage(u, 3000)) ?? { url: u };
+    return { og: judgeHero(facts).ok ? { url: u, alt: m("og:image:alt") } : null, iconDefault };
+  } catch { return { og: null, iconDefault: false }; }
 }
 
 export async function briefView(db: Db, scan: { id: string; state: string; input_raw: string }, access: "anon" | "free" | "paid") {
@@ -143,14 +150,17 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   const questions = qs.map((q) => { const ask = String(q.question).split(/(?<=[.?])\s+/).filter((s) => s.endsWith("?")); return { id: q.id, ask: ask[0] ?? q.question, why: q.why, kind: q.kind, options: q.options ?? [], affects: q.affects ?? [] }; });
 
   // ---- hero: content.firm.hero, else the site's og image, else the typographic card
+  // A person never gets an unchecked image: firm.hero already follows the identity rule; the og fallback must pass judgeHero.
   let hero: Any = { kind: "type" };
-  if (F.hero?.url) hero = { kind: F.hero.kind ?? "backend", src: F.hero.url, source_url: F.hero.source ?? null, alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : subject };
-  else if (site) { const og = await ogImage(site); if (og) hero = { kind: "og", src: og.url, source_url: site, alt: og.alt ?? `The image ${siteHost} shows when it is shared` }; }
+  const meta = site ? await siteMeta(site) : { og: null, iconDefault: false };
+  if (F.hero?.url && judgeHero({ url: F.hero.url, width: 1200, height: 800 }).ok) hero = { kind: F.hero.kind ?? "backend", src: F.hero.url, source_url: F.hero.source ?? null,
+    alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : F.hero.kind === "site_image" ? `An image from ${host(F.hero.source) || siteHost}` : subject };
+  else if (meta.og) hero = { kind: "og", src: meta.og.url, source_url: site, alt: meta.og.alt ?? `The image ${siteHost} shows when it is shared` };
 
   const out = {
     firm: true as const, brief_id: b.id, version: b.version, scan_state: scan.state, // Answers newer than this brief mean a rescore is under way (the scan itself stays terminal).
     rescoring: answered.some((q) => q.answered_at && Date.parse(q.answered_at) > Date.parse(b.created_at)),
-    subject, site, site_host: siteHost, headline: F.headline ?? subject, summary: F.summary ?? "",
+    subject, site, site_host: siteHost, site_icon: !meta.iconDefault, headline: F.headline ?? subject, summary: F.summary ?? "",
     score: { total: F.score?.total ?? 0, checks_run: F.score?.checks_run ?? 16, dimensions: F.score?.dimensions ?? {} },
     team: { agents: F.team?.agents ?? team.length, steps: steps.length, pages_read: pages.size, searches, members: team },
     board, fixes: F.holding_back ?? [], first_move: F.first_move ?? null, first_move_place: fm ? namedOut.find((n) => n.fm) ?? null : null,

@@ -1,5 +1,6 @@
 import type { Db } from "../../lib/db";
 import type { Env } from "../../env";
+import { bestHero, type ImageFacts } from "../../lib/heroimg";
 
 /**
  * Profiles desk domain logic. Proven sources only, no scrapers: Exa (search with categories and domain filters,
@@ -112,23 +113,35 @@ export async function lookupProfiles(env: Env, args: { name: string; host?: stri
   return { pages: [...wd, ...wp, ...gh, ...it, ...k.pages], notes: k.notes };
 }
 
-/** Own-site hero for any subject with a site: Microlink screenshot (copied to our storage) with og:image fallback. */
-export async function siteHeroCandidates(db: Db, env: Env, scanId: string, siteUrl: string, exaImage?: (u: string) => Promise<string | null>) {
-  const out: { url: string; kind: string }[] = [];
+/**
+ * Own-site hero for any subject with a site. A Microlink screenshot (copied to our storage) for businesses, plus the
+ * largest real content image on the site (Microlink's page image with its real size, then Exa's image links probed with
+ * image-size). Favicons, logos, small squares and site-builder defaults are refused (judgeHero), so they are never stored.
+ */
+export async function siteHeroCandidates(db: Db, env: Env, scanId: string, siteUrl: string, exaImages?: (u: string) => Promise<string[]>) {
+  const out: { url: string; kind: string; evidence: string; confidence: number }[] = []; const host = hostOf(siteUrl);
   const ml = await getJson(`https://api.microlink.io/?url=${encodeURIComponent(siteUrl)}&screenshot=true&viewport.width=1440&viewport.height=900&viewport.deviceScaleFactor=1&screenshot.type=jpeg`, {}, 45_000);
   if (ml?.error || ml?.status !== "success") console.error("microlink_failed", JSON.stringify(ml).slice(0, 300));
-  const shot = ml?.data?.screenshot?.url as string | undefined; const og = ml?.data?.image?.url as string | undefined;
+  const shot = ml?.data?.screenshot?.url as string | undefined;
   if (shot) {
     const stored = await storeImage(env, `${scanId}/site-${Date.now()}.jpg`, shot).catch(() => null);
-    out.push({ url: stored ?? shot, kind: "site_screenshot" });
+    out.push({ url: stored ?? shot, kind: "site_screenshot", evidence: `The top of the subject's own site ${host}`, confidence: 0.95 });
   }
-  if (og) out.push({ url: og, kind: "og_image" });
-  if (!out.length && exaImage) { const img = await exaImage(siteUrl).catch(() => null); if (img) out.push({ url: img, kind: "og_image" }); }
-  const rows = out.map((o, i) => ({ scan_id: scanId, url: o.url, source_url: siteUrl, kind: o.kind, match_basis: "own_domain", match_evidence: `Taken from the subject's own site ${hostOf(siteUrl)}`,
-    confidence: i === 0 ? 0.95 : 0.85, found_by: "profiles_desk" }));
+  const pool: ImageFacts[] = [];
+  const mi = ml?.data?.image; if (mi?.url) pool.push({ url: mi.url, width: mi.width ?? null, height: mi.height ?? null, type: mi.type ?? null });
+  if (exaImages) { const links = await exaImages(siteUrl).catch(() => [] as string[]); for (const u of links ?? []) if (typeof u === "string") pool.push({ url: u.startsWith("//") ? `https:${u}` : u }); }
+  const own = pool.filter((p) => { const h = hostOf(p.url); return /^https:/.test(p.url) && h && (h === host || h.endsWith(`.${host}`) || OWN_CDN.some((re) => re.test(h))); });
+  const best = await bestHero(own, 10);
+  const rejected = pool.length - (best ? 1 : 0);
+  if (best) out.push({ url: best.url, kind: "site_image", evidence: `The largest image on the subject's own site ${host} (${best.width}x${best.height})`, confidence: 0.9 });
+  const rows = out.map((o) => ({ scan_id: scanId, url: o.url, source_url: siteUrl, kind: o.kind, match_basis: "own_domain", match_evidence: o.evidence, confidence: o.confidence, found_by: "profiles_desk" }));
   if (rows.length) await db.insert("hero_candidates", rows, { upsertOn: "scan_id,url", ignoreDuplicates: true });
-  return { candidates: out, screenshot_error: shot ? null : String(ml?.error ?? ml?.message ?? ml?.code ?? "no screenshot").slice(0, 200) };
+  return { candidates: out, images_checked: pool.length, images_refused: rejected, screenshot_error: shot ? null : String(ml?.error ?? ml?.message ?? ml?.code ?? "no screenshot").slice(0, 200) };
 }
+/** Image CDNs that site builders serve a site's own uploads from (the page itself is on the subject's domain). */
+const OWN_CDN = [/(^|\.)images\.squarespace-cdn\.com$/, /(^|\.)static\.wixstatic\.com$/, /(^|\.)img1\.wsimg\.com$/, /(^|\.)cdn\.shopify\.com$/, /(^|\.)assets\.website-files\.com$/,
+  /(^|\.)cdn\.prod\.website-files\.com$/, /(^|\.)i0\.wp\.com$/, /(^|\.)files\.wordpress\.com$/, /(^|\.)cdn\.myportfolio\.com$/, /(^|\.)format-com-cld-res\.cloudinary\.com$/,
+  /(^|\.)pixpa\.com$/, /(^|\.)artstorefronts\.com$/, /(^|\.)framerusercontent\.com$/];
 /** Copies an image into the public 'heroes' bucket so the brief never depends on a third party's temporary URL. */
 export async function storeImage(env: Env, path: string, src: string | ArrayBuffer, contentType = "image/jpeg") {
   let body: ArrayBuffer;
@@ -141,11 +154,12 @@ export async function storeImage(env: Env, path: string, src: string | ArrayBuff
 }
 
 /**
- * Ranked hero rule. Businesses with their own site: own-domain screenshot, then own og:image (auto, the domain match is
- * certain). People, artists and anything else: only what the user picked or uploaded; until then a neutral fallback.
- * Candidate ranking for the pick screen: uploaded > work > profile image > own site, by confidence.
+ * Ranked hero rule. Businesses with their own site: own-domain screenshot, then the own-site image (auto, the domain match
+ * is certain). People, artists and anything else, in order: the image the user picked, one they uploaded, one from a match
+ * they confirmed as them, then the largest real content image on their own site (site_image: already size-checked, never
+ * an icon, logo or builder default); otherwise the typographic card. Never an agent's unconfirmed guess at a person.
  */
-const RANK: Record<string, number> = { uploaded: 0, work: 1, profile_image: 2, site_screenshot: 3, og_image: 4 };
+const RANK: Record<string, number> = { uploaded: 0, work: 1, profile_image: 2, site_image: 3, site_screenshot: 4, og_image: 5 };
 export function heroDecision(entityKind: string, hasSite: boolean, cands: any[]) {
   const list = cands.map((c) => ({ id: c.id, url: c.url, source: c.source_url, kind: c.kind, match: c.match_basis, match_evidence: c.match_evidence, confidence: Number(c.confidence), chosen: c.chosen, identity_index: c.identity_index }));
   const chosen = list.find((c) => c.chosen);
@@ -153,7 +167,12 @@ export function heroDecision(entityKind: string, hasSite: boolean, cands: any[])
   const ranked = [...list].sort((a, b) => business ? (a.kind === "site_screenshot" ? -1 : b.kind === "site_screenshot" ? 1 : (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9))
     : (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || b.confidence - a.confidence);
   let hero: { url: string | null; source: string | null; kind: string; confirmed_by: string } = { url: null, source: null, kind: "neutral", confirmed_by: "none" };
-  if (chosen) hero = { url: chosen.url, source: chosen.source, kind: chosen.kind, confirmed_by: "user" };
-  else if (business) { const own = ranked.find((c) => c.match === "own_domain"); if (own) hero = { url: own.url, source: own.source, kind: own.kind, confirmed_by: "own_domain" }; }
-  return { hero, candidates: ranked.slice(0, 8), needs_confirmation: !business && !chosen && list.length > 0 };
+  const set = (c: any, by: string) => { hero = { url: c.url, source: c.source, kind: c.kind, confirmed_by: by }; };
+  if (chosen) set(chosen, "user");
+  else if (business) { const own = ranked.find((c) => c.match === "own_domain" && ["site_screenshot", "site_image"].includes(c.kind)); if (own) set(own, "own_domain"); }
+  else {
+    const up = list.find((c) => c.match === "user_uploaded"); const conf = ranked.find((c) => c.match === "user_confirmed"); const site = ranked.find((c) => c.match === "own_domain" && c.kind === "site_image");
+    if (up) set(up, "user"); else if (conf) set(conf, "user_confirmed"); else if (site) set(site, "own_domain");
+  }
+  return { hero, candidates: ranked.slice(0, 8), needs_confirmation: !business && !chosen && list.some((c) => c.match !== "own_domain") };
 }
