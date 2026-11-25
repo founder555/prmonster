@@ -192,6 +192,9 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       assertOwns(role, "customer_questions");
       const open = await db.select<{ id: string }>("customer_questions", `scan_id=eq.${task.scan_id}&state=eq.open&select=id`);
       if (open.length >= 4) return "already 4 open questions";
+      // Never ask the customer to confirm something they already confirmed (who they are, which person they are).
+      if (task.context?.subject?.identity_confirmed && asksIdentity(String(a.question ?? ""), [task.context.subject.name, ...(task.context.subject.aliases ?? [])]))
+        return "not asked: the customer already confirmed who they are. Ask only what they alone can answer.";
       const kind = ["text", "choice", "link", "number"].includes(a.kind) ? a.kind : "text";
       const affects = (Array.isArray(a.affects) ? a.affects : []).filter((x: string) => ["findability", "proof", "story", "authority"].includes(x));
       const [q] = await db.insert<{ id: string }>("customer_questions", { scan_id: task.scan_id, brief_version: task.context?.brief_version ?? 1, question: String(a.question ?? "").slice(0, 300),
@@ -317,5 +320,11 @@ function picSubject(task: TaskRow): PicSubject {
   const sj = task.context?.subject ?? {}; const p = sj.profile ?? {};
   return { ...subjRef(task), type: subjectTypeOf(p, p.entity_kind), scanId: task.scan_id!, runKey: task.id.slice(0, 8), context: [p.one_line, ...(p.topics ?? []), ...(p.regions ?? []), String(task.context?.extra ?? "").slice(0, 2500)].filter(Boolean).join("\n") };
 }
-function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, profile: sj.profile ?? undefined, locations: sj.locations ?? [] }; }
+function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, anchors: sj.anchors ?? [], aliases: sj.aliases ?? [], profile: sj.profile ?? undefined, locations: sj.locations ?? [] }; }
 const safeDate = (d?: unknown) => { if (!d) return null; const t = Date.parse(String(d)); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
+/** A question that asks the customer to confirm who they are (they already did at the identity stop). */
+export function asksIdentity(q: string, names: (string | null | undefined)[]) {
+  const t = q.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  if (/\b(is (this|that|it) (really )?you\b|which .{0,40}\b(is|are) you\b|confirm (that )?(you are|your identity|who you are|you're)|or are you a different|are you (really|actually) |same person as)/.test(t)) return true;
+  return names.filter(Boolean).some((n) => { const x = String(n).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); return x.length >= 3 && (t.includes(`are you ${x}`) || t.includes(`you are ${x}?`)); });
+}

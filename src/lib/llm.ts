@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { jsonrepair } from "jsonrepair";
 import { LlmCapped, usageOf, type LlmMeter } from "./meter";
 
 /** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
@@ -35,7 +36,10 @@ export class StaRouter implements Llm {
       if (this.meter) { const u = usageOf(body); await this.meter.tokens(u.prompt, u.completion); }
       const content = body.choices?.[0]?.message?.content;
       if (!content) throw new Error("starouter_empty");
-      return { data: JSON.parse(content) as T, model: r.headers.get("x-starouter-model"), downgraded: r.headers.get("x-starouter-downgraded") === "true" };
+      // A model sometimes returns slightly broken JSON (an unterminated string, seen 2026-11-25 on the brief editor): jsonrepair
+      // fixes syntax only; the caller still checks the fields it needs.
+      let data: T; try { data = JSON.parse(content) as T; } catch (e) { try { data = JSON.parse(jsonrepair(content)) as T; console.error("llm_json_repaired", req.schemaName, String(e).slice(0, 120)); } catch { throw e; } }
+      return { data, model: r.headers.get("x-starouter-model"), downgraded: r.headers.get("x-starouter-downgraded") === "true" };
     } finally { clearTimeout(t); }
   }
 }

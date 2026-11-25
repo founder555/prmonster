@@ -14,7 +14,8 @@ import { classifySubject, composeBrief, type Profile } from "../agents/firm/brie
 import { computeScore } from "../agents/firm/score";
 import { runCopyDesk } from "../agents/firm/copy";
 import { heroDecision } from "../agents/firm/profiles";
-import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, subjectTypeOf } from "../agents/firm/picture";
+import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, pictureScore, subjectTypeOf } from "../agents/firm/picture";
+import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
@@ -51,6 +52,22 @@ async function usageEvent(db: Db, scanId: string, message: string, extra: Record
   await scanEvent(db, scanId, "progress", "usage", message, { llm_calls: u.calls, agent_calls: u.agent_calls, compose_calls: u.compose_calls, prompt_tokens: u.prompt_tokens,
     completion_tokens: u.completion_tokens, denied: u.denied, cap: u.cap, capped: u.capped, exa_usd: exaUsd, ...extra });
   return u;
+}
+
+/** What the customer confirmed at the "Which one is you?" stop. Stored as a scan event (stage identity_confirmed). */
+export interface ConfirmedIdentity { names: string[]; whats: string[]; urls: string[]; aliases: string[]; picks: number[] }
+export function confirmedLine(c: ConfirmedIdentity) {
+  return `IDENTITY CONFIRMED BY THE CUSTOMER: they picked ${c.names.length ? c.names.map((n, i) => `${n}${c.whats[i] ? ` (${c.whats[i]})` : ""}`).join("; ") : "their own page"} as themselves.${c.aliases.length ? ` Their name is also written: ${c.aliases.join(", ")}.` : ""} Their pages: ${c.urls.slice(0, 8).join(", ")}.`;
+}
+/** The confirmed identity for a scan: the identity_confirmed event, else (scans before 2026-11-26) the page whose image the pick confirmed. */
+export async function loadConfirmedIdentity(db: Db, scanId: string): Promise<ConfirmedIdentity | null> {
+  const [ev] = await db.select<{ data: any }>("scan_events", `scan_id=eq.${scanId}&stage=eq.identity_confirmed&select=data&order=seq.desc&limit=1`);
+  if (ev?.data?.urls?.length) return ev.data as ConfirmedIdentity;
+  const [cand] = await db.select<{ data: any }>("scan_events", `scan_id=eq.${scanId}&stage=eq.identity_candidates&select=data&order=seq.asc&limit=1`);
+  const rows = await db.select<{ source_url: string; identity_index: number }>("hero_candidates", `scan_id=eq.${scanId}&found_by=eq.identity_verifier&match_basis=eq.user_confirmed&select=source_url,identity_index&limit=5`);
+  const list: any[] = cand?.data?.candidates ?? []; const picked = rows.map((r) => list[r.identity_index] ?? list.find((c) => c.url === r.source_url)).filter(Boolean);
+  if (!picked.length) return null;
+  return { names: picked.map((c) => String(c.name).split(/ [-|:] /)[0]), whats: picked.map((c) => String(c.what ?? "")), urls: picked.flatMap((c) => c.urls ?? [c.url]), aliases: [], picks: rows.map((r) => r.identity_index) };
 }
 
 /** One agent task: think-act-observe turns until it finishes or hits its turn budget. */
@@ -141,7 +158,7 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
     const weak = Object.entries(s.dimensions).flatMap(([d, v]) => v.checks.filter((c) => c.points < c.max).map((c) => `${d}: ${c.label} ${c.points}/${c.max} (${c.detail})`));
     const asked = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=question,state,answer&limit=20`);
     return newTask(db, scanId, "interviewer", "Write the questions only the customer can answer that would change their score or unlock places.", 9, "system",
-      `Score now ${s.total}/100. Weak checks:\n${weak.join("\n")}\nAlready asked:\n${asked.map((q: any) => `- ${q.question} [${q.state}] ${q.answer ?? ""}`).join("\n") || "(none)"}`, { ...subject, profile });
+      `${subject.identity_confirmed ? `${subject.confirmed_identity ?? "The customer's identity is confirmed."} They already confirmed who they are: never ask them to confirm their identity or which person they are.\n` : ""}Score now ${s.total}/100. Weak checks:\n${weak.join("\n")}\nAlready asked:\n${asked.map((q: any) => `- ${q.question} [${q.state}] ${q.answer ?? ""}`).join("\n") || "(none)"}`, { ...subject, profile });
   });
   await invoke(step, `${label}run-interviewer`, iv);
 }
@@ -151,7 +168,7 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
  * StaRouter, inside the scan's call caps). If the agent stops without checking anything, the default sources for the type run
  * deterministically. Returns the up-to-4 same-name candidates to put in the identity stop when nothing is confirmed.
  */
-async function picturePhase(step: any, scanId: string, subject: any, profile: Profile, notes: string, label: string) {
+async function picturePhase(step: any, scanId: string, subject: any, profile: Profile, notes: string, label: string, opts: { confirmPhotos?: boolean } = {}) {
   const taskId = await step.run(`${label}picture-task`, async () => { const { db } = deps("exa:free_scan", scanId);
     await scanEvent(db, scanId, "progress", "picture", "Picture Desk: finding an image that is really you");
     const type = subjectTypeOf(profile, profile.entity_kind);
@@ -161,19 +178,30 @@ async function picturePhase(step: any, scanId: string, subject: any, profile: Pr
     const d = deps("exa:free_scan", scanId); const type = subjectTypeOf(profile, profile.entity_kind);
     let rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
     if (!rows.some((r: any) => r.checked_at) && d.env) {
-      const ps = { name: subject.name, host: subject.host, anchor: subject.anchor, profile, locations: [], type, scanId, runKey: `fb${String(taskId).slice(0, 6)}`, context: [profile.one_line, ...profile.topics, ...profile.regions, notes.slice(0, 2000)].join("\n") };
+      const ps = { name: subject.name, host: subject.host, anchor: subject.anchor, anchors: subject.anchors ?? [], aliases: subject.aliases ?? [], profile, locations: [], type, scanId, runKey: `fb${String(taskId).slice(0, 6)}`, context: [profile.one_line, ...profile.topics, ...profile.regions, notes.slice(0, 2000)].join("\n") };
       try { await findImages(d.db, d.env, d.exa, ps, DEFAULT_SOURCES[type], subject.name); await checkImages(d.db, d.llm, ps); } catch (e) { console.error("picture_fallback_failed", String(e).slice(0, 200)); }
       rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
     }
     const dec = heroDecision(profile.entity_kind, !!subject.host, rows, profile);
     await scanEvent(d.db, scanId, "progress", "picture", dec.hero.url ? "Picture Desk found an image that is yours" : "Picture Desk: no confirmed image yet",
       { hero: dec.hero, candidates: dec.candidates.length, type });
-    if (dec.hero.url || type === "business") return { ask: null };
+    if (type === "business") return { ask: null, confirm: null };
+    if (opts.confirmPhotos) {
+      // After an identity pick: only checked photos of a real person from what they confirmed (never a same-name match), up to 4.
+      if (rows.some((r: any) => r.chosen)) return { ask: null, confirm: null };
+      const seen = new Set<string>(); const offer: any[] = [];
+      for (const c of dec.candidates) { if (!CONFIRMED.has(c.match) || c.match === "user_uploaded" || !c.checked || (c.score ?? 0) <= 0 || c.depicts !== "person_photo" || c.vision_fit === false || seen.has(c.url)) continue; seen.add(c.url); offer.push(c); if (offer.length >= 4) break; }
+      if (!offer.length) return { ask: null, confirm: null };
+      const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+      return { ask: null, confirm: { candidates: offer.map((c) => ({ name: subject.name, what: c.credit ? `Photo: ${String(c.credit).slice(0, 80)}` : "", url: c.source, source: host(c.source ?? "") || c.source_api, image: c.url, image_id: c.id })),
+        images: offer.map((c, i) => ({ id: c.id, url: c.url, source_url: c.source, kind: c.kind, identity_index: i })) } };
+    }
+    if (dec.hero.url) return { ask: null, confirm: null };
     // Up to 4 distinct same-name entries (one image each), best first.
     const seen = new Set<string>(); const offer: any[] = [];
     for (const c of dec.candidates) { if (CONFIRMED.has(c.match) || (c.score ?? 0) <= 0 || !c.source) continue; const k = c.entity ?? c.source; if (seen.has(k)) continue; seen.add(k); offer.push(c); if (offer.length >= 4) break; }
-    if (!offer.length) return { ask: null };
-    return { ask: { candidates: offer.map((c) => ({ name: String(c.entity ?? subject.name).split(",")[0].slice(0, 90), what: String(c.entity ?? c.match_evidence ?? "").split(",").slice(1).join(",").trim().slice(0, 140), url: c.source, source: c.source_api, image: c.url })),
+    if (!offer.length) return { ask: null, confirm: null };
+    return { confirm: null, ask: { candidates: offer.map((c) => ({ name: String(c.entity ?? subject.name).split(",")[0].slice(0, 90), what: String(c.entity ?? c.match_evidence ?? "").split(",").slice(1).join(",").trim().slice(0, 140), url: c.source, source: c.source_api, image: c.url, image_id: c.id })),
       images: offer.map((c, i) => ({ id: c.id, url: c.url, source_url: c.source, kind: c.kind, identity_index: i })) } };
   });
 }
@@ -213,61 +241,102 @@ export const firmScan = inngest.createFunction(
     });
     s = { ...s, name: s.name ?? ident.patch?.displayName ?? undefined, themes: ident.patch?.themes ?? [] };
     let ambiguous = ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"));
+    const identityStopped = ambiguous;
+    // What classification, the team and the brief read about who this is. After a pick it is the CONFIRMED identity only.
+    let notes: { summary: string; themes: string[]; evidence: string[]; confirmed: ConfirmedIdentity | null } = { summary: ident.summary, themes: ident.patch?.themes ?? [], evidence: ident.evidence, confirmed: null };
     if (ambiguous) {
-      await step.run("await-identity", async () => { const d = deps("exa:free_scan", scanId); const db = d.db;
-        // The same stop confirms the image: top candidates from each match's own page, plus an upload option. Nothing is shown as theirs until they pick.
-        const imgs: any[] = [];
-        try {
-          const urls = ident.candidates.slice(0, 4).map((c: any) => c.url).filter(Boolean);
-          const pages = urls.length && d.exa ? await d.exa.contents(`${scanId}:identity-images`, urls, { imageLinks: 3 }) : [];
-          for (const [i, c] of ident.candidates.slice(0, 4).entries()) {
-            const pg: any = pages.find((p: any) => p.url === c.url || p.id === c.url); const img = pg?.image ?? pg?.extras?.imageLinks?.[0];
-            if (img) imgs.push({ scan_id: scanId, url: img, source_url: c.url, kind: "profile_image", match_basis: "pending_user", match_evidence: `Image on the page for match ${i + 1}: ${c.name}`, confidence: 0.3, identity_index: i, found_by: "identity_verifier" });
-          }
-        } catch (e) { console.error("identity_images_failed", String(e).slice(0, 200)); }
+      // The same person often shows up several times (name variants, several sites): cluster before asking, then let them pick every one that is them.
+      const stop = await step.run("await-identity", async () => { const d = deps("exa:free_scan", scanId); const db = d.db;
+        const raw = (ident.candidates as any[]).slice(0, 8);
+        let pages: any[] = []; let qids: Record<string, string> = {};
+        try { const urls = raw.map((c) => c.url).filter(Boolean);
+          [pages, qids] = await Promise.all([urls.length && d.exa ? d.exa.contents(`${scanId}:identity-images`, urls, { imageLinks: 3 }) : Promise.resolve([] as any[]), wikiQids(urls)]);
+        } catch (e) { console.error("identity_pages_failed", String(e).slice(0, 200)); }
+        const pageOf = (u: string) => pages.find((p: any) => p.url === u || p.id === u);
+        const options = clusterIdentities(raw.map((c) => { const pg = pageOf(c.url);
+          return { ...c, text: String(pg?.text ?? "").slice(0, 8000), image: [pg?.image, ...(pg?.extras?.imageLinks ?? [])].find((u) => thumbOk(u)) ?? null, qid: qids[c.url] ?? null }; }), 5, s.name ?? null);
+        const imgs = options.flatMap((o, i) => o.image ? [{ scan_id: scanId, url: o.image, source_url: o.url, kind: "profile_image", match_basis: "pending_user", match_evidence: `Image on the page for option ${i + 1}: ${o.name}`, confidence: 0.3, identity_index: i, found_by: "identity_verifier" }] : []);
         const saved = imgs.length ? await db.insert<any>("hero_candidates", imgs, { upsertOn: "scan_id,url", ignoreDuplicates: true }) : [];
-        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { candidates: ident.candidates,
-          image_candidates: saved.slice(0, 4).map((r: any) => ({ id: r.id, url: r.url, source_url: r.source_url, kind: r.kind, identity_index: r.identity_index })),
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { stop: "identity", multi: true, candidates: options, results: raw.length,
+          image_candidates: saved.map((r: any) => ({ id: r.id, url: r.url, source_url: r.source_url, kind: r.kind, identity_index: r.identity_index })),
           hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
-        await setState(db, scanId, "awaiting_information", "Several matches found. Pick the one that is you."); });
+        await setState(db, scanId, "awaiting_information", "Several matches found. Pick every one that is you.");
+        return { options: options.map((o) => ({ name: o.name, what: o.what, url: o.url, urls: o.urls, aliases: o.aliases })), results: raw.length };
+      });
       const reply = await step.waitForEvent("identity-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
-      const url = (reply?.data as any)?.url as string | undefined;
-      if (url) { s = { ...s, anchor: url }; ambiguous = false;
+      const rd: any = reply?.data ?? {};
+      const urls: string[] = (Array.isArray(rd.urls) && rd.urls.length ? rd.urls : rd.url ? [rd.url] : []).map(String).slice(0, 12);
+      if (urls.length) {
+        const picks: number[] = Array.isArray(rd.picks) ? rd.picks.map(Number) : stop.options.map((o: any, i: number) => (o.urls.some((u: string) => urls.includes(u)) ? i : -1)).filter((i: number) => i >= 0);
+        const picked = picks.map((i) => stop.options[i]).filter(Boolean);
+        const aliases = [...new Set([...(rd.aliases ?? []), ...picked.flatMap((o: any) => o.aliases)].map((a: string) => String(a).trim()).filter(Boolean))].slice(0, 10);
+        s = { ...s, anchor: urls[0], anchors: urls, aliases: aliases.filter((a) => a !== s.name) };
+        ambiguous = false;
+        const confirmed: ConfirmedIdentity = { names: picked.map((o: any) => o.name), whats: picked.map((o: any) => o.what).filter(Boolean), urls, aliases, picks };
         await step.run("identity-picked", async () => { const { db } = deps("exa:free_scan", scanId);
-          const idx = ident.candidates.findIndex((c: any) => c.url === url);
-          if (idx >= 0) await db.update("hero_candidates", `scan_id=eq.${scanId}&identity_index=eq.${idx}&match_basis=eq.pending_user`, { match_basis: "user_confirmed", confidence: 0.7, match_evidence: "Image from the match you confirmed as you" });
-          await setState(db, scanId, "running", "Thanks. Continuing with the one you picked."); }); }
+          for (const i of picks) await db.update("hero_candidates", `scan_id=eq.${scanId}&identity_index=eq.${i}&match_basis=eq.pending_user`, { match_basis: "user_confirmed", confidence: 0.7, match_evidence: "Image from a match you confirmed as you" });
+          // Images of the options they did not pick are never used.
+          await db.update("hero_candidates", `scan_id=eq.${scanId}&match_basis=eq.pending_user`, { rejected_reason: "not_you", checked_at: new Date().toISOString() });
+          if (s.subjectId) await db.update("subjects", `id=eq.${s.subjectId}`, { aliases: [...new Set([...(s.name ? [s.name] : []), ...aliases])].slice(0, 12) });
+          await scanEvent(db, scanId, "progress", "identity_confirmed", picked.length > 1 ? `You confirmed ${picked.length} of the matches are you` : "You confirmed who you are", confirmed as any);
+          await post(db, scanId, null, "identity_verifier", "finding", `${confirmedLine(confirmed)} Never ask the customer to confirm who they are again.`);
+          await setState(db, scanId, "running", "Thanks. Continuing with what you picked."); });
+        const conf = await step.run("identity-confirmed", async () => { const d = deps("exa:free_scan", scanId);
+          const out = await runDesk(FREE_SCAN_DESKS.identity, s, { db: d.db, exa: d.exa, llm: d.llm, attempt, traceId: intake.traceId, runKey: "confirmed" });
+          return { summary: out.summary, themes: out.subjectPatch?.themes ?? [], aliases: out.subjectPatch?.aliases ?? [], evidence: out.evidence.slice(0, 12).map((e) => `${e.claim} | "${e.passage ?? ""}" | ${e.url ?? ""}`) };
+        });
+        confirmed.aliases = [...new Set([...confirmed.aliases, ...conf.aliases])].slice(0, 10); s = { ...s, aliases: confirmed.aliases, themes: conf.themes.length ? conf.themes : s.themes };
+        notes = { summary: `${confirmedLine(confirmed)}\n${conf.summary}`, themes: conf.themes, evidence: [...picked.map((o: any) => `Customer-confirmed page: ${o.name}${o.what ? ` (${o.what})` : ""} | ${o.url}`), ...conf.evidence], confirmed };
+      }
     }
     const profile: Profile = await step.run("classify", async () => {
       const d = deps("exa:free_scan", scanId);
       let p: Profile;
-      try { p = await classifySubject(d.llm, s.input, s.name ?? null, `${ident.summary}\n${(ident.patch?.themes ?? []).join(", ")}\n${ident.evidence.join("\n")}`); }
+      try { p = await classifySubject(d.llm, s.input, s.name ?? null, `${notes.summary}\n${notes.themes.join(", ")}\n${notes.evidence.join("\n")}`, !!notes.confirmed); }
       catch (e) { if (!(e instanceof LlmCapped)) throw e; p = { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: s.name ?? s.host ?? s.input }; }
       await post(d.db, scanId, null, "matcher", "finding", `Profile: ${p.one_line}. Segments ${p.segments.join(", ")}; topics ${p.topics.join(", ")}; regions ${p.regions.join(", ")}.`);
       if (s.subjectId) await d.db.update("subjects", `id=eq.${s.subjectId}`, { ...(s.name ? { display_name: s.name } : {}) });
       return p;
     });
-    const subject: any = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, subject_id: s.subjectId, themes: s.themes };
-    const pic = await picturePhase(step, scanId, { ...subject, profile }, profile, `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}`, "");
-    // Several plausible same-name images and nothing confirmed: ask once, in the same "Which one is you?" stop (only if identity did not already stop).
-    if (pic.ask && !ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"))) {
+    const subject: any = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, anchors: s.anchors ?? [], aliases: s.aliases ?? [],
+      identity_confirmed: s.inputKind === "url" || !!notes.confirmed, ...(notes.confirmed ? { confirmed_identity: confirmedLine(notes.confirmed) } : {}), subject_id: s.subjectId, themes: s.themes };
+    const idNotes = `Identity notes:\n${notes.summary}\n${notes.evidence.join("\n")}`;
+    const pic = await picturePhase(step, scanId, { ...subject, profile }, profile, idNotes, "", { confirmPhotos: !!notes.confirmed });
+    // A photo stop: same-name images when nothing is confirmed (only if identity did not already stop), or, after an identity pick,
+    // the checked photos from the pages they confirmed, so the hero is a photo they chose. Multi-select, upload and "None of these".
+    const photo = pic.ask && !identityStopped ? { kind: "same_name", ...pic.ask } : pic.confirm ? { kind: "confirm", ...pic.confirm } : null;
+    if (photo) {
       await step.run("await-picture", async () => { const { db } = deps("exa:free_scan", scanId);
-        await scanEvent(db, scanId, "finding", "identity_candidates", "Is one of these you?", { origin: "picture_desk", candidates: pic.ask!.candidates, image_candidates: pic.ask!.images,
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Is one of these you?", { origin: "picture_desk", stop: "photo", multi: true, photo_kind: photo.kind, candidates: photo.candidates, image_candidates: photo.images,
           hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
-        await setState(db, scanId, "awaiting_information", "We found pictures that may be you. Pick yours or upload one."); });
+        await setState(db, scanId, "awaiting_information", "We found photos that may be you. Pick yours or upload one."); });
       const reply = await step.waitForEvent("picture-reply", { event: EVENTS.identityProvided, timeout: "20m", if: `async.data.scan_id == "${scanId}"` });
-      const url = (reply?.data as any)?.url as string | undefined;
-      await step.run("picture-picked", async () => { const { db } = deps("exa:free_scan", scanId);
-        if (url && pic.ask!.candidates.some((c: any) => c.url === url)) await db.update("hero_candidates", `scan_id=eq.${scanId}&source_url=eq.${encodeURIComponent(url)}&rejected_reason=is.null`, { match_basis: "user_confirmed", match_evidence: "You confirmed this is you" });
-        await setState(db, scanId, "running", url ? "Thanks. Continuing with the one you picked." : "Thanks. Continuing."); });
-      if (url && !subject.anchor && pic.ask.candidates.some((c: any) => c.url === url)) subject.anchor = url;
+      const rd: any = reply?.data ?? {};
+      const ids: string[] = (Array.isArray(rd.image_ids) ? rd.image_ids : photo.candidates.filter((c: any) => rd.url && c.url === rd.url).map((c: any) => c.image_id)).filter((x: unknown) => typeof x === "string" && photo.images.some((i: any) => i.id === x));
+      const pickedUrls: string[] = await step.run("picture-picked", async () => { const { db } = deps("exa:free_scan", scanId);
+        const offered: string[] = photo.images.map((i: any) => i.id);
+        if (ids.length) {
+          await db.update("hero_candidates", `id=in.(${ids.map((i) => `"${i}"`).join(",")})`, { match_basis: "user_confirmed", match_evidence: "You confirmed this photo is you", rejected_reason: null });
+          const rows = await db.select<any>("hero_candidates", `id=in.(${ids.map((i) => `"${i}"`).join(",")})&select=*`);
+          const best = rows.map((r: any) => ({ r, k: pictureScore({ ...r, match_basis: "user_confirmed" }, subjectTypeOf(profile, profile.entity_kind)) ?? 0 })).sort((a, b) => b.k - a.k)[0]?.r;
+          if (best && !(await db.select<any>("hero_candidates", `scan_id=eq.${scanId}&chosen=is.true&match_basis=eq.user_uploaded&select=id`)).length) {
+            await db.update("hero_candidates", `scan_id=eq.${scanId}&chosen=is.true`, { chosen: false, chosen_by: null });
+            await db.update("hero_candidates", `id=eq.${best.id}`, { chosen: true, chosen_by: "user" }); }
+        }
+        // Photos offered and not picked ("None of these", or picked others) are never used.
+        const notPicked = offered.filter((i) => !ids.includes(i));
+        if ((ids.length || rd.none) && notPicked.length) await db.update("hero_candidates", `id=in.(${notPicked.map((i) => `"${i}"`).join(",")})`, { rejected_reason: "not_you" });
+        await setState(db, scanId, "running", ids.length ? "Thanks. Continuing with your photo." : "Thanks. Continuing.");
+        return photo.candidates.filter((c: any) => ids.includes(c.image_id)).map((c: any) => c.url).filter(Boolean);
+      });
+      if (photo.kind === "same_name" && pickedUrls.length) { subject.anchors = [...new Set([...(subject.anchors ?? []), ...pickedUrls])]; if (!subject.anchor) subject.anchor = pickedUrls[0]; }
     }
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
-      firstRoundExtra: `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
+      firstRoundExtra: `${idNotes}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
     await reviewPhase(step, scanId, subject, profile);
     const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Brief Editor writing your diagnosis");
-      return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous }); });
+      return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous, identity: subject.confirmed_identity ?? null }); });
     await step.run("pitch", async () => { const d = deps("exa:free_scan", scanId, "compose"); try { await buildPitch(d.db, d.llm, brief.briefId, 0); } catch (e) { console.error("pitch_failed", String(e).slice(0, 200)); } });
     await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Copy Desk editing every line of your brief");
@@ -301,16 +370,17 @@ export const firmRescore = inngest.createFunction(
       if (rows.length) await db.insert("evidence_items", rows);
       // A finished scan is terminal (scans_state_guard, PM001), so a rescore never moves its state: it reports progress as events.
       await scanEvent(db, scanId, "progress", "rescore", "Your answers are in. The team is following up.", { answered: fresh.length });
-      return { content: b?.content ?? null, answers: fresh.map((q: any) => `Q: ${q.question}\nA: ${q.answer}`).join("\n\n"), subjectId: scan?.subject_id, input: scan?.input_normalized };
+      const confirmed = await loadConfirmedIdentity(db, scanId);
+      return { content: b?.content ?? null, answers: fresh.map((q: any) => `Q: ${q.question}\nA: ${q.answer}`).join("\n\n"), subjectId: scan?.subject_id, input: scan?.input_normalized, confirmed };
     });
     if (!ctx.content) return { missing: true };
     const profile: Profile = ctx.content.firm?.profile ?? { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: "" };
-    const subject = { input: ctx.input, name: ctx.content.subject, subject_id: ctx.subjectId };
+    const subject: any = { input: ctx.input, name: ctx.content.subject, subject_id: ctx.subjectId, ...(ctx.confirmed ? { anchor: ctx.confirmed.urls[0], anchors: ctx.confirmed.urls, aliases: ctx.confirmed.aliases, identity_confirmed: true, confirmed_identity: confirmedLine(ctx.confirmed) } : {}) };
     const label = `re${String((event as any).id ?? (event as any).ts ?? "x").replace(/[^a-z0-9]/gi, "").slice(-8)}-`;
     await teamPhase(step, scanId, subject, profile, { rounds: 1, label,
       firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). Previous score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
     await reviewPhase(step, scanId, subject, profile, label);
-    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose"); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false }); });
+    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose"); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false, identity: subject.confirmed_identity ?? null }); });
     await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId, "compose");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run(`${label}done`, async () => { const { db } = deps("exa:free_scan", scanId);
@@ -402,7 +472,8 @@ export const pictureRefresh = inngest.createFunction(
       if (!b?.content?.firm?.profile || !scan) return null;
       const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
       const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&section=in.(identity,person,presence)&select=claim&limit=15`);
-      return { profile: b.content.firm.profile, subject: { input: scan.input_normalized, name: b.content.subject, host, anchor: null, subject_id: scan.subject_id }, notes: ev.map((e: any) => String(e.claim).slice(0, 200)).join("\n") };
+      const c = await loadConfirmedIdentity(db, scanId);
+      return { profile: b.content.firm.profile, subject: { input: scan.input_normalized, name: b.content.subject, host, anchor: c?.urls[0] ?? null, anchors: c?.urls ?? [], aliases: c?.aliases ?? [], subject_id: scan.subject_id }, notes: `${c ? `${confirmedLine(c)}\n` : ""}${ev.map((e: any) => String(e.claim).slice(0, 200)).join("\n")}` };
     });
     if (!ctx) return { error: "not_a_firm_brief" };
     await picturePhase(step, scanId, { ...ctx.subject, profile: ctx.profile }, ctx.profile, `What the team verified:\n${ctx.notes}`, "pr-");

@@ -16,7 +16,13 @@ import { firmFunctions } from "../inngest/firm";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
-import { composeBrief } from "../agents/firm/brief";
+import { classifySubject, composeBrief } from "../agents/firm/brief";
+import { confirmedLine, loadConfirmedIdentity } from "../inngest/firm";
+import { asksIdentity } from "../agents/firm/runtime";
+import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
+import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
+import { Exa } from "../lib/exa";
+import { BudgetGuard } from "../lib/budget";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
 type C = Context<{ Bindings: Env }>;
@@ -159,23 +165,34 @@ api.get("/scans/:id/events", async (c) => {
   return new Response(stream, { headers: { "content-type": "text/event-stream", ...PRIVATE } });
 });
 
+/**
+ * The answer to a "Which one is you?" or "Is one of these you?" stop. {picks:[i,...]} selects every option that is them
+ * (2026-11-26, multi-select); {pick:i} (one option, older clients) still works. {url} gives a page about them, {none:true}
+ * says none of these are them, {skip:true} continues without an answer. Only options we showed can be picked.
+ */
 api.post("/scans/:id/identity", async (c) => {
   const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const body = await c.req.json<{ url?: string; pick?: number; skip?: boolean }>().catch(() => ({} as { url?: string; pick?: number; skip?: boolean }));
+  const body = await c.req.json<{ url?: string; pick?: number; picks?: unknown; skip?: boolean; none?: boolean }>().catch(() => ({} as { url?: string; pick?: number; picks?: unknown; skip?: boolean; none?: boolean }));
   if (a.scan.state !== "awaiting_information") return c.json({ error: "not_waiting" }, 409, PRIVATE);
   if (!inngestReady(c.env)) return c.json({ error: "durable_engine_not_connected" }, 503, PRIVATE);
-  let data: { scan_id: string; url?: string; picked?: boolean } = { scan_id: a.scan.id };
-  if (typeof body.pick === "number") {
-    // Only a url we showed can be picked.
+  let data: Record<string, unknown> = { scan_id: a.scan.id };
+  const picks = Array.isArray(body.picks) ? [...new Set(body.picks.map(Number))] : typeof body.pick === "number" ? [body.pick] : null;
+  if (picks && picks.length) {
     const rows = await a.db.select<{ data: any }>("scan_events", `scan_id=eq.${a.scan.id}&stage=eq.identity_candidates&select=data&order=seq.desc&limit=1`);
-    const cand = rows[0]?.data?.candidates?.[body.pick]; if (!cand?.url) return c.json({ error: "bad_pick" }, 400, PRIVATE);
-    data = { ...data, url: cand.url, picked: true };
-  } else if (!body.skip) {
+    const list: any[] = rows[0]?.data?.candidates ?? [];
+    if (picks.some((i) => !Number.isInteger(i) || i < 0 || i >= list.length || !list[i]?.url)) return c.json({ error: "bad_pick" }, 400, PRIVATE);
+    const chosen = picks.map((i) => list[i]);
+    const urls = [...new Set(chosen.flatMap((x) => (Array.isArray(x.urls) && x.urls.length ? x.urls : [x.url]).map(String)))];
+    const aliases = [...new Set(chosen.flatMap((x) => (Array.isArray(x.aliases) ? x.aliases : [x.name]).map(String)))];
+    const imageIds = chosen.map((x) => x.image_id).filter((x) => typeof x === "string");
+    data = { ...data, url: urls[0], urls, picks, aliases, image_ids: imageIds, picked: true };
+  } else if (body.none) data = { ...data, none: true };
+  else if (!body.skip) {
     const input = parseScanInput(body.url); if ("error" in input || input.kind !== "url") return c.json({ error: "url_required" }, 400, PRIVATE);
     data = { ...data, url: input.normalized };
   }
   await inngest.send({ name: EVENTS.identityProvided, data });
-  await audit(a.db, { actor: "visitor:capability", action: "scan.identity_provided", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
+  await audit(a.db, { actor: "visitor:capability", action: "scan.identity_provided", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id, detail: { picks: picks ?? [], none: !!body.none, skip: !!body.skip } });
   return c.json({ ok: true }, 202, PRIVATE);
 });
 
@@ -439,12 +456,46 @@ api.post("/ops/recompose/:id", async (c) => {
   const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
   if (!b?.content?.firm?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
   const llm = makeLlm(c.env, new LlmMeter(db, id, "compose"));
-  const r = await composeBrief(db, llm, id, { subject: b.content.subject, profile: b.content.firm.profile, ambiguous: false });
+  // ?reclassify=1: classify again from the CONFIRMED identity (the pick at the identity stop) and retire questions that ask them to confirm it.
+  const confirmed = await loadConfirmedIdentity(db, id);
+  let profile = b.content.firm.profile; let expired = 0;
+  if (c.req.query("reclassify") && confirmed) {
+    const ev = await db.select<any>("evidence_items", `scan_id=eq.${id}&section=in.(identity,person,presence,work)&verification=neq.contradicted&entity_match=neq.namesake&select=claim,supporting_passage,sources(url)&order=created_at.asc&limit=30`);
+    const [scan] = await db.select<any>("scans", `id=eq.${id}&select=input_normalized,input_raw`);
+    profile = await classifySubject(llm, scan?.input_normalized ?? b.content.subject, b.content.subject, `${confirmedLine(confirmed)}\n${ev.map((e: any) => `${String(e.claim).slice(0, 200)} | "${String(e.supporting_passage ?? "").slice(0, 160)}" | ${e.sources?.url ?? ""}`).join("\n")}`, true);
+    const open = await db.select<any>("customer_questions", `scan_id=eq.${id}&state=eq.open&select=id,question`);
+    for (const q of open) if (asksIdentity(q.question, [b.content.subject, ...confirmed.aliases, ...confirmed.names])) { await db.update("customer_questions", `id=eq.${q.id}`, { state: "expired" }); expired++; }
+  }
+  const r = await composeBrief(db, llm, id, { subject: b.content.subject, profile, ambiguous: false, identity: confirmed ? confirmedLine(confirmed) : null });
   // The latest pitch draft carries over so the Copy Desk edits it with the rest of the brief.
   if (b.content.pitch) { const [cur] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: b.content.pitch } }); }
   let copy: unknown = null; try { copy = await runCopyDesk(db, llm, id, r.briefId); } catch (e) { copy = { error: String(e).slice(0, 300) }; }
   const [nb] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`);
-  return c.json({ ...r, copy_desk: copy, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null }, 200, PRIVATE);
+  return c.json({ ...r, copy_desk: copy, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null, profile, questions_expired: expired, confirmed: confirmed ? confirmedLine(confirmed) : null }, 200, PRIVATE);
+});
+
+/**
+ * Operator: re-cluster a scan's "Which one is you?" results (read-only). Reads the stored result pages again, describes each
+ * (name as written, role, organisation, place, birth date) and clusters them as the identity stop now does.
+ */
+api.post("/ops/identity-cluster/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [ev] = await db.select<{ data: any }>("scan_events", `scan_id=eq.${id}&stage=eq.identity_candidates&select=data&order=seq.asc&limit=1`);
+  const [scan] = await db.select<any>("scans", `id=eq.${id}&select=input_raw`);
+  const stored: any[] = ev?.data?.candidates ?? []; if (!stored.length || !scan) return c.json({ error: "no_identity_stop" }, 409, PRIVATE);
+  const urls = [...new Set(stored.flatMap((x) => x.urls ?? [x.url]))].slice(0, 8);
+  const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined) : null;
+  const pages: any[] = exa ? await exa.contents(`${id}:ops-identity-cluster:${Date.now()}`, urls, { imageLinks: 3 }) : [];
+  const hits = urls.map((u) => { const p = pages.find((x) => x.url === u || x.id === u); return { url: u, title: p?.title ?? null, text: String(p?.text ?? ""), image: [p?.image, ...(p?.extras?.imageLinks ?? [])].find((x) => thumbOk(x)) ?? null }; });
+  const llm = makeLlm(c.env, new LlmMeter(db, id, "other"));
+  const r = await llm.json<any>({ alias: "json", schemaName: "identity", maxTokens: 1400, schema: IDENTITY_SCHEMA, messages: [{ role: "system", content: identityPrompt(false) },
+    { role: "user", content: `Input: ${scan.input_raw}\nOwned or confirmed page title: n/a\nOwned or confirmed page text:\n\n\nSearch results:\n${hits.map((h, i) => `[${i}] ${h.title} (${h.url}) ${h.text.replace(/\s+/g, " ").slice(0, 400)}`).join("\n")}` }] });
+  const described = describedCandidates(r.data.results ?? [], hits);
+  const qids = await wikiQids(urls);
+  const options = clusterIdentities(described.map((d) => { const h = hits.find((x) => x.url === d.url)!; return { ...d, text: h.text, image: h.image, qid: qids[d.url] ?? null }; }), 5, scan.input_raw);
+  return c.json({ stored: stored.length, described, qids, options }, 200, PRIVATE);
 });
 
 const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions] });

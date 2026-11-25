@@ -280,6 +280,46 @@ img { display: block; max-width: 100%; }
 .gate .fine { margin-top: 16px; color: var(--muted); }
 .gate .box__msg { margin: 0; }
 
+/* Identity and photo stops (2026-11-26): bordered cards, multi-select, red stroke tick on the picked ones, one Continue. */
+.idv__col { max-width: 640px; margin-top: 40px; }
+.idl { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 12px; }
+.idc { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; display: grid; grid-template-columns: 48px minmax(0, 1fr) 24px; align-items: center; column-gap: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); transition: border-color .2s ease, background-color .2s ease; }
+.idc:hover { border-color: #d9d6d0; }
+.idc[aria-pressed="true"] { border-color: var(--red); background: #fffbfa; }
+.idc:disabled { cursor: default; }
+.idc__ph { width: 48px; height: 48px; border-radius: 10px; overflow: hidden; background: var(--cream); display: grid; place-items: center; }
+.idc__ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.idc__ph .fav { width: 48px; height: 48px; margin: 0; border-radius: 10px; }
+.idc__ph .fav img { width: 22px; height: 22px; object-fit: contain; }
+.is-photo .idc { grid-template-columns: 88px minmax(0, 1fr) 24px; }
+.is-photo .idc__ph { width: 88px; height: 88px; }
+.idc__tx { display: grid; gap: 2px; min-width: 0; }
+.idc__n { font-weight: 600; line-height: 1.35; }
+.idc__w { color: var(--body); font-size: var(--s); line-height: 1.45; }
+.idc__s { color: var(--muted); font-size: var(--s); line-height: 1.45; }
+.tick { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #d6d3cd; display: grid; place-items: center; transition: box-shadow .2s ease; }
+.tick::before { content: ""; width: 11px; height: 6px; border: solid var(--red); border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); opacity: 0; transition: opacity .15s ease; }
+.idc[aria-pressed="true"] .tick { box-shadow: inset 0 0 0 1.5px var(--red); }
+.idc[aria-pressed="true"] .tick::before { opacity: 1; }
+.idf { margin-top: 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.idf .btn:disabled { background: #e9e6e1; color: #8a8782; cursor: default; }
+.idf__n { margin: 0; color: var(--muted); }
+.idf__alt { margin-top: 10px; display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+.idn { margin-top: 12px; }
+.idn form { margin: 4px 0 6px; }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (max-width: 760px) {
+  .idv__col { margin-top: 28px; }
+  .idl { margin-top: 24px; gap: 10px; }
+  .idc { grid-template-columns: 44px minmax(0, 1fr) 22px; column-gap: 12px; padding: 14px; }
+  .idc__ph, .idc__ph .fav { width: 44px; height: 44px; }
+  .is-photo .idc { grid-template-columns: 72px minmax(0, 1fr) 22px; }
+  .is-photo .idc__ph { width: 72px; height: 72px; }
+  .tick { width: 22px; height: 22px; }
+  .idf .btn { width: 100%; }
+  .idf { gap: 10px; }
+}
+
 /* Sealed brief (sign-in gate, Sam picked A 2026-11-25) */
 .sb { background: #fff; border: 1px solid var(--line); border-radius: 16px; position: sticky; top: 24px; overflow: hidden; }
 .sb__hd { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); font-size: var(--s); color: var(--muted); }
@@ -593,34 +633,59 @@ img { display: block; max-width: 100%; }
     $("#open").onclick = function () { swap(function () { window.scrollTo(0, 0); renderBrief(S); }); };
   }
 
-  /* Scene 2 */
+  /* Scene 2: "Which one is you?" and "Is one of these you?" (2026-11-26). The same person often shows up more than once,
+     so matches arrive clustered and the visitor picks every one that is them; one Continue sends them all. */
+  var answered = {};
   function renderIdentity(d) {
-    if ($("#cands")) return;
-    document.title = "Which one is you? — PRmonster";
-    var pics = d.candidates.some(function (c) { return c.image; });
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + (pics ? "Is one of these you?" : "Which one is you?") + '</h1><p class="b head__sub">' + (pics ? "We found pictures that may be you. Pick yours, or upload your own. We never show a picture of you that you have not confirmed." : "We found a few people called " + esc(d.scan.input) + ". Pick yours, and we\'ll only use pages about them.") + '</p></div><ul class="cands' + (pics ? " pics" : "") + '" id="cands">' +
-      d.candidates.map(function (c, i) { return '<li><button class="cand" data-i="' + i + '">' + (c.image ? '<span class="ph"><img src="' + esc(c.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : fav(c.domain)) + '<span><span class="b w" style="display:block">' + esc(c.name) + '</span><span class="s" style="display:block">' + esc(c.what) + (c.what ? " · " : "") + "Found on " + esc(c.source || c.domain) + '</span></span><span class="radio" aria-hidden="true"></span></button></li>'; }).join("") +
-      '</ul>' + (d.hero_upload ? '<div class="up"><label class="tlink" for="upf">Upload a photo of you instead</label><input id="upf" type="file" accept="image/png,image/jpeg,image/webp"><p class="s m" id="upm" role="status"></p></div>' : '') + '<div class="none"><button class="tlink" id="none" aria-expanded="false">None of these — tell us about you</button><div id="nonef" hidden><form id="f3" novalidate><label class="b" for="f3-in" style="display:block">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:18px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" id="skip">Skip — keep going without it</button></div></div></section>';
-    Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (b) {
-      b.onclick = function () {
-        if (b.disabled) return; b.classList.add("is-on"); Array.prototype.forEach.call(document.querySelectorAll(".cand"), function (x) { x.disabled = true; });
-        post("/identity", { pick: Number(b.getAttribute("data-i")) }).then(function () { setTimeout(function () { swap(function () { renderScanShell(S); tick(); }); }, reduce ? 0 : 350); });
-      };
+    var stop = d.stop || { id: "s", kind: d.candidates.some(function (c) { return c.image; }) ? "photo" : "identity" };
+    var ex = $("#cands"); if (ex && ex.getAttribute("data-stop") === String(stop.id)) return;
+    var photo = stop.kind === "photo", picked = {};
+    document.title = (photo ? "Is one of these you?" : "Which one is you?") + " · PRmonster";
+    var more = function (c) { var s = c.sources && c.sources.length ? c.sources : [c.source || c.domain]; return "Found on " + esc(s[0]) + (s.length === 2 ? " and " + esc(s[1]) : s.length > 2 ? " and " + (s.length - 1) + " more" : ""); };
+    app.innerHTML = '<section class="lv idv" id="scr"><div id="steps">' + steps(d) + '</div><div class="idv__col">' +
+      '<h1 class="lt">' + (photo ? "Is one of these <b>you</b>" : "Which one is <b>you</b>") + '<span class="k">?</span></h1>' +
+      '<p class="b lv__sub">' + (photo ? "Pick every photo of you, or upload your own. We only show a photo you chose." : "Pick every one that\u2019s you. We\u2019ll only use pages about you.") + '</p>' +
+      '<ul class="idl' + (photo ? " is-photo" : "") + '" id="cands" data-stop="' + esc(stop.id) + '" role="group" aria-label="' + (photo ? "Photos that may be you" : "Matches for your name") + '">' +
+      d.candidates.map(function (c, i) {
+        return '<li><button type="button" class="idc" aria-pressed="false" data-i="' + i + '"><span class="idc__ph">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : fav(c.domain)) + '</span>' +
+          '<span class="idc__tx"><span class="idc__n">' + esc(c.name) + '</span>' + (c.what ? '<span class="idc__w">' + esc(c.what) + '</span>' : '') + '<span class="idc__s">' + more(c) + '</span></span><span class="tick" aria-hidden="true"></span></button></li>';
+      }).join("") + '</ul>' +
+      '<div class="idf"><button class="btn" id="go" type="button" disabled>Continue</button><p class="s m idf__n" id="gon" role="status">Pick at least one, or choose None of these.</p></div>' +
+      '<div class="idf__alt">' + (d.hero_upload ? '<label class="tlink" for="upf">Upload a photo of you</label><input id="upf" class="vh" type="file" accept="image/png,image/jpeg,image/webp">' : '') +
+      '<button class="tlink" type="button" id="none" aria-expanded="false">None of these</button></div><p class="s m" id="upm" role="status"></p>' +
+      (photo ? '' : '<div id="nonef" class="idn" hidden><form id="f3" novalidate><label class="b" for="f3-in">A link to any page about you: your site, LinkedIn, a profile or an article.</label><div class="field" style="margin-top:14px"><input id="f3-in" inputmode="url" autocomplete="url" placeholder="https://"><button class="btn" type="submit">Continue</button></div><p class="s m box__msg" role="status"></p></form><button class="tlink" type="button" id="skip">Skip and keep going</button></div>') +
+      '</div></section>';
+    var go = $("#go"), gon = $("#gon");
+    function count() { var n = Object.keys(picked).length; go.disabled = !n; gon.textContent = n ? (n === 1 ? "1 picked" : n + " picked") : "Pick at least one, or choose None of these."; }
+    function done() { answered[stop.id] = true; swap(function () { renderScanShell(S); tick(); }); }
+    function lock(v) { Array.prototype.forEach.call(document.querySelectorAll(".idc, #go, #none, #skip"), function (x) { x.disabled = v; }); if (!v) count(); }
+    Array.prototype.forEach.call(document.querySelectorAll(".idc"), function (b) {
+      b.onclick = function () { var i = b.getAttribute("data-i"); if (picked[i]) delete picked[i]; else picked[i] = true; b.setAttribute("aria-pressed", String(!!picked[i])); count(); };
     });
+    go.onclick = function () {
+      var list = Object.keys(picked).map(Number).sort(function (a, b) { return a - b; }); if (!list.length) return;
+      lock(true); gon.textContent = "Saving\u2026";
+      post("/identity", { picks: list }).then(function (r) { if (r.ok || r.status === 409) done(); else { lock(false); gon.textContent = "That didn\u2019t go through. Try again."; } }).catch(function () { lock(false); gon.textContent = "We couldn\u2019t reach PRmonster. Try again."; });
+    };
     if ($("#upf")) $("#upf").onchange = function () {
       var f = this.files && this.files[0], m = $("#upm"); if (!f) return;
       if (f.size > 5 * 1024 * 1024) { m.textContent = "That file is over 5 MB. Try a smaller one."; return; }
-      var fd = new FormData(); fd.append("image", f); var t = token(); m.textContent = "Uploading…";
+      var fd = new FormData(); fd.append("image", f); var t = token(); m.textContent = "Uploading\u2026"; lock(true);
       fetch("/api/scans/" + scanId() + "/hero", { method: "POST", credentials: "same-origin", headers: t ? { "x-scan-token": t } : {}, body: fd }).then(function (r) {
-        if (!r.ok) { m.textContent = "That upload didn't work. Use a PNG, JPEG or WebP under 5 MB."; return; }
-        post("/identity", { skip: true }).then(function () { swap(function () { renderScanShell(S); tick(); }); });
+        if (!r.ok) { lock(false); m.textContent = "That upload didn\u2019t work. Use a PNG, JPEG or WebP under 5 MB."; return; }
+        m.textContent = "Uploaded. Your photo leads your brief.";
+        var list = Object.keys(picked).map(Number);
+        post("/identity", photo || !list.length ? (photo ? { none: true } : { skip: true }) : { picks: list }).then(done);
       });
     };
-    $("#none").onclick = function () { var o = $("#nonef").hidden; $("#nonef").hidden = !o; this.setAttribute("aria-expanded", String(o)); if (o) $("#f3-in").focus(); };
-    $("#skip").onclick = function () { post("/identity", { skip: true }).then(function () { swap(function () { renderScanShell(S); tick(); }); }); };
-    $("#f3").onsubmit = function (e) {
+    $("#none").onclick = function () {
+      if (photo) { lock(true); post("/identity", { none: true }).then(done); return; }
+      var o = $("#nonef").hidden; $("#nonef").hidden = !o; this.setAttribute("aria-expanded", String(o)); if (o) $("#f3-in").focus();
+    };
+    if ($("#skip")) $("#skip").onclick = function () { lock(true); post("/identity", { skip: true }).then(done); };
+    if ($("#f3")) $("#f3").onsubmit = function (e) {
       e.preventDefault(); var v = $("#f3-in").value.trim(), m = $("#f3 .box__msg");
-      post("/identity", { url: v }).then(function (r) { if (r.ok) swap(function () { renderScanShell(S); tick(); }); else m.textContent = "That doesn't look like a link. Paste the full address of a page about you."; });
+      post("/identity", { url: v }).then(function (r) { if (r.ok) done(); else m.textContent = "That doesn\u2019t look like a link. Paste the full address of a page about you."; });
     };
   }
 
@@ -815,7 +880,7 @@ img { display: block; max-width: 100%; }
       if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
       // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
       if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
-      if (d.stage === "waiting" && (d.candidates || []).length) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
+      if (d.stage === "waiting" && (d.candidates || []).length && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);
       if (d.stage === "done" && d.found === 0) { renderNothing(d); return; }

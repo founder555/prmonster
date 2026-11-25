@@ -146,8 +146,12 @@ v3.get("/scans/:id", async (c) => {
   const st = a.scan.state;
   const stage = stageOf(st, events);
   const candEv = st === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
-  const candidates = ((candEv?.data?.candidates ?? []) as Any[]).slice(0, 5).map((x) => ({ name: clip(x.name, 90), what: clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40), image: typeof x.image === "string" && /^https:\/\//.test(x.image) ? x.image : null }));
+  const candidates = ((candEv?.data?.candidates ?? []) as Any[]).slice(0, 5).map((x) => ({ name: clip(x.name, 90), what: clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40),
+    sources: (Array.isArray(x.sources) && x.sources.length ? x.sources : [x.source ?? host(x.url)]).filter(Boolean).slice(0, 6).map((h: unknown) => clip(h, 40)), members: Number(x.members) || 1,
+    image: typeof x.image === "string" && /^https:\/\//.test(x.image) ? x.image : null }));
   const heroUpload = candEv?.data?.hero_upload ? true : false;
+  // Which stop this is: identity (pick every match that is you) or photo (pick every photo of you). seq lets the client never re-show an answered stop.
+  const stop = candEv ? { id: candEv.seq, kind: candEv.data?.stop === "photo" || candEv.data?.origin === "picture_desk" ? "photo" : "identity", multi: true } : null;
   const t = opps.find((o) => o.url && o.name);
   const done = stage === "done";
   const teaser = t ? (done ? { name: t.name, url: t.url, domain: host(t.url) } : { len: Math.min(60, String(t.name).length) }) : null;
@@ -155,7 +159,7 @@ v3.get("/scans/:id", async (c) => {
   const started = events[0]?.created_at ?? a.scan.created_at;
   return c.json({
     scan: { id, state: st, input: a.scan.input_raw, created_at: a.scan.created_at, started_at: started, completed_at: a.scan.completed_at, reason: DONE.has(st) && !done ? a.scan.state_reason : null },
-    stage, candidates, hero_upload: heroUpload, teaser, viewer: { signed_in: v.signedIn, claimed: v.claimed },
+    stage, candidates, stop, hero_upload: heroUpload, teaser, viewer: { signed_in: v.signedIn, claimed: v.claimed },
     feed: buildFeed(a.scan, events, ev, opps, t?.url ?? null),
     found: ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched").length,
     brief,

@@ -6,7 +6,7 @@ import { canonicalize } from "./sources";
 import { condenseEvidence } from "./condense";
 
 export type DeskId = "identity" | "coverage" | "work_evidence" | "opportunity" | "comparable";
-export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string }
+export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string; anchors?: string[] }
 export interface Limits { maxIterations: number; maxSources: number; maxProviderCalls: number }
 
 export interface EvidenceDraft {
@@ -23,7 +23,7 @@ export interface DeskOutput {
   subjectPatch?: { displayName?: string; kind?: string; aliases?: string[]; themes?: string[] }; gaps: string[];
   candidates?: IdentityCandidate[];
 }
-export interface IdentityCandidate { name: string; what: string; url: string; source: string }
+export interface IdentityCandidate { name: string; what: string; url: string; source: string; role?: string; org?: string; place?: string; born?: string; same_as?: number | null }
 
 /** Tool handle bound to one role: every call is checked against the role's allowlist and call budget. */
 export class DeskTools {
@@ -45,12 +45,12 @@ export class DeskTools {
 
 export interface Desk { id: DeskId; role: RoleId; limits: Limits; run(subject: Subject, tools: DeskTools): Promise<DeskOutput> }
 
-export interface RunDeps { db: Db; exa: Exa | null; llm: Llm; attempt: number; traceId: string }
+export interface RunDeps { db: Db; exa: Exa | null; llm: Llm; attempt: number; traceId: string; /** a second run of the same desk on a scan (e.g. after the identity pick) */ runKey?: string }
 
 /** Runs a desk under its role, then persists only the records that role owns. Idempotent per (scan, desk). */
 export async function runDesk(desk: Desk, subject: Subject, deps: RunDeps): Promise<DeskOutput & { jobId: string }> {
   const role = ROLES[desk.role];
-  const opKey = `${subject.scanId}:${desk.id}`;
+  const opKey = `${subject.scanId}:${desk.id}${deps.runKey ? `:${deps.runKey}` : ""}`;
   const [job] = await deps.db.insert<{ id: string; state: string; output: DeskOutput | null }>("desk_jobs", {
     scan_id: subject.scanId, desk_id: desk.id, operation_key: opKey, state: "running", attempts: deps.attempt + 1,
     max_iterations: desk.limits.maxIterations, max_sources: desk.limits.maxSources, trace_id: deps.traceId, started_at: new Date().toISOString(),

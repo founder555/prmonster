@@ -107,8 +107,8 @@ async function wikidata(subj: PicSubject, name: string, qids: string[] = []): Pr
     if (!p18) continue;
     let basis: string | null = null; let why = "";
     const wiki = ent.sitelinks?.enwiki?.title ? `en.wikipedia.org/wiki/${String(ent.sitelinks.enwiki.title).replace(/ /g, "_")}` : null;
-    const anchorWiki = subj.anchor ? (() => { try { const u = new URL(subj.anchor!); return /(^|\.)wikipedia\.org$/.test(u.hostname) ? `en.wikipedia.org${decodeURIComponent(u.pathname)}` : null; } catch { return null; } })() : null;
-    if (wiki && anchorWiki && wiki.toLowerCase() === anchorWiki.toLowerCase()) { basis = "user_confirmed"; why = `Wikidata ${id} is the Wikipedia article the customer confirmed as them`; }
+    const anchorWikis = [subj.anchor, ...(subj.anchors ?? [])].filter(Boolean).map((a) => { try { const u = new URL(a!); return /(^|\.)wikipedia\.org$/.test(u.hostname) ? `en.wikipedia.org${decodeURIComponent(u.pathname)}`.toLowerCase() : null; } catch { return null; } }).filter(Boolean);
+    if (wiki && anchorWikis.includes(wiki.toLowerCase())) { basis = "user_confirmed"; why = `Wikidata ${id} is the Wikipedia article the customer confirmed as them`; }
     else if (qids.includes(id)) { basis = "links_to_site"; why = `Wikidata ${id} is linked from a catalogue entry that links to ${subj.host}`; }
     else if (subj.host && sites.includes(subj.host)) { basis = "links_to_site"; why = `Wikidata ${id} lists ${subj.host} as the official website`; }
     else if (sameName(label, name)) {

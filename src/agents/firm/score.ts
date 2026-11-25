@@ -1,5 +1,6 @@
 import type { Db } from "../../lib/db";
 import { isSocialUrl } from "./profiles";
+import { canonicalize } from "../sources";
 
 /**
  * Public-profile score (method "checks-2026-11-25"). Four dimensions of 25 points. Every point comes from a
@@ -18,11 +19,11 @@ const DAY = 864e5;
 export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const rows = await db.select<Ev>("evidence_items", `scan_id=eq.${scanId}&select=id,section,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,sources(url,domain,origin_class)&limit=1000`);
   // Platform profiles count only when identity-matched (same-site link, name plus location, or customer-confirmed).
-  const ok = rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake" && !(r.sources?.url && isSocialUrl(r.sources.url) && !r.identity_basis));
+  const ok = dedupeEvidence(rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake" && !(r.sources?.url && isSocialUrl(r.sources.url) && !r.identity_basis)));
   const by = (...secs: string[]) => ok.filter((r) => r.section && secs.includes(r.section));
   const customer = ok.filter((r) => r.origin === "customer_verbatim");
   const oc = (r: Ev) => r.sources?.origin_class ?? "unknown";
-  const domains = (xs: Ev[]) => [...new Set(xs.map((r) => r.sources?.domain).filter(Boolean))] as string[];
+  const domains = (xs: Ev[]) => [...new Set(xs.map((r) => (r.sources?.url ? canonicalize(r.sources.url).domain : r.sources?.domain)).filter(Boolean))] as string[];
   const recent = (xs: Ev[], days: number) => xs.filter((r) => r.published_at && Date.now() - Date.parse(r.published_at) < days * DAY);
   const ids = (xs: Ev[]) => xs.slice(0, 6).map((r) => r.id);
   const places = await db.select<{ category: string; readiness: string }>("opportunities", `scan_id=eq.${scanId}&select=category,readiness&limit=2000`);
@@ -75,4 +76,20 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const dimensions = { findability: dim(F), proof: dim(P), story: dim(S), authority: dim(A) };
   const total = dimensions.findability.score + dimensions.proof.score + dimensions.story.score + dimensions.authority.score;
   return { total, dimensions, checks_run: F.length + P.length + S.length + A.length, method: SCORE_METHOD };
+}
+
+/**
+ * One piece of evidence counts once (2026-11-26). Merged identities mean the same page can arrive under several URLs
+ * (en.m.wikipedia / en.wikipedia, cy.linkedin / linkedin) or the same passage under two profiles: the same canonical page in
+ * the same section, or the same passage in the same section, is kept once.
+ */
+export function dedupeEvidence<T extends { section: string | null; claim: string; supporting_passage: string | null; sources: { url: string } | null }>(rows: T[]): T[] {
+  const seen = new Set<string>(); const out: T[] = [];
+  const n = (x: string | null) => String(x ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
+  for (const r of rows) {
+    const p = n(r.supporting_passage ?? r.claim).slice(0, 200);
+    const keys = [...(r.sources?.url ? [`u|${canonicalize(r.sources.url).canonical}|${r.section}|${p.slice(0, 120)}`] : []), ...(p.length >= 40 ? [`p|${r.section}|${p}`] : [])];
+    if (keys.some((k) => seen.has(k))) continue; keys.forEach((k) => seen.add(k)); out.push(r);
+  }
+  return out;
 }

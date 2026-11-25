@@ -1,6 +1,7 @@
 import type { Db } from "../../lib/db";
 import type { Env } from "../../env";
 import { rankHeroes, type ImageFacts } from "../../lib/heroimg";
+import { canonicalize } from "../sources";
 import { CONFIRMED, pictureScore, subjectTypeOf, type SubjectType } from "./picture";
 
 /**
@@ -20,20 +21,22 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 export const isSocialUrl = (u: string) => { const h = hostOf(u); return !!h && SOCIAL_HOSTS.some((d) => h === d || h.endsWith(`.${d}`)); };
 export const platformOf = (u: string) => { const h = hostOf(u); for (const [p, ds] of Object.entries(PLATFORMS)) if (ds.some((d) => { const dh = d.split("/")[0]; return h === dh || h.endsWith(`.${dh}`); })) return p; return null; };
 
-export interface SubjectRef { name?: string | null; host?: string | null; anchor?: string | null; profile?: { regions?: string[]; entity_kind?: string } ; locations?: string[] }
+export interface SubjectRef { name?: string | null; host?: string | null; anchor?: string | null; anchors?: string[]; aliases?: string[]; profile?: { regions?: string[]; entity_kind?: string } ; locations?: string[] }
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
 /**
  * Identity match for a profile page (Sam, 2026-11-25): same-domain link, same name plus location, or user-confirmed.
- * Checked literally against the text actually read; returns the basis or null (null means drop it).
+ * Checked literally against the text actually read; returns the basis or null (null means drop it). A page the customer picked
+ * at the identity stop (any of them, 2026-11-26) is user_confirmed; the name check accepts the name variants they confirmed.
  */
 export function identityMatch(url: string, pageText: string, subj: SubjectRef): "links_to_site" | "name_and_location" | "user_confirmed" | null {
   const t = norm(pageText ?? "");
-  if (subj.anchor && hostOf(subj.anchor) && hostOf(subj.anchor) === hostOf(url) && new URL(subj.anchor).pathname.replace(/\/$/, "") === (() => { try { return new URL(url).pathname.replace(/\/$/, ""); } catch { return "#"; } })()) return "user_confirmed";
+  const canon = canonicalize(url).canonical;
+  if ([subj.anchor, ...(subj.anchors ?? [])].some((a) => a && canonicalize(a).canonical === canon)) return "user_confirmed";
   const host = (subj.host ?? "").toLowerCase().replace(/^www\./, "");
   if (host && host.includes(".") && t.includes(host)) return "links_to_site";
-  const name = norm(subj.name ?? "").trim();
+  const names = [norm(String(subj.name ?? "")).trim(), ...(subj.aliases ?? []).map((n) => norm(String(n ?? "")).trim()).filter((n) => n.includes(" "))].filter((n) => n.length >= 3);
   const places = [...(subj.profile?.regions ?? []), ...(subj.locations ?? [])].map((x) => norm(String(x)).trim()).filter((x) => x && x !== "global" && x.length >= 3);
-  if (name.length >= 3 && t.includes(name) && places.some((p) => t.includes(p))) return "name_and_location";
+  if (names.some((n) => t.includes(n) || t.includes(n.replace(/-/g, " "))) && places.some((p) => t.includes(p))) return "name_and_location";
   return null;
 }
 

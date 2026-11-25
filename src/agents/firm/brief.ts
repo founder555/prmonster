@@ -2,20 +2,20 @@ import type { Db } from "../../lib/db";
 import type { Llm } from "../../lib/llm";
 import { ROLES, assertOwns } from "../roles";
 import { SEGMENTS } from "./catalog";
-import { computeScore, type Score } from "./score";
+import { computeScore, dedupeEvidence, type Score } from "./score";
 import { PLANS } from "../strategy";
 import { heroDecision, isSocialUrl } from "./profiles";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
-export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string): Promise<Profile> {
+export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string, confirmed = false): Promise<Profile> {
   // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
   const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: { type: "object", additionalProperties: false,
     required: ["entity_kind", "segments", "topics", "regions", "one_line"], properties: {
       entity_kind: { type: "string", enum: ["company", "person", "project", "creative_work", "organisation", "unknown"] },
       segments: { type: "array", maxItems: 3, items: { type: "string", enum: [...SEGMENTS] } },
       topics: { type: "array", maxItems: 6, items: { type: "string" } }, regions: { type: "array", maxItems: 4, items: { type: "string" } }, one_line: { type: "string" } } },
-    messages: [{ role: "system", content: "Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual." },
+    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
   return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
@@ -53,11 +53,11 @@ const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile"
   earned_contributed: "Earned (contributed)", partner: "Partner or affiliated", unknown: "Unlabelled" };
 
 /** Brief Editor + composer: writes the diagnosis from the firm's findings and saves brief v3 (legacy keys kept). */
-export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subject: string; profile: Profile; ambiguous: boolean }) {
+export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subject: string; profile: Profile; ambiguous: boolean; identity?: string | null }) {
   assertOwns(ROLES.verbatim_editor, "briefs");
   const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&select=id,section,kind,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,found_by,sources(url,title,origin_class)&order=created_at.asc&limit=600`);
-  const good = ev.filter((e: any) => e.verification !== "contradicted" && e.entity_match !== "namesake" && (e.sources?.url || e.origin === "customer_verbatim")
-    && !(e.sources?.url && isSocialUrl(e.sources.url) && !e.identity_basis));
+  const good = dedupeEvidence(ev.filter((e: any) => e.verification !== "contradicted" && e.entity_match !== "namesake" && (e.sources?.url || e.origin === "customer_verbatim")
+    && !(e.sources?.url && isSocialUrl(e.sources.url) && !e.identity_basis)));
   const score: Score = await computeScore(db, scanId);
   const [prev] = await db.select<{ version: number }>("briefs", `scan_id=eq.${scanId}&select=version&order=version.desc&limit=1`);
   const version = (prev?.version ?? 0) + 1;
@@ -74,7 +74,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
     if (dom && seenPlace.has(k) && p.category !== "journalist") return false; seenPlace.add(k); return true;
   }).map((p: any) => ({ ...p, how_to: p.how_to ? String(p.how_to).replace(firstPerson, "$1").trim() : p.how_to, fit_reason: p.fit_reason ? String(p.fit_reason).replace(firstPerson, "$1").trim() : p.fit_reason }));
   const bank = await matchBank(db, ctx.profile);
-  const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=8`);
+  const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=neq.expired&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=8`);
   const board = await db.select<any>("agent_messages", `scan_id=eq.${scanId}&kind=in.(objection,question,finding)&select=from_agent,kind,body&order=id.desc&limit=25`);
   const tasks = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&select=agent,state,turns,round,result&limit=100`);
   const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
@@ -88,10 +88,17 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const placeLines = places.slice(0, 25).map((p: any) => `${p.id} | ${p.category} | ${p.name} | ${String(p.fit_reason ?? "").slice(0, 160)} | fit ${p.fit_score ?? "?"}`).join("\n");
   let ed: any = null; let editorError: string | null = null;
   try {
-    const ask = (alias: "smart" | "balanced") => llm.json<any>({ alias, schemaName: "brief_editor", maxTokens: 4000, timeoutMs: 150_000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
+    const ask = (alias: "smart" | "balanced" | "json") => llm.json<any>({ alias, schemaName: "brief_editor", maxTokens: 4000, timeoutMs: 150_000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
       { role: "system", content: "You are the Brief Editor at a PR firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles a journalist or editor could actually run, each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used." },
-      { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\nSCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
-    let r; try { r = await ask("smart"); } catch (e1) { console.error("editor_smart_failed", String(e1).slice(0, 300)); r = await ask("balanced"); }
+      { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\n${ctx.identity ? `${ctx.identity} Treat this as settled: do not question or mention whether it is them.\n` : ""}SCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
+    // Every route must return a whole verdict: smart, then balanced, then the json route; a repaired answer missing its headline counts as a failure.
+    const whole = (d: any) => d && typeof d.headline === "string" && d.headline.trim() && typeof d.summary === "string" && Array.isArray(d.holding_back);
+    let r: any = null; let lastErr: unknown = null;
+    for (const alias of ["smart", "balanced", "json"] as const) {
+      try { const x = await ask(alias as any); if (whole(x.data)) { r = x; break; } lastErr = new Error(`editor_incomplete_${alias}`); }
+      catch (e1) { if (e1 instanceof Error && e1.message.startsWith("llm_capped")) throw e1; lastErr = e1; console.error(`editor_${alias}_failed`, String(e1).slice(0, 300)); }
+    }
+    if (!r) throw lastErr ?? new Error("editor_failed");
     ed = r.data;
     ed.stories = (ed.stories ?? []).map((s: any) => ({ ...s, evidence_ids: (s.evidence_ids ?? []).filter((i: string) => evIds.has(i)) })).filter((s: any) => s.evidence_ids.length);
   } catch (e) { editorError = String(e).slice(0, 300); console.error("editor_failed", editorError); }
