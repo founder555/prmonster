@@ -36,9 +36,11 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const metrics = [...by("metric"), ...customer.filter((r) => /\d/.test(r.supporting_passage ?? r.claim))];
   const validation = by("validation").filter((r) => oc(r) !== "owned");
   const people = by("person");
-  const work = by("work", "metric", "validation", "timely");
+  // Audience figures read off platform profiles prove reach (numbers, profiles) but are not work, a story source or news.
+  const profileFigure = (r: Ev) => !!r.identity_basis && r.section === "metric" && oc(r) === "profile";
+  const work = by("work", "metric", "validation", "timely").filter((r) => !profileFigure(r));
   const identityLine = by("identity").find((r) => oc(r) === "owned");
-  const timely = [...recent(by("timely", "work", "coverage", "presence"), 120)];
+  const timely = [...recent(by("timely", "work", "coverage", "presence").filter((r) => !(r.identity_basis && oc(r) === "profile")), 120)];
   const journalists = by("journalist", "comparable");
 
   const c = (id: string, label: string, max: number, passed: boolean, points: number, detail: string, ev: Ev[], fix: string): Check =>
