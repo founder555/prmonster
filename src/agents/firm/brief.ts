@@ -9,13 +9,15 @@ import { heroDecision, isSocialUrl } from "./profiles";
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
 export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string): Promise<Profile> {
-  const r = await llm.json<Profile>({ alias: "balanced", schemaName: "subject_profile", maxTokens: 600, schema: { type: "object", additionalProperties: false,
+  // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
+  const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: { type: "object", additionalProperties: false,
     required: ["entity_kind", "segments", "topics", "regions", "one_line"], properties: {
       entity_kind: { type: "string", enum: ["company", "person", "project", "creative_work", "organisation", "unknown"] },
       segments: { type: "array", maxItems: 3, items: { type: "string", enum: [...SEGMENTS] } },
       topics: { type: "array", maxItems: 6, items: { type: "string" } }, regions: { type: "array", maxItems: 4, items: { type: "string" } }, one_line: { type: "string" } } },
     messages: [{ role: "system", content: "Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual." },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
+  let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
   return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
 }
 
