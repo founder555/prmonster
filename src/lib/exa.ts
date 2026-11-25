@@ -1,7 +1,7 @@
 import { BudgetGuard, EXA_PRICES, ProviderRejected } from "./budget";
 
 export interface ExaResult { url: string; title?: string | null; publishedDate?: string | null; author?: string | null; text?: string; highlights?: string[] }
-export interface ExaSearch { query: string; numResults?: number; type?: "auto" | "fast" | "deep"; category?: string; includeDomains?: string[]; excludeDomains?: string[]; text?: boolean; highlights?: boolean }
+export interface ExaSearch { query: string; numResults?: number; type?: "auto" | "fast" | "deep"; category?: string; includeDomains?: string[]; excludeDomains?: string[]; startPublishedDate?: string; text?: boolean; highlights?: boolean }
 
 /** Exa Search/Contents. Every call passes through the budget guard with a stable operation key. */
 export class Exa {
@@ -21,6 +21,7 @@ export class Exa {
       if (s.category) body.category = s.category;
       if (s.includeDomains) body.includeDomains = s.includeDomains;
       if (s.excludeDomains) body.excludeDomains = s.excludeDomains;
+      if (s.startPublishedDate) body.startPublishedDate = s.startPublishedDate;
       if (s.text || s.highlights) body.contents = { ...(s.text ? { text: { maxCharacters: 4000 } } : {}), ...(s.highlights ? { highlights: { numSentences: 3, highlightsPerUrl: 2 } } : {}) };
       const d = await this.post("/search", body);
       return { result: d.results ?? [], actualUsd: d.costDollars?.total, providerRequestId: d.requestId };

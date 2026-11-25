@@ -36,6 +36,8 @@ print(json.dumps(out))
 
 export interface BrowseResult { ok: boolean; blocked?: boolean; url: string; final_url?: string; status?: number; title?: string; text?: string; links?: { t: string; h: string }[]; forms?: unknown[]; error?: string }
 
+/** Once the sandbox network refuses the open web in this isolate, skip straight to the crawler for a while. */
+let webBlockedUntil = 0;
 export class Daytona {
   private sandbox: { id: string; proxy: string; token: string } | null = null;
   constructor(private key: string) {}
@@ -47,10 +49,9 @@ export class Daytona {
   /** Find or create the shared agent computer, start it if stopped, and install the browser on first use. */
   private async ensure() {
     if (this.sandbox) return this.sandbox;
-    const q = encodeURIComponent(JSON.stringify(LABEL));
-    const list = await this.api<{ items?: any[] } | any[]>(`/sandbox?labels=${q}`);
+    const list = await this.api<{ items?: any[] } | any[]>(`/sandbox?labels=${encodeURIComponent(JSON.stringify({ role: LABEL.role }))}`);
     const items: any[] = Array.isArray(list) ? list : list.items ?? [];
-    let sb = items.find((s) => s.labels?.role === LABEL.role && s.state !== "destroyed" && s.state !== "error");
+    let sb = items.find((s) => s.labels?.role === LABEL.role && s.labels?.app === LABEL.app && s.state !== "destroyed" && s.state !== "error");
     let fresh = false;
     if (!sb) { sb = await this.api<any>("/sandbox", { method: "POST", body: JSON.stringify({ snapshot: SNAPSHOT, labels: LABEL, autoStopInterval: 30, autoArchiveInterval: 10080 }) }); fresh = true; }
     if (sb.state !== "started") {
@@ -77,12 +78,13 @@ export class Daytona {
     return r.json() as Promise<{ exitCode: number; result: string }>;
   }
   async browse(url: string, maxChars = 10000): Promise<BrowseResult> {
+    if (Date.now() < webBlockedUntil) return { ok: false, blocked: true, url, error: "agent computer network restricted (Daytona tier)" };
     try {
       await this.ensure();
       const r = await this.exec(`python3 ~/pm/browse.py ${shq(url)} ${maxChars}`, 55);
       const line = String(r.result).trim().split("\n").pop() ?? "{}";
       const out = JSON.parse(line) as BrowseResult;
-      if (!out.ok && /ERR_CONNECTION_RESET|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED|ERR_TIMED_OUT|ERR_TUNNEL/i.test(out.error ?? "")) out.blocked = true;
+      if (!out.ok && /ERR_CONNECTION_RESET|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED|ERR_TIMED_OUT|ERR_TUNNEL/i.test(out.error ?? "")) { out.blocked = true; webBlockedUntil = Date.now() + 10 * 60_000; }
       return out;
     } catch (e) { return { ok: false, blocked: true, url, error: String(e).slice(0, 200) }; }
   }

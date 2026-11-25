@@ -12,4 +12,7 @@ export const EVENTS = {
   scanRequested: "prmonster/scan.requested",
   scanCancelled: "prmonster/scan.cancelled",
   identityProvided: "prmonster/scan.identity_provided",
+  answersProvided: "prmonster/scan.answers_provided",
+  agentRun: "prmonster/agent.run",
+  harvestRequested: "prmonster/harvest.requested",
 } as const;

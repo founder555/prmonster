@@ -1,0 +1,116 @@
+import type { Db } from "../../lib/db";
+import type { Llm } from "../../lib/llm";
+import { ROLES, assertOwns } from "../roles";
+import { SEGMENTS } from "./catalog";
+import { computeScore, type Score } from "./score";
+import { PLANS } from "../strategy";
+
+/** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
+export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
+export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string): Promise<Profile> {
+  const r = await llm.json<Profile>({ alias: "balanced", schemaName: "subject_profile", maxTokens: 600, schema: { type: "object", additionalProperties: false,
+    required: ["entity_kind", "segments", "topics", "regions", "one_line"], properties: {
+      entity_kind: { type: "string", enum: ["company", "person", "project", "creative_work", "organisation", "unknown"] },
+      segments: { type: "array", maxItems: 3, items: { type: "string", enum: [...SEGMENTS] } },
+      topics: { type: "array", maxItems: 6, items: { type: "string" } }, regions: { type: "array", maxItems: 4, items: { type: "string" } }, one_line: { type: "string" } } },
+    messages: [{ role: "system", content: "Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual." },
+      { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
+  return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
+}
+
+/** Place Bank match: every banked place whose segments or topics overlap the subject's, deduplicated by site. */
+export async function matchBank(db: Db, p: Profile) {
+  const segs = `{${p.segments.map((s) => `"${s}"`).join(",")}}`;
+  const tops = p.topics.length ? `{${p.topics.map((s) => `"${s.replace(/"/g, "")}"`).join(",")}}` : null;
+  const or = [`segments.ov.${segs}`, ...(tops ? [`audience_topics.ov.${tops}`] : [])].join(",");
+  const rows = await db.select<{ id: string; name: string; official_url: string; domain: string | null; category: string | null; channel_type: string; submission_kind: string; how_to: string | null;
+    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number }>("destinations",
+    `or=(${or})&do_not_misroute=eq.false&freshness_state=neq.dead&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched&limit=3000`);
+  const regionOk = (g: string[]) => !g?.length || g.includes("global") || g.some((x) => p.regions.some((r) => r.toLowerCase() === x.toLowerCase()));
+  const seen = new Set<string>(); const out: typeof rows = [];
+  for (const r of rows.sort((a, b) => (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
+    const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies)) continue; seen.add(k); out.push(r);
+  }
+  const byCategory: Record<string, number> = {}; for (const r of out) byCategory[r.category ?? r.channel_type] = (byCategory[r.category ?? r.channel_type] ?? 0) + 1;
+  return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out };
+}
+
+const EDITOR_SCHEMA = { type: "object", additionalProperties: false, required: ["headline", "summary", "stories", "holding_back", "first_move"], properties: {
+  headline: { type: "string" }, summary: { type: "string" },
+  stories: { type: "array", maxItems: 4, items: { type: "object", additionalProperties: false, required: ["title", "angle", "why_now", "evidence_ids", "fits"], properties: {
+    title: { type: "string" }, angle: { type: "string" }, why_now: { type: "string" }, evidence_ids: { type: "array", items: { type: "string" } }, fits: { type: "array", items: { type: "string" } } } } },
+  holding_back: { type: "array", maxItems: 6, items: { type: "object", additionalProperties: false, required: ["issue", "why", "fix", "dimension"], properties: {
+    issue: { type: "string" }, why: { type: "string" }, fix: { type: "string" }, dimension: { type: "string", enum: ["findability", "proof", "story", "authority"] } } } },
+  first_move: { type: "object", additionalProperties: false, required: ["action", "why", "minutes"], properties: { action: { type: "string" }, why: { type: "string" }, minutes: { type: "integer" } } },
+} } as const;
+
+const SECTION_OF: Record<string, string> = { identity: "identity", presence: "presence", listing: "presence", coverage: "coverage", quote: "coverage", work: "work", metric: "work", validation: "work",
+  person: "work", timely: "work", comparable: "comparables", journalist: "comparables" };
+const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile", directory: "Directory listing", paid: "Paid (press wire)", syndicated: "Syndicated", earned_reported: "Earned",
+  earned_contributed: "Earned (contributed)", partner: "Partner or affiliated", unknown: "Unlabelled" };
+
+/** Brief Editor + composer: writes the diagnosis from the firm's findings and saves brief v3 (legacy keys kept). */
+export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subject: string; profile: Profile; ambiguous: boolean }) {
+  assertOwns(ROLES.verbatim_editor, "briefs");
+  const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&select=id,section,kind,claim,supporting_passage,published_at,origin,verification,entity_match,found_by,sources(url,title,origin_class)&order=created_at.asc&limit=600`);
+  const good = ev.filter((e: any) => e.verification !== "contradicted" && e.entity_match !== "namesake" && (e.sources?.url || e.origin === "customer_verbatim"));
+  const score: Score = await computeScore(db, scanId);
+  const [prev] = await db.select<{ version: number }>("briefs", `scan_id=eq.${scanId}&select=version&order=version.desc&limit=1`);
+  const version = (prev?.version ?? 0) + 1;
+  await db.insert("scores", { scan_id: scanId, brief_version: version, total: score.total, dimensions: score.dimensions, method_version: score.method }, { upsertOn: "scan_id,brief_version" });
+  const places = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,name,url,category,fit_reason,how_to,fees,deadline_at,fit_score,critic_note,found_by,contact_route&order=fit_score.desc.nullslast,created_at.asc&limit=200`);
+  const bank = await matchBank(db, ctx.profile);
+  const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=8`);
+  const board = await db.select<any>("agent_messages", `scan_id=eq.${scanId}&kind=in.(objection,question,finding)&select=from_agent,kind,body&order=id.desc&limit=25`);
+  const tasks = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&select=agent,state,turns,round,result&limit=100`);
+  const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
+
+  const evIds = new Set(good.map((e: any) => e.id));
+  const evLines = good.slice(0, 70).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
+  const failing = Object.entries(score.dimensions).flatMap(([d, v]) => v.checks.filter((c) => !c.passed || c.points < c.max).map((c) => `${d}: ${c.label} (${c.points}/${c.max}) - ${c.detail}. Fix: ${c.fix}`)).join("\n");
+  const placeLines = places.slice(0, 25).map((p: any) => `${p.id} | ${p.category} | ${p.name} | ${String(p.fit_reason ?? "").slice(0, 160)} | fit ${p.fit_score ?? "?"}`).join("\n");
+  let ed: any = null;
+  try {
+    const r = await llm.json<any>({ alias: "smart", schemaName: "brief_editor", maxTokens: 3000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
+      { role: "system", content: "You are the Brief Editor at a PR firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles a journalist or editor could actually run, each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used." },
+      { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\nSCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
+    ed = r.data;
+    ed.stories = (ed.stories ?? []).map((s: any) => ({ ...s, evidence_ids: (s.evidence_ids ?? []).filter((i: string) => evIds.has(i)) })).filter((s: any) => s.evidence_ids.length);
+  } catch (e) { console.error("editor_failed", String(e).slice(0, 300)); }
+
+  const pick = (sec: string) => good.filter((e: any) => SECTION_OF[e.section ?? ""] === sec).map((e: any) => ({ evidence_id: e.id, claim: e.claim, passage: e.supporting_passage, url: e.sources?.url ?? null,
+    source_title: e.sources?.title ?? null, published_at: e.published_at, verification: e.verification, entity_match: e.entity_match, origin: e.sources?.origin_class ?? "unknown",
+    label: e.origin === "customer_verbatim" ? "Your answer" : LABEL[e.sources?.origin_class ?? "unknown"] ?? "Unlabelled", found_by: e.found_by, type: e.section }));
+  const sections = { identity: pick("identity"), presence: pick("presence"), coverage: pick("coverage"), work: pick("work"), comparables: pick("comparables"), route_evidence: [],
+    routes: places.slice(0, 20).map((p: any) => ({ opportunity_id: p.id, name: p.name, url: p.url, readiness: "research_candidate", note: p.critic_note ?? "Checked by the team; rules to be rechecked before any action." })) };
+  const shownPlaces = places.map((p: any) => ({ id: p.id, name: p.name, url: p.url, category: p.category, why: p.fit_reason, how_to: p.how_to, cost: p.fees, deadline: p.deadline_at,
+    fit_score: p.fit_score, critic: p.critic_note, found_by: p.found_by, proof_url: p.contact_route }));
+  const agentPlaceUrls = new Set(places.map((p: any) => p.url));
+  const bankExtra = bank.places.filter((b) => !agentPlaceUrls.has(b.official_url));
+  const firm = {
+    version, profile: ctx.profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
+    score: { total: score.total, method: score.method, checks_run: score.checks_run, dimensions: score.dimensions,
+      note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
+    questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer })),
+    stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
+    places: { matched_total: shownPlaces.length + bankExtra.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type)]),
+      team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
+    team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.map((t: any) => t.round ?? 0)) },
+    continuation: { plans: [PLANS.starter, PLANS.pro], terms: "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",
+      unlocks: ["We prepare and submit to every place that fits you, in your words.", "We pitch the reporters who cover your space, one by one, with your approval.", "We keep finding new places and recheck rules, fees and deadlines.", "You see every submission, every reply and every link where you were listed, featured or quoted."] },
+  };
+  // Legacy strategy keys so the existing pitch writer and /v3 keep working.
+  const topPlaces = places.filter((p: any) => (p.fit_score ?? 0) >= 3 || p.fit_score == null).slice(0, 5);
+  const strategy = { state: ed && (ed.stories ?? []).length ? "ready" : good.length ? "ready" : "not_enough_evidence", customer_type: ctx.profile.entity_kind === "person" ? "executive_professional" : "company_founder",
+    directions: (ed?.stories ?? []).map((s: any) => ({ headline: s.title, why: s.angle, evidence_ids: s.evidence_ids, question: s.why_now })),
+    destinations: topPlaces.map((p: any) => ({ name: p.name, url: p.url, channel_type: p.category, output_class: "unknown", fit_reason: p.fit_reason, evidence_ids: (ed?.stories?.[0]?.evidence_ids ?? []).slice(0, 2), missing_proof: p.critic_note ?? "", access: p.how_to ?? "", state: "candidate" })),
+    next_move: ed?.first_move ? { action: ed.first_move.action, why: ed.first_move.why } : null, route: null, continuation: firm.continuation };
+  const gotFindings = good.length;
+  const state = ctx.ambiguous ? "ambiguous" : gotFindings === 0 ? "sparse" : "complete";
+  const content = { schema_version: 3, subject: ctx.subject, sections, strategy, firm, checked: Object.fromEntries(tasks.map((t: any) => [t.agent, t.state === "done" ? "succeeded" : t.state])),
+    gaps: [], dedupe: { duplicates_removed: 0 },
+    disclaimers: ["Findings are what our team could verify from public sources, with links. Nothing here guarantees coverage or placement.", "An empty section means nothing was verified in this pass, not that nothing exists."] };
+  const [brief] = await db.insert<{ id: string }>("briefs", { scan_id: scanId, version, state, content, evidence_ids: good.map((e: any) => e.id) });
+  return { briefId: brief.id, version, state, score: score.total, places: firm.places.matched_total };
+}
+const countBy = (xs: (string | null)[]) => xs.reduce<Record<string, number>>((m, x) => { const k = x ?? "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {});

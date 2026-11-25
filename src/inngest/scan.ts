@@ -8,7 +8,7 @@ import { qualityGateAndBrief } from "../agents/quality";
 import { buildStrategy } from "../agents/strategy";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
-interface ScanRow { id: string; state: string; input_kind: "url" | "name" | "work"; input_normalized: string; input_raw: string; subject_id: string | null; trace_id: string; deadline_at: string }
+interface ScanRow { id: string; state: string; engine?: string; input_kind: "url" | "name" | "work"; input_normalized: string; input_raw: string; subject_id: string | null; trace_id: string; deadline_at: string }
 const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
 
 function deps(scanId: string, attempt: number, traceId: string) {
@@ -47,8 +47,9 @@ export const freeScan = inngest.createFunction(
 
     const subject = await step.run("intake", async () => {
       const { db } = deps(scanId, attempt, "");
-      const [scan] = await db.select<ScanRow>("scans", `id=eq.${scanId}&select=id,state,input_kind,input_normalized,input_raw,subject_id,trace_id,deadline_at`);
+      const [scan] = await db.select<ScanRow>("scans", `id=eq.${scanId}&select=id,state,engine,input_kind,input_normalized,input_raw,subject_id,trace_id,deadline_at`);
       if (!scan) return null;
+      if (scan.engine === "firm") return null; // run by the agent firm (firm.ts)
       if (TERMINAL.has(scan.state)) return null;
       const k = await killed(db);
       if (k) { await setState(db, scanId, "paused", "Scans are paused by an operator switch.", { pause_reason: `kill_switch:${k}` }); return null; }

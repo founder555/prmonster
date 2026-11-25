@@ -11,6 +11,7 @@ import { newToken, newTraceId, sha256Hex } from "../lib/crypto";
 import { parseScanInput } from "../lib/input";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
+import { firmFunctions } from "../inngest/firm";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
 type C = Context<{ Bindings: Env }>;
@@ -39,7 +40,7 @@ async function turnstileOk(c: C, token: string | undefined): Promise<boolean> {
 api.post("/scans", async (c) => {
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `scan:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
-  let body: { input?: unknown; turnstile_token?: string; country?: string };
+  let body: { input?: unknown; turnstile_token?: string; country?: string; engine?: string };
   try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
   if (!(await turnstileOk(c, body.turnstile_token))) return c.json({ error: "challenge_failed" }, 403, PRIVATE);
   const input = parseScanInput(body.input);
@@ -58,6 +59,9 @@ api.post("/scans", async (c) => {
     throw e;
   }
   if (!row.created) return c.json({ error: "duplicate_request", scan_id: row.scan_id, state: row.state }, 409, PRIVATE);
+  // Engine: the agent firm runs a scan when it is the default, or when an operator asks for it explicitly.
+  const firm = c.env.FIRM_DEFAULT === "true" || (body.engine === "firm" && (await debugOk(c)));
+  if (firm) await db.update("scans", `id=eq.${row.scan_id}`, { engine: "firm" });
   let dispatched = false;
   if (inngestReady(c.env)) {
     try { await inngest.send({ name: EVENTS.scanRequested, data: { scan_id: row.scan_id }, id: `scan-${row.scan_id}` }); dispatched = true;
@@ -267,7 +271,69 @@ api.post("/scans/:id/claim", async (c) => {
   }
 });
 
-const inngestHandler = serve({ client: inngest, functions });
+/** Operator-only: DEBUG_TOKEN (constant-time) or an active hashed key in ops_keys, sent as x-debug-token. */
+async function debugOk(c: C) {
+  const got = c.req.header("x-debug-token") ?? ""; if (got.length < 24) return false;
+  const want = c.env.DEBUG_TOKEN;
+  if (want && got.length === want.length) { let d = 0; for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ got.charCodeAt(i); if (d === 0) return true; }
+  const rows = await new Db(c.env).select<{ id: string }>("ops_keys", `key_hash=eq.${await sha256Hex(got)}&active=is.true&select=id`);
+  return rows.length > 0;
+}
+
+/** The team at work: tasks, latest reasoning steps and the board (for the live scan view and the brief's "work done"). */
+api.get("/scans/:id/team", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = a.scan.id;
+  const [tasks, steps, board] = await Promise.all([
+    a.db.select<any>("agent_tasks", `scan_id=eq.${id}&select=id,agent,state,round,turns,goal,result,created_by,created_at,finished_at&order=created_at.asc&limit=100`),
+    a.db.select<any>("agent_steps", `scan_id=eq.${id}&select=id,agent,turn,thought,tool,tool_input,created_at&order=id.desc&limit=60`),
+    a.db.select<any>("agent_messages", `scan_id=eq.${id}&select=id,from_agent,to_agent,kind,body,created_at&order=id.desc&limit=60`),
+  ]);
+  const clipS = (x: unknown, n: number) => String(x ?? "").slice(0, n);
+  return c.json({
+    tasks: tasks.map((t) => ({ id: t.id, agent: t.agent, state: t.state, round: t.round, turns: t.turns, goal: clipS(t.goal, 300), summary: clipS(t.result?.summary, 500), by: t.created_by })),
+    steps: steps.reverse().map((x) => ({ id: x.id, agent: x.agent, turn: x.turn, thought: clipS(x.thought, 300), tool: x.tool,
+      target: clipS(x.tool_input?.query ?? x.tool_input?.url ?? x.tool_input?.name ?? (x.tool_input?.urls ?? []).join(", "), 160), at: x.created_at })),
+    board: board.reverse().map((m) => ({ id: m.id, from: m.from_agent, to: m.to_agent, kind: m.kind, body: clipS(m.body, 600), at: m.created_at })),
+  }, 200, PRIVATE);
+});
+
+/** Questions only the customer can answer. Answering reruns the relevant work and rescores the brief. */
+api.get("/scans/:id/questions", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const qs = await a.db.select<any>("customer_questions", `scan_id=eq.${a.scan.id}&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=10`);
+  return c.json({ questions: qs }, 200, PRIVATE);
+});
+api.post("/scans/:id/answers", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  let body: { answers?: { id?: string; answer?: string }[] }; try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
+  const list = (body.answers ?? []).filter((x) => /^[0-9a-f-]{36}$/.test(String(x.id)) && String(x.answer ?? "").trim().length >= 1).slice(0, 6);
+  if (!list.length) return c.json({ error: "no_answers" }, 400, PRIVATE);
+  let n = 0;
+  for (const x of list) { const r = await a.db.update<any>("customer_questions", `id=eq.${x.id}&scan_id=eq.${a.scan.id}&state=eq.open`,
+    { answer: String(x.answer).trim().slice(0, 1000), answered_at: new Date().toISOString(), state: "answered" }); n += r.length; }
+  if (!n) return c.json({ error: "nothing_open" }, 409, PRIVATE);
+  if (!inngestReady(c.env)) return c.json({ error: "durable_engine_not_connected" }, 503, PRIVATE);
+  await inngest.send({ name: EVENTS.answersProvided, data: { scan_id: a.scan.id } });
+  return c.json({ ok: true, answered: n, rescoring: true }, 202, PRIVATE);
+});
+
+/** Operator: grow the Place Bank now, and read its size. */
+api.post("/ops/harvest", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const cells = Number(c.req.query("cells") ?? 4);
+  await inngest.send({ name: EVENTS.harvestRequested, data: { cells } });
+  return c.json({ ok: true, cells }, 202, PRIVATE);
+});
+api.get("/ops/bank", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const db = new Db(c.env);
+  const rows = await db.select<{ category: string | null; freshness_state: string; discovered_by: string | null }>("destinations", "select=category,freshness_state,discovered_by&limit=20000");
+  const by: Record<string, number> = {}; for (const r of rows) by[r.category ?? "seed"] = (by[r.category ?? "seed"] ?? 0) + 1;
+  return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester").length, by_category: by }, 200, PRIVATE);
+});
+
+const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions] });
 api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   if (!c.env.INNGEST_SIGNING_KEY && c.env.INNGEST_DEV !== "1") return c.json({ error: "durable_engine_not_connected", detail: "Set INNGEST_SIGNING_KEY and INNGEST_EVENT_KEY, then sync this URL in Inngest." }, 503);
   return inngestHandler(c);

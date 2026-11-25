@@ -12,6 +12,9 @@ export interface Env {
   INNGEST_BASE_URL?: string;
   TURNSTILE_SECRET_KEY?: string;       // Required before public launch (standing rule).
   PUBLIC_LAUNCH?: string;              // "true" => Turnstile becomes mandatory.
-  RESEND_API_KEY?: string;            // product + auth email via Resend
+  RESEND_API_KEY?: string;
+  DAYTONA_API_KEY?: string;           // agents' computer (Daytona sandbox)
+  DEBUG_TOKEN?: string;               // operator-only endpoints
+  FIRM_DEFAULT?: string;              // "true" => new scans run on the agent firm            // product + auth email via Resend
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
 }
