@@ -66,17 +66,18 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
 
   const evIds = new Set(good.map((e: any) => e.id));
-  const evLines = good.slice(0, 70).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
+  const evLines = good.slice(0, 50).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
   const failing = Object.entries(score.dimensions).flatMap(([d, v]) => v.checks.filter((c) => !c.passed || c.points < c.max).map((c) => `${d}: ${c.label} (${c.points}/${c.max}) - ${c.detail}. Fix: ${c.fix}`)).join("\n");
   const placeLines = places.slice(0, 25).map((p: any) => `${p.id} | ${p.category} | ${p.name} | ${String(p.fit_reason ?? "").slice(0, 160)} | fit ${p.fit_score ?? "?"}`).join("\n");
-  let ed: any = null;
+  let ed: any = null; let editorError: string | null = null;
   try {
-    const r = await llm.json<any>({ alias: "smart", schemaName: "brief_editor", maxTokens: 3000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
+    const ask = (alias: "smart" | "balanced") => llm.json<any>({ alias, schemaName: "brief_editor", maxTokens: 4000, timeoutMs: 150_000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
       { role: "system", content: "You are the Brief Editor at a PR firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles a journalist or editor could actually run, each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used." },
       { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\nSCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
+    let r; try { r = await ask("smart"); } catch (e1) { console.error("editor_smart_failed", String(e1).slice(0, 300)); r = await ask("balanced"); }
     ed = r.data;
     ed.stories = (ed.stories ?? []).map((s: any) => ({ ...s, evidence_ids: (s.evidence_ids ?? []).filter((i: string) => evIds.has(i)) })).filter((s: any) => s.evidence_ids.length);
-  } catch (e) { console.error("editor_failed", String(e).slice(0, 300)); }
+  } catch (e) { editorError = String(e).slice(0, 300); console.error("editor_failed", editorError); }
 
   const pick = (sec: string) => good.filter((e: any) => SECTION_OF[e.section ?? ""] === sec).map((e: any) => ({ evidence_id: e.id, claim: e.claim, passage: e.supporting_passage, url: e.sources?.url ?? null,
     source_title: e.sources?.title ?? null, published_at: e.published_at, verification: e.verification, entity_match: e.entity_match, origin: e.sources?.origin_class ?? "unknown",
@@ -88,14 +89,14 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const agentPlaceUrls = new Set(places.map((p: any) => p.url));
   const bankExtra = bank.places.filter((b) => !agentPlaceUrls.has(b.official_url));
   const firm = {
-    version, profile: ctx.profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
+    version, editor_error: editorError, profile: ctx.profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
     score: { total: score.total, method: score.method, checks_run: score.checks_run, dimensions: score.dimensions,
       note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
     questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer })),
     stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
     places: { matched_total: shownPlaces.length + bankExtra.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type)]),
       team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
-    team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.map((t: any) => t.round ?? 0)) },
+    team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.filter((t: any) => (t.round ?? 0) < 9).map((t: any) => t.round ?? 0)) },
     continuation: { plans: [PLANS.starter, PLANS.pro], terms: "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",
       unlocks: ["We prepare and submit to every place that fits you, in your words.", "We pitch the reporters who cover your space, one by one, with your approval.", "We keep finding new places and recheck rules, fees and deadlines.", "You see every submission, every reply and every link where you were listed, featured or quoted."] },
   };

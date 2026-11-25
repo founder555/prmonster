@@ -12,6 +12,7 @@ import { parseScanInput } from "../lib/input";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
 import { firmFunctions } from "../inngest/firm";
+import { composeBrief } from "../agents/firm/brief";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
 type C = Context<{ Bindings: Env }>;
@@ -331,6 +332,18 @@ api.get("/ops/bank", async (c) => {
   const rows = await db.select<{ category: string | null; freshness_state: string; discovered_by: string | null }>("destinations", "select=category,freshness_state,discovered_by&limit=20000");
   const by: Record<string, number> = {}; for (const r of rows) by[r.category ?? "seed"] = (by[r.category ?? "seed"] ?? 0) + 1;
   return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester").length, by_category: by }, 200, PRIVATE);
+});
+
+/** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). */
+api.post("/ops/recompose/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
+  if (!b?.content?.firm?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
+  const r = await composeBrief(db, makeLlm(c.env), id, { subject: b.content.subject, profile: b.content.firm.profile, ambiguous: false });
+  const [nb] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`);
+  return c.json({ ...r, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null }, 200, PRIVATE);
 });
 
 const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions] });

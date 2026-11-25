@@ -3,7 +3,7 @@ import type { Env } from "../env";
 /** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
 export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto";
 export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
-export interface JsonRequest { alias: Alias; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; maxTokens?: number; neverDowngrade?: boolean }
+export interface JsonRequest { alias: Alias; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; maxTokens?: number; neverDowngrade?: boolean; timeoutMs?: number }
 export interface LlmResult<T> { data: T; model: string | null; downgraded: boolean }
 export class LlmNotConfigured extends Error { constructor() { super("starouter_not_configured"); } }
 
@@ -16,7 +16,7 @@ export class StaRouter implements Llm {
   readonly configured = true;
   constructor(private key: string, private base = "https://starouter.lovable.app/api/public/v1", private timeoutMs = 45_000) {}
   async json<T>(req: JsonRequest): Promise<LlmResult<T>> {
-    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), req.timeoutMs ?? this.timeoutMs);
     try {
       const r = await fetch(`${this.base}/chat/completions`, {
         method: "POST", signal: ctrl.signal,

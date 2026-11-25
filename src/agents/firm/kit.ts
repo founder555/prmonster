@@ -77,7 +77,7 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     router: ({ network: n, callCount }) => { n.state.data.iter = callCount; return n.state.data.done || callCount >= task.max_turns ? undefined : agent; },
   });
   await network.run(`Begin: ${task.goal}`);
-  const data = network.state.data;
+  const data = network.state.data; data.iter = Math.max(data.iter, (network.state as any).results?.length ?? 0);
   const summary = data.summary ?? "Stopped at the step limit before calling finish.";
   await step.run("close-task", () => closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls));
   return { summary, turns: data.iter, calls: data.calls };

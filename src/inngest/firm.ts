@@ -79,7 +79,14 @@ async function teamPhase(step: any, scanId: string, subject: any, profile: Profi
     const tasks: string[] = await step.run(`${opts.label}tasks-r${round}`, async () => {
       const { db } = deps("exa:free_scan", scanId);
       const rows = await db.select<{ id: string }>("agent_tasks", `scan_id=eq.${scanId}&round=eq.${round}&created_by=eq.chief_of_staff&state=eq.queued&select=id`);
-      if (rows.length || round > 1) return rows.map((r) => r.id);
+      if (round > 1) return rows.map((r) => r.id);
+      // Round 1: the chief shapes the goals, but the core bench always runs so every brief rests on the same evidence base.
+      if (rows.length) {
+        const ids = rows.map((r) => r.id);
+        const have = new Set((await db.select<{ agent: string }>("agent_tasks", `scan_id=eq.${scanId}&round=eq.1&created_by=eq.chief_of_staff&select=agent`)).map((r) => r.agent));
+        for (const a of SCOUTS) if (!have.has(a)) ids.push(await newTask(db, scanId, a, `Research ${subject.name ?? subject.input} (${profile.one_line}) for your mission. Segments: ${profile.segments.join(", ")}. Topics: ${profile.topics.join(", ")}. Regions: ${profile.regions.join(", ")}.`, round, "chief_of_staff", null, { ...subject, profile }));
+        return ids;
+      }
       // The chief must not leave the client unresearched: fall back to the full specialist bench.
       const ids: string[] = [];
       for (const a of SCOUTS) ids.push(await newTask(db, scanId, a, `Research ${subject.name ?? subject.input} (${profile.one_line}) for your mission. Segments: ${profile.segments.join(", ")}. Topics: ${profile.topics.join(", ")}. Regions: ${profile.regions.join(", ")}.`, round, "chief_of_staff", null, { ...subject, profile }));
