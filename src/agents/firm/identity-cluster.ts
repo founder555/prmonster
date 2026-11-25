@@ -83,6 +83,12 @@ export function clusterIdentities(raw: RawIdentity[], max = 5, prefer?: string |
     if (br === "same" && (nr === "same" || org || place)) { union(i, j, `same name and birth year ${yearOf(a.born)}`); continue; }
     if (org) { union(i, j, `${nr === "same" ? "same name" : "name variant"} at ${String(a.org).slice(0, 40)}`); continue; }
     if (place && role) { union(i, j, `${nr === "same" ? "same name" : "name variant"}, same role and place`); continue; }
+    // One page names the other's organisation (their company, club or project), e.g. a GitHub profile listing the startup's repos.
+    const orgIn = (x: typeof a, y: typeof a) => { const ow = words(x.org).filter((w) => w.length >= 4); const hay = ` ${words(`${y.what} ${y.role} ${y.org}`).join(" ")} ${y.txt.replace(/[^a-z0-9]+/g, " ")} `; return ow.length > 0 && ow.some((w) => hay.includes(` ${w} `)); };
+    if (orgIn(a, b) || orgIn(b, a)) { union(i, j, `${nr === "same" ? "same name" : "name variant"}, the same organisation named on both`); continue; }
+    // The same organisation or product described the same way on two sites.
+    const wa = new Set(words(a.what)), wb = new Set(words(b.what)); const shared = [...wa].filter((w) => wb.has(w)).length;
+    if (nr === "same" && shared >= 4 && shared / Math.min(wa.size, wb.size) >= 0.6) { union(i, j, "same name and description"); continue; }
     // The model's same_as hint only confirms a same-name pair that shares some context; it never merges on its own.
     if (nr === "same" && (place || role) && (a.same_as === j || b.same_as === i)) union(i, j, "same name, shared context");
   }

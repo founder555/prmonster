@@ -8,7 +8,7 @@ import { runDesk, type Subject } from "../agents/desk";
 import { FREE_SCAN_DESKS } from "../agents/desks";
 import { buildPitch } from "../agents/pitch";
 import { AGENTS, SCOUTS } from "../agents/firm/catalog";
-import { post, type TaskRow } from "../agents/firm/runtime";
+import { asksIdentity, post, type TaskRow } from "../agents/firm/runtime";
 import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
@@ -279,6 +279,9 @@ export const firmScan = inngest.createFunction(
           await db.update("hero_candidates", `scan_id=eq.${scanId}&match_basis=eq.pending_user`, { rejected_reason: "not_you", checked_at: new Date().toISOString() });
           if (s.subjectId) await db.update("subjects", `id=eq.${s.subjectId}`, { aliases: [...new Set([...(s.name ? [s.name] : []), ...aliases])].slice(0, 12) });
           await scanEvent(db, scanId, "progress", "identity_confirmed", picked.length > 1 ? `You confirmed ${picked.length} of the matches are you` : "You confirmed who you are", confirmed as any);
+          // The pre-pick note ("several people share this name") is settled now: say so where the team reads it.
+          const pre = await db.select<{ id: number; body: string }>("agent_messages", `scan_id=eq.${scanId}&from_agent=eq.identity_verifier&select=id,body&limit=5`);
+          for (const m of pre) if (/Several different people|Identity ambiguous|No owned site anchors/.test(m.body) && !m.body.includes("RESOLVED")) await db.update("agent_messages", `id=eq.${m.id}`, { body: `RESOLVED: the customer confirmed who they are (see the next finding). Before the pick: ${m.body}`.slice(0, 4000) });
           await post(db, scanId, null, "identity_verifier", "finding", `${confirmedLine(confirmed)} Never ask the customer to confirm who they are again.`);
           await setState(db, scanId, "running", "Thanks. Continuing with what you picked."); });
         const conf = await step.run("identity-confirmed", async () => { const d = deps("exa:free_scan", scanId);
@@ -490,4 +493,41 @@ export const pictureRefresh = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh];
+
+/**
+ * Operator rewrite of a firm brief from the team's existing findings (POST /api/ops/recompose/:id), in steps so each stays
+ * inside the Worker's per-request subrequest limit. reclassify: classify again from the CONFIRMED identity and retire any
+ * open question that asks the customer to confirm who they are.
+ */
+export const firmRecompose = inngest.createFunction(
+  { id: "firm-recompose", name: "Recompose a brief", retries: 1, concurrency: [{ limit: 1, key: "event.data.scan_id" }], timeouts: { finish: "20m" }, triggers: [{ event: EVENTS.recomposeRequested }] },
+  async ({ event, step }) => {
+    const { scan_id: scanId, reclassify } = event.data as { scan_id: string; reclassify?: boolean };
+    const ctx = await step.run("load", async () => { const { db, llm } = deps("exa:free_scan", scanId, "compose");
+      const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=content&order=version.desc&limit=1`);
+      if (!b?.content?.firm?.profile) return null;
+      const confirmed = await loadConfirmedIdentity(db, scanId);
+      let profile = b.content.firm.profile; let expired = 0;
+      if (reclassify && confirmed) {
+        const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&section=in.(identity,person,presence,work)&verification=neq.contradicted&entity_match=neq.namesake&select=claim,supporting_passage,sources(url)&order=created_at.asc&limit=30`);
+        const [scan] = await db.select<any>("scans", `id=eq.${scanId}&select=input_normalized`);
+        profile = await classifySubject(llm, scan?.input_normalized ?? b.content.subject, b.content.subject, `${confirmedLine(confirmed)}\n${ev.map((e: any) => `${String(e.claim).slice(0, 200)} | "${String(e.supporting_passage ?? "").slice(0, 160)}" | ${e.sources?.url ?? ""}`).join("\n")}`, true);
+        const open = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=eq.open&select=id,question`);
+        for (const q of open) if (asksIdentity(q.question, [b.content.subject, ...confirmed.aliases, ...confirmed.names])) { await db.update("customer_questions", `id=eq.${q.id}`, { state: "expired" }); expired++; }
+      }
+      return { subject: b.content.subject as string, profile, pitch: b.content.pitch ?? null, identity: confirmed ? confirmedLine(confirmed) : null, expired };
+    });
+    if (!ctx) return { error: "not_a_firm_brief" };
+    const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
+      const r = await composeBrief(d.db, d.llm, scanId, { subject: ctx.subject, profile: ctx.profile, ambiguous: false, identity: ctx.identity });
+      if (ctx.pitch) { const [cur] = await d.db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await d.db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: ctx.pitch } }); }
+      return r; });
+    const copy = await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId, "compose");
+      try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { return { error: String(e).slice(0, 300) }; } });
+    await step.run("done", async () => { const { db } = deps("exa:free_scan", scanId);
+      await scanEvent(db, scanId, "progress", "recompose", "Brief rewritten from the team's findings", { brief_id: brief.briefId, version: brief.version, score: brief.score, reclassified: !!reclassify, questions_expired: ctx.expired }); });
+    return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy };
+  },
+);
+
+export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose];

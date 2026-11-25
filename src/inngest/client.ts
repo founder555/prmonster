@@ -16,4 +16,5 @@ export const EVENTS = {
   agentRun: "prmonster/agent.run",
   harvestRequested: "prmonster/harvest.requested",
   pictureRequested: "prmonster/picture.requested",
+  recomposeRequested: "prmonster/brief.recompose_requested",
 } as const;

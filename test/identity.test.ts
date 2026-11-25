@@ -49,3 +49,12 @@ const dd = dedupeEvidence([ev("https://en.m.wikipedia.org/wiki/X", "presence", "
   ev("https://cy.linkedin.com/in/samuel-adu", "presence", "Founder at Aloya, building travel software in Nicosia"), ev("https://www.linkedin.com/in/samuel-adu/", "presence", "Founder at Aloya, building travel software in Nicosia"),
   ev("https://a.com/1", "work", "Built the first booking engine for Cyprus agencies in 2025"), ev("https://a.com/1", "metric", "Built the first booking engine for Cyprus agencies in 2025")]);
 assert.equal(dd.length, 4); console.log("dedupe ok");
+// 95b86f87 (Sam's live scan): the product on two sites is one option; his GitHub joins him through the organisation it names.
+const live = clusterIdentities([
+  { url: "https://samueladuberekorang.link/", name: "Samuel Adu-Berekorang", what: "Self-taught developer working in AI and Web3.", role: "developer, founder", org: "StaUniverse; StaNetwork; StaGreen", place: "" },
+  { url: "https://dreyv.com/about", name: "dreyv", what: "Non-custodial treasury workspace for teams on Solana.", role: "", org: "", place: "" },
+  { url: "https://github.com/programmeradu", name: "Samuel Adu-Berekorang", what: "GitHub user with repositories including StaGreen.", role: "developer", org: "", place: "" },
+  { url: "https://app.foundance.org/projects/12619", name: "dreyv", what: "Non-custodial treasury workspace for teams on Solana.", role: "", org: "", place: "" },
+], 5, "Samuel Adu-Berekorang");
+assert.equal(live.length, 2, JSON.stringify(live.map((o) => [o.name, o.urls, o.why])));
+console.log("live cluster ok", live.map((o) => `${o.name} [${o.members}] ${o.why.join("; ")}`));

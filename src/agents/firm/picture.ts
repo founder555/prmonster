@@ -288,7 +288,10 @@ export async function checkImages(db: Db, llm: Llm, subj: PicSubject, opts: { id
   const passed: any[] = []; const report: string[] = [];
   await Promise.all(rows.map(async (r) => {
     const f = r.width && r.height ? { url: r.url, width: r.width, height: r.height } : ((await probeImage(r.url, 8000)) ?? { url: r.url });
-    const v = judgeHero(f);
+    let v = judgeHero(f);
+    // Profile photos and portraits are often 300-600 px squares: the size rule is for site images and logos. Let the vision check
+    // decide whether a smaller square is a real photo of a person (it still must not be an icon or a logo by name or format).
+    if (!v.ok && ["too_small", "square_icon"].includes(v.reason) && ["profile_image", "portrait"].includes(r.kind) && Math.min(f.width ?? 0, f.height ?? 0) >= 240) v = { ...v, ok: true, reason: "small_portrait" };
     if (!v.ok) { await db.update("hero_candidates", `id=eq.${r.id}`, { checked_at: new Date().toISOString(), rejected_reason: v.reason, width: f.width ?? null, height: f.height ?? null }); report.push(`${r.id.slice(0, 8)} refused: ${v.reason}`); return; }
     const fit = frameArea(f.width!, f.height!) / (f.width! * f.height!);
     passed.push({ ...r, width: f.width, height: f.height, frame_fit: Math.round(fit * 100) / 100 });

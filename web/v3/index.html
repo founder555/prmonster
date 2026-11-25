@@ -304,18 +304,26 @@ img { display: block; max-width: 100%; }
 .idf { margin-top: 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .idf .btn:disabled { background: #e9e6e1; color: #8a8782; cursor: default; }
 .idf__n { margin: 0; color: var(--muted); }
-.idf__alt { margin-top: 10px; display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+.idf__alt { margin-top: 10px; display: flex; column-gap: 28px; row-gap: 0; flex-wrap: wrap; align-items: center; }
+.idf__alt .tlink { display: inline-flex; align-items: center; min-height: 44px; line-height: 1.4; }
+.idc__s { overflow-wrap: break-word; word-break: normal; }
+/* Step bar centred at every width (Sam, 2026-11-25), one line on narrow phones as on Confirm. */
+.lv .steps { justify-content: center; }
+@media (max-width: 700px) { #navr .s.m { display: none; } }
+@media (max-width: 380px) { .lv .steps { flex-wrap: nowrap; column-gap: 12px; font-size: 13px; white-space: nowrap; } .lv .steps li { gap: 6px; } }
 .idn { margin-top: 12px; }
 .idn form { margin: 4px 0 6px; }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 @media (max-width: 760px) {
   .idv__col { margin-top: 28px; }
   .idl { margin-top: 24px; gap: 10px; }
-  .idc { grid-template-columns: 44px minmax(0, 1fr) 22px; column-gap: 12px; padding: 14px; }
+  /* Narrow screens: the tick sits in the top corner so the text gets the width; the picture aligns with the name. */
+  .idc { position: relative; grid-template-columns: 44px minmax(0, 1fr); align-items: start; column-gap: 12px; padding: 14px 44px 14px 14px; }
   .idc__ph, .idc__ph .fav { width: 44px; height: 44px; }
-  .is-photo .idc { grid-template-columns: 72px minmax(0, 1fr) 22px; }
+  .is-photo .idc { grid-template-columns: 72px minmax(0, 1fr); }
   .is-photo .idc__ph { width: 72px; height: 72px; }
-  .tick { width: 22px; height: 22px; }
+  .tick { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; }
+  .idc__tx { padding-top: 1px; }
   .idf .btn { width: 100%; }
   .idf { gap: 10px; }
 }

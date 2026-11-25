@@ -16,9 +16,7 @@ import { firmFunctions } from "../inngest/firm";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
-import { classifySubject, composeBrief } from "../agents/firm/brief";
-import { confirmedLine, loadConfirmedIdentity } from "../inngest/firm";
-import { asksIdentity } from "../agents/firm/runtime";
+import { composeBrief } from "../agents/firm/brief";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { Exa } from "../lib/exa";
@@ -448,30 +446,12 @@ api.get("/ops/starouter/models", async (c) => {
   return c.json({ status: r.status, models, probe }, 200, PRIVATE);
 });
 
-/** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). */
+/** Operator: rewrite a firm brief from the team's existing findings (new version; no new research). Runs on Inngest (firm-recompose). ?reclassify=1 re-derives the profile from the confirmed identity. */
 api.post("/ops/recompose/:id", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
-  const db = new Db(c.env);
-  const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
-  if (!b?.content?.firm?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
-  const llm = makeLlm(c.env, new LlmMeter(db, id, "compose"));
-  // ?reclassify=1: classify again from the CONFIRMED identity (the pick at the identity stop) and retire questions that ask them to confirm it.
-  const confirmed = await loadConfirmedIdentity(db, id);
-  let profile = b.content.firm.profile; let expired = 0;
-  if (c.req.query("reclassify") && confirmed) {
-    const ev = await db.select<any>("evidence_items", `scan_id=eq.${id}&section=in.(identity,person,presence,work)&verification=neq.contradicted&entity_match=neq.namesake&select=claim,supporting_passage,sources(url)&order=created_at.asc&limit=30`);
-    const [scan] = await db.select<any>("scans", `id=eq.${id}&select=input_normalized,input_raw`);
-    profile = await classifySubject(llm, scan?.input_normalized ?? b.content.subject, b.content.subject, `${confirmedLine(confirmed)}\n${ev.map((e: any) => `${String(e.claim).slice(0, 200)} | "${String(e.supporting_passage ?? "").slice(0, 160)}" | ${e.sources?.url ?? ""}`).join("\n")}`, true);
-    const open = await db.select<any>("customer_questions", `scan_id=eq.${id}&state=eq.open&select=id,question`);
-    for (const q of open) if (asksIdentity(q.question, [b.content.subject, ...confirmed.aliases, ...confirmed.names])) { await db.update("customer_questions", `id=eq.${q.id}`, { state: "expired" }); expired++; }
-  }
-  const r = await composeBrief(db, llm, id, { subject: b.content.subject, profile, ambiguous: false, identity: confirmed ? confirmedLine(confirmed) : null });
-  // The latest pitch draft carries over so the Copy Desk edits it with the rest of the brief.
-  if (b.content.pitch) { const [cur] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: b.content.pitch } }); }
-  let copy: unknown = null; try { copy = await runCopyDesk(db, llm, id, r.briefId); } catch (e) { copy = { error: String(e).slice(0, 300) }; }
-  const [nb] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`);
-  return c.json({ ...r, copy_desk: copy, editor_error: nb?.content?.firm?.editor_error ?? null, headline: nb?.content?.firm?.headline ?? null, profile, questions_expired: expired, confirmed: confirmed ? confirmedLine(confirmed) : null }, 200, PRIVATE);
+  const ids = await inngest.send({ name: EVENTS.recomposeRequested, data: { scan_id: id, reclassify: !!c.req.query("reclassify") } });
+  return c.json({ ok: true, event: ids }, 202, PRIVATE);
 });
 
 /**
