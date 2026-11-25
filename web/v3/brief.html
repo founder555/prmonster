@@ -249,6 +249,7 @@ function applyScore(nb) {
     li.querySelector('.br i').style.setProperty('--f', (x.score / (x.max || 25)).toFixed(3)); li.querySelector('.dv').textContent = x.score; li.querySelector('.num').setAttribute('aria-label', x.score + ' of ' + x.max);
     li.querySelector('.tpp').innerHTML = (x.checks || []).map(function (c) { return '<span class="tl"><span class="w">' + c.points + '</span><span class="m"> of ' + c.max + '</span> ' + esc(c.label) + '</span>'; }).join('');
     if (x.score !== ((CUR.score.dimensions[k] || {}).score)) { li.classList.add('pulse'); setTimeout(function () { li.classList.remove('pulse'); }, 1800); } });
+  var sm = $('.c-sum'); if (sm && nb.summary && nb.summary !== CUR.summary) sm.textContent = nb.summary;
   CUR = nb;
 }
 /** Polls for the rescored brief: every 5s for two minutes, then quietly every 30s while the page is open (up to 20 minutes). */
@@ -361,7 +362,7 @@ function render(B) {
     '</div><div class="cr"><div class="c-fig rise">' + HERO + '</div><div class="c-sc rise">' + SCORE + "</div></div></section>";
   // ---- dossier: what's holding you back
   var fx = (B.fixes || []).map(function (f) { return '<li class="fd"><h3 class="w">' + esc(f.issue) + '</h3><p class="bd">' + esc(f.why) + "</p>" +
-    '<details><summary class="s"><span class="lnk">The fix</span><span class="m"> \u00b7 ' + (DIMN[f.dimension] || "") + '</span></summary><p class="bd">' + esc(f.fix) + "</p></details></li>"; }).join("");
+    '<details><summary class="s"><span class="lnk">The fix</span><span class="m">\u00a0\u00b7 ' + (DIMN[f.dimension] || "") + '</span></summary><p class="bd">' + esc(f.fix) + "</p></details></li>"; }).join("");
   var FM = B.first_move, FMP = B.first_move_place;
   var FMV = FM ? '<div class="fmv"><p class="w">Your first move: ' + esc(String(FM.action).replace(/\.$/, "")) + ". " + (FMP ? sources(placeSrc(FMP)) : "") + "</p>" +
     '<p class="bd">' + esc(FM.why) + (FM.minutes ? ' <span class="m">About ' + FM.minutes + " minutes.</span>" : "") + "</p></div>" : "";
