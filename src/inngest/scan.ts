@@ -2,6 +2,7 @@ import { BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
 import { Exa } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
+import { LlmMeter } from "../lib/meter";
 import { runDesk, type DeskOutput, type Subject } from "../agents/desk";
 import { FREE_SCAN_DESKS, PARALLEL_DESKS } from "../agents/desks";
 import { qualityGateAndBrief } from "../agents/quality";
@@ -14,7 +15,7 @@ const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expire
 function deps(scanId: string, attempt: number, traceId: string) {
   const env = getRuntimeEnv(); const db = new Db(env);
   const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", scanId), env.EXA_BASE_URL || undefined) : null;
-  return { db, exa, llm: makeLlm(env), attempt, traceId };
+  return { db, exa, llm: makeLlm(env, new LlmMeter(db, scanId, "agent")), attempt, traceId };
 }
 async function killed(db: Db): Promise<string | null> {
   const k = await db.select<{ scope: string; key: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(free_scan,exa)))&select=scope,key");

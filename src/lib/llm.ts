@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { LlmCapped, usageOf, type LlmMeter } from "./meter";
 
 /** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
 export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto";
@@ -14,8 +15,10 @@ export interface Llm {
 
 export class StaRouter implements Llm {
   readonly configured = true;
-  constructor(private key: string, private base = "https://starouter.lovable.app/api/public/v1", private timeoutMs = 45_000) {}
+  constructor(private key: string, private base = "https://starouter.lovable.app/api/public/v1", private timeoutMs = 45_000, readonly meter: LlmMeter | null = null) {}
   async json<T>(req: JsonRequest): Promise<LlmResult<T>> {
+    // Every call is counted (and capped) per scan and per day before it goes out; tokens are recorded from usage after.
+    if (this.meter) { const g = await this.meter.gate(); if (!g.ok) throw new LlmCapped(g.reason); }
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), req.timeoutMs ?? this.timeoutMs);
     try {
       const r = await fetch(`${this.base}/chat/completions`, {
@@ -27,7 +30,8 @@ export class StaRouter implements Llm {
         }),
       });
       if (!r.ok) throw new Error(`starouter_${r.status}`);
-      const body = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+      const body = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: unknown };
+      if (this.meter) { const u = usageOf(body); await this.meter.tokens(u.prompt, u.completion); }
       const content = body.choices?.[0]?.message?.content;
       if (!content) throw new Error("starouter_empty");
       return { data: JSON.parse(content) as T, model: r.headers.get("x-starouter-model"), downgraded: r.headers.get("x-starouter-downgraded") === "true" };
@@ -41,6 +45,6 @@ export class NullLlm implements Llm {
   async json<T>(): Promise<LlmResult<T>> { throw new LlmNotConfigured(); }
 }
 
-export function makeLlm(env: Env): Llm {
-  return env.STAROUTER_API_KEY ? new StaRouter(env.STAROUTER_API_KEY, env.STAROUTER_BASE_URL || undefined) : new NullLlm();
+export function makeLlm(env: Env, meter: LlmMeter | null = null): Llm {
+  return env.STAROUTER_API_KEY ? new StaRouter(env.STAROUTER_API_KEY, env.STAROUTER_BASE_URL || undefined, undefined, meter) : new NullLlm();
 }

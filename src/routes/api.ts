@@ -1,4 +1,5 @@
 import { makeLlm } from "../lib/llm";
+import { LlmMeter } from "../lib/meter";
 import { buildStrategy } from "../agents/strategy";
 import { buildArtifact } from "../agents/artifact";
 import { buildPitch, cleanAnswers } from "../agents/pitch";
@@ -255,7 +256,7 @@ api.post("/scans/:id/strategy", async (c) => {
   const db = new Db(c.env);
   const [b] = await db.select<{ id: string }>("briefs", `scan_id=eq.${c.req.param("id")}&select=id&order=version.desc&limit=1`);
   if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
-  const r = await buildStrategy(db, makeLlm(c.env), b.id);
+  const r = await buildStrategy(db, makeLlm(c.env, new LlmMeter(db, c.req.param("id"), "compose")), b.id);
   return c.json(r, r.ok ? 200 : 502, PRIVATE);
 });
 api.post("/scans/:id/direction", async (c) => {
@@ -266,7 +267,7 @@ api.post("/scans/:id/direction", async (c) => {
   const index = Number(body.index ?? 0); if (index !== 0) return c.json({ error: "upgrade_required" }, 402, PRIVATE); // free tier: first angle only
   const [b] = await a.db.select<{ id: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id&order=version.desc&limit=1`);
   if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
-  const r = await buildArtifact(a.db, makeLlm(c.env), b.id, index);
+  const r = await buildArtifact(a.db, makeLlm(c.env, new LlmMeter(a.db, c.req.param("id"), "compose")), b.id, index);
   return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
 });
 api.post("/scans/:id/pitch", async (c) => {
@@ -277,7 +278,7 @@ api.post("/scans/:id/pitch", async (c) => {
   const index = Number(body.index ?? 0); if (index !== 0) return c.json({ error: "upgrade_required" }, 402, PRIVATE); // free tier: first destination only
   const [b] = await a.db.select<{ id: string }>("briefs", `scan_id=eq.${a.scan.id}&select=id&order=version.desc&limit=1`);
   if (!b) return c.json({ error: "no_brief" }, 409, PRIVATE);
-  const r = await buildPitch(a.db, makeLlm(c.env), b.id, index, cleanAnswers(body.answers));
+  const r = await buildPitch(a.db, makeLlm(c.env, new LlmMeter(a.db, c.req.param("id"), "compose")), b.id, index, cleanAnswers(body.answers));
   if (r.ok) await audit(a.db, { actor: `user:${a.scan.owner_user_id}`, action: "pitch.drafted", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id });
   return c.json(r, r.ok ? 200 : (r.reason === "llm_failed" ? 502 : 409), PRIVATE);
 });
@@ -404,7 +405,7 @@ api.post("/ops/recompose/:id", async (c) => {
   const db = new Db(c.env);
   const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=content&order=version.desc&limit=1`);
   if (!b?.content?.firm?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
-  const llm = makeLlm(c.env);
+  const llm = makeLlm(c.env, new LlmMeter(db, id, "compose"));
   const r = await composeBrief(db, llm, id, { subject: b.content.subject, profile: b.content.firm.profile, ambiguous: false });
   // The latest pitch draft carries over so the Copy Desk edits it with the rest of the brief.
   if (b.content.pitch) { const [cur] = await db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: b.content.pitch } }); }

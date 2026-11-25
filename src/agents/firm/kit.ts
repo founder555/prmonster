@@ -2,6 +2,7 @@ import { createAgent, createNetwork, createState, createTool, openai, type Tool 
 import { z } from "zod";
 import type { Env } from "../../env";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, systemPrompt, type ToolName } from "./catalog";
+import { LlmMeter, usageOf } from "../../lib/meter";
 import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc, type RuntimeDeps, type TaskRow, type ToolCtx } from "./runtime";
 
 /**
@@ -9,7 +10,9 @@ import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc
  * working until it calls finish or reaches its iteration budget. AgentKit owns the reasoning loop, tool calling,
  * history and durable inference steps; our tools wrap the domain rules in runtime.ts.
  */
-export interface FirmState { pages: ToolCtx["pages"]; done: boolean; summary: string | null; calls: number; iter: number }
+export interface FirmState { pages: ToolCtx["pages"]; done: boolean; summary: string | null; calls: number; iter: number;
+  /** StaRouter inferences gated so far, tokens not yet written, and why the meter stopped us (if it did). */
+  infer: number; pend: { p: number; c: number }; tokens: { p: number; c: number }; windDown: boolean; capped: string | null }
 
 const PARAMS: Record<ToolName, z.ZodObject<any>> = {
   web_search: z.object({ query: z.string(), num: z.number().int().min(1).max(10).optional(), category: z.enum(["company", "news", "research paper", "pdf", "github", "personal site", "linkedin profile", "people", "tweet"]).optional(),
@@ -73,11 +76,37 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     system: async ({ network }) => {
       const board = await boardLines(deps.db, task.scan_id, 30);
       const it = network?.state.data.iter ?? 0;
-      return `${systemPrompt(def)}\n\nToday is ${deps.today}.\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns ? " This is your LAST step: record what matters and call finish." : ""}`;
+      return `${systemPrompt(def)}\n\nToday is ${deps.today}.\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns || network?.state.data.windDown ? " This is your LAST step: record what matters and call finish." : ""}`;
     },
     model: firmModel(env, def.alias),
+    // AgentKit sends inference through step.ai.infer (the Inngest executor makes the HTTP call), so the count and cap
+    // live here: a memoized gate step before every inference, and token usage read from the raw response after it.
+    lifecycle: {
+      onStart: async ({ network, prompt, history: h }) => {
+        const history = h ?? [];
+        const st = network!.state.data; st.infer++;
+        const pend = st.pend; st.pend = { p: 0, c: 0 };
+        const g = await step.run(`llm-gate-${st.infer}`, async () => { await meter.tokens(pend.p, pend.c); return meter.gate(); });
+        if (!g.ok) {
+          st.capped = g.reason; st.done = true;
+          st.summary ??= `Stopped at the ${g.reason === "daily_cap" ? "daily" : "scan's"} model-call limit (${g.reason}). What I recorded is on the board.`;
+          return { prompt, history, stop: true };
+        }
+        if (g.wind_down && !st.windDown) st.windDown = true;
+        if (!st.windDown) return { prompt, history, stop: false };
+        const note = `\n\nThe engagement is at its research limit (${g.scan_calls} of ${g.scan_cap} model calls). Record anything important you have already read, then call finish now. Do not start new searches.`;
+        const p2 = prompt.map((m: any, i: number) => (i === 0 && m.type === "text" && m.role === "system" && typeof m.content === "string" ? { ...m, content: m.content + note } : m));
+        return { prompt: p2 as any, history, stop: false };
+      },
+      onResponse: async ({ network, result }) => {
+        const st = network!.state.data; const u = usageOf(result.raw);
+        st.pend = { p: st.pend.p + u.prompt, c: st.pend.c + u.completion }; st.tokens = { p: st.tokens.p + u.prompt, c: st.tokens.c + u.completion };
+        return result;
+      },
+    },
   });
-  const state = createState<FirmState>({ pages: {}, done: false, summary: null, calls: 0, iter: 0 });
+  const meter = new LlmMeter(deps.db, task.scan_id, task.scan_id ? "agent" : "other");
+  const state = createState<FirmState>({ pages: {}, done: false, summary: null, calls: 0, iter: 0, infer: 0, pend: { p: 0, c: 0 }, tokens: { p: 0, c: 0 }, windDown: false, capped: null });
   const network = createNetwork<FirmState>({
     name: `${def.id}-${task.id.slice(0, 8)}`, agents: [agent], defaultModel: firmModel(env, def.alias), maxIter: task.max_turns, defaultState: state,
     router: ({ network: n, callCount }) => { n.state.data.iter = callCount; return n.state.data.done || callCount >= task.max_turns ? undefined : agent; },
@@ -85,6 +114,7 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
   await network.run(`Begin: ${task.goal}`);
   const data = network.state.data; data.iter = Math.max(data.iter, (network.state as any).results?.length ?? 0);
   const summary = data.summary ?? "Stopped at the step limit before calling finish.";
-  await step.run("close-task", () => closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls));
-  return { summary, turns: data.iter, calls: data.calls };
+  const pend = data.pend; data.pend = { p: 0, c: 0 };
+  await step.run("close-task", async () => { await meter.tokens(pend.p, pend.c); return closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls); });
+  return { summary, turns: data.iter, calls: data.calls, llm_calls: data.infer - (data.capped ? 1 : 0), prompt_tokens: data.tokens.p, completion_tokens: data.tokens.c, capped: data.capped };
 }

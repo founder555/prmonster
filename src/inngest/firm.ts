@@ -2,6 +2,7 @@ import { BudgetDenied, BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
 import { Exa } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
+import { LlmCapped, LlmMeter, llmClosed, scanLlmUsage, type LlmPhase } from "../lib/meter";
 import { Daytona } from "../lib/daytona";
 import { runDesk, type Subject } from "../agents/desk";
 import { FREE_SCAN_DESKS } from "../agents/desks";
@@ -25,11 +26,11 @@ import { EVENTS, getRuntimeEnv, inngest } from "./client";
 const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
 const today = () => new Date().toISOString().slice(0, 10);
 
-function deps(pool: string, scanId?: string) {
+function deps(pool: string, scanId?: string, phase: LlmPhase = "agent") {
   const env = getRuntimeEnv(); const db = new Db(env);
   const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, pool, scanId), env.EXA_BASE_URL || undefined) : null;
   const daytona = (env as any).DAYTONA_API_KEY ? new Daytona((env as any).DAYTONA_API_KEY) : null;
-  return { db, exa, llm: makeLlm(env), daytona, today: today(), env };
+  return { db, exa, llm: makeLlm(env, new LlmMeter(db, scanId ?? null, scanId ? phase : "other")), daytona, today: today(), env };
 }
 async function setState(db: Db, id: string, state: string, reason: string | null, extra: Record<string, unknown> = {}) {
   await db.update("scans", `id=eq.${id}`, { state, state_reason: reason, ...extra });
@@ -39,6 +40,16 @@ async function newTask(db: Db, scanId: string | null, agent: string, goal: strin
   const def = AGENTS[agent];
   const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: scanId, agent, role: def.role, goal: goal.slice(0, 3000), context: { subject, extra }, round, created_by: createdBy, max_turns: def.maxTurns, ...(cellId ? { cell_id: cellId } : {}) });
   return t.id;
+}
+
+/** Per-scan StaRouter usage, logged to scan_events (kind progress, stage 'usage'). */
+async function usageEvent(db: Db, scanId: string, message: string, extra: Record<string, unknown> = {}) {
+  const u = await scanLlmUsage(db, scanId);
+  const exa = await db.select<{ actual_usd: number | null; estimated_usd: number | null; state: string }>("budget_reservations", `scan_id=eq.${scanId}&select=actual_usd,estimated_usd,state&limit=2000`).catch(() => []);
+  const exaUsd = Math.round(exa.reduce((a, r) => a + Number(r.state === "settled" ? r.actual_usd ?? 0 : r.state === "released" ? 0 : r.estimated_usd ?? 0), 0) * 10000) / 10000;
+  await scanEvent(db, scanId, "progress", "usage", message, { llm_calls: u.calls, agent_calls: u.agent_calls, compose_calls: u.compose_calls, prompt_tokens: u.prompt_tokens,
+    completion_tokens: u.completion_tokens, denied: u.denied, cap: u.cap, capped: u.capped, exa_usd: exaUsd, ...extra });
+  return u;
 }
 
 /** One agent task: think-act-observe turns until it finishes or hits its turn budget. */
@@ -52,7 +63,7 @@ export const agentRun = inngest.createFunction(
       const [t] = await db.select<TaskRow>("agent_tasks", `id=eq.${taskId}&select=id,scan_id,agent,role,goal,context,round,max_turns,created_by`); return t ?? null; });
     if (!task) return { missing: true };
     const d = deps(task.scan_id ? "exa:free_scan" : "exa:harvest", task.scan_id ?? undefined);
-    let res: { summary: string; turns: number; calls: number };
+    let res: { summary: string; turns: number; calls: number; llm_calls?: number; capped?: string | null };
     try { res = await runAgentTask(task, d, getRuntimeEnv(), step); }
     catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -69,6 +80,12 @@ const invoke = (step: any, id: string, taskId: string) => step.invoke(id, { func
 
 async function teamPhase(step: any, scanId: string, subject: any, profile: Profile, opts: { rounds: number; firstRoundExtra: string; label: string }) {
   for (let round = 1; round <= opts.rounds; round++) {
+    if (round > 1) {
+      const lim = await step.run(`${opts.label}llm-check-r${round}`, async () => { const { db } = deps("exa:free_scan", scanId); const u = await scanLlmUsage(db, scanId);
+        if (u.winding_down) await usageEvent(db, scanId, "Research limit reached. The team is wrapping up with what it has.", { round });
+        return { stop: u.winding_down }; });
+      if (lim.stop) break;
+    }
     const chiefId = await step.run(`${opts.label}chief-r${round}`, async () => {
       const { db } = deps("exa:free_scan", scanId);
       const done = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&state=eq.done&agent=neq.chief_of_staff&select=agent,goal,result,round&order=created_at.asc&limit=40`);
@@ -103,6 +120,8 @@ async function teamPhase(step: any, scanId: string, subject: any, profile: Profi
 }
 
 async function reviewPhase(step: any, scanId: string, subject: any, profile: Profile, label = "") {
+  const lim = await step.run(`${label}llm-check-review`, async () => { const { db } = deps("exa:free_scan", scanId); const u = await scanLlmUsage(db, scanId); return { capped: u.capped, calls: u.calls }; });
+  if (lim.capped) return; // at the cap the critics and interviewer would be stopped at once; the editor composes from what exists
   const [fc, oc] = await step.run(`${label}critics`, async () => {
     const { db } = deps("exa:free_scan", scanId);
     const ev = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&verification=neq.contradicted&select=id,section,claim,supporting_passage,found_by,sources(url,origin_class)&limit=150`);
@@ -139,6 +158,8 @@ export const firmScan = inngest.createFunction(
       const { db } = deps("exa:free_scan", scanId);
       const [scan] = await db.select<any>("scans", `id=eq.${scanId}&select=id,state,engine,input_kind,input_normalized,input_raw,subject_id,trace_id`);
       if (!scan || scan.engine !== "firm" || TERMINAL.has(scan.state)) return null;
+      const closed = await llmClosed(db);
+      if (closed) { await setState(db, scanId, "failed", closed === "daily_cap" ? "Our research team is at today's capacity. Please try again tomorrow." : "Research is paused right now. Please try again later.", { pause_reason: `llm_${closed}` }); return null; }
       let subjectId = scan.subject_id;
       if (!subjectId) { const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
         const [subj] = await db.insert<{ id: string }>("subjects", { primary_url: scan.input_kind === "url" ? scan.input_normalized : null, display_name: host ?? scan.input_raw });
@@ -186,7 +207,9 @@ export const firmScan = inngest.createFunction(
     }
     const profile: Profile = await step.run("classify", async () => {
       const d = deps("exa:free_scan", scanId);
-      const p = await classifySubject(d.llm, s.input, s.name ?? null, `${ident.summary}\n${(ident.patch?.themes ?? []).join(", ")}\n${ident.evidence.join("\n")}`);
+      let p: Profile;
+      try { p = await classifySubject(d.llm, s.input, s.name ?? null, `${ident.summary}\n${(ident.patch?.themes ?? []).join(", ")}\n${ident.evidence.join("\n")}`); }
+      catch (e) { if (!(e instanceof LlmCapped)) throw e; p = { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: s.name ?? s.host ?? s.input }; }
       await post(d.db, scanId, null, "matcher", "finding", `Profile: ${p.one_line}. Segments ${p.segments.join(", ")}; topics ${p.topics.join(", ")}; regions ${p.regions.join(", ")}.`);
       if (s.subjectId) await d.db.update("subjects", `id=eq.${s.subjectId}`, { ...(s.name ? { display_name: s.name } : {}) });
       return p;
@@ -198,14 +221,15 @@ export const firmScan = inngest.createFunction(
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
       firstRoundExtra: `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
     await reviewPhase(step, scanId, subject, profile);
-    const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId);
+    const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Brief Editor writing your diagnosis");
       return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous }); });
-    await step.run("pitch", async () => { const d = deps("exa:free_scan", scanId); try { await buildPitch(d.db, d.llm, brief.briefId, 0); } catch (e) { console.error("pitch_failed", String(e).slice(0, 200)); } });
-    await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId);
+    await step.run("pitch", async () => { const d = deps("exa:free_scan", scanId, "compose"); try { await buildPitch(d.db, d.llm, brief.briefId, 0); } catch (e) { console.error("pitch_failed", String(e).slice(0, 200)); } });
+    await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Copy Desk editing every line of your brief");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run("result", async () => { const { db } = deps("exa:free_scan", scanId);
+      try { await usageEvent(db, scanId, "Model calls and research spend for this scan", { phase: "scan" }); } catch (e) { console.error("usage_event_failed", String(e).slice(0, 200)); }
       await scanEvent(db, scanId, "result", "result", "Results ready", { brief_id: brief.briefId, brief_state: brief.state, score: brief.score, places: brief.places });
       await setState(db, scanId, brief.state === "complete" ? "succeeded" : "partial", "Results ready", { lease_owner: null, lease_until: null });
       await audit(db, { actor: "role:chief_of_staff", action: "scan.completed", entity: "scan", entity_id: scanId, scan_id: scanId, trace_id: intake.traceId, detail: { engine: "firm", score: brief.score, places: brief.places } }); });
@@ -242,10 +266,11 @@ export const firmRescore = inngest.createFunction(
     await teamPhase(step, scanId, subject, profile, { rounds: 1, label,
       firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). Previous score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
     await reviewPhase(step, scanId, subject, profile, label);
-    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false }); });
-    await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId);
+    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose"); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false }); });
+    await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId, "compose");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run(`${label}done`, async () => { const { db } = deps("exa:free_scan", scanId);
+      try { await usageEvent(db, scanId, "Model calls and research spend after the rescore", { phase: "rescore" }); } catch (e) { console.error("usage_event_failed", String(e).slice(0, 200)); }
       await scanEvent(db, scanId, "result", "result", "Rescored", { brief_id: brief.briefId, score: brief.score, places: brief.places, version: brief.version });
       await scanEvent(db, scanId, "state", "rescore", "Rescored with your answers", { version: brief.version }); });
     return brief;
