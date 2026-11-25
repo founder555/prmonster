@@ -1,47 +1,158 @@
-<!--HEAD:Signing in-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FFFFFF">
+<title>Confirming · PRmonster</title>
+<link rel="icon" href="/a/favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
-.cb { min-height: calc(100vh - 68px); display: grid; place-items: center; padding: 40px var(--gut) 80px; background: radial-gradient(90% 70% at 50% 35%, #FBFAF7 0%, var(--paper) 70%); }
-.cb__in { text-align: center; max-width: 620px; }
-.cb__obj { position: relative; width: 132px; margin: 0 auto 36px; }
-
-.cb__obj.is-lit { animation: u-land 900ms var(--spring) both; }
-@keyframes u-land { from { opacity: .4; transform: translateY(-16px) rotate(-10deg) scale(.9); } to { opacity: 1; transform: rotate(6deg); } }
-.cb .display { font-size: clamp(36px, 5vw, 64px); }
-.cb .lede { margin: 22px auto 0; }
-.cb__bar { width: 160px; height: 2px; margin: 36px auto 0; background: var(--line); border-radius: 2px; overflow: hidden; }
-.cb__bar span { display: block; height: 100%; width: 40%; background: var(--red); border-radius: 2px; animation: cb-run 1.3s var(--ease) infinite; }
-@keyframes cb-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
-.cb .btn { margin-top: 36px; }
+/* Confirm screen: "Seal breaks" (Sam picked A, 2026-11-25). Same brief the sign-in gate sealed, opened row by row with the real scan data. */
+:root { --ink:#111; --body:#3a3a3a; --muted:#6b6b6b; --line:#ececec; --cream:#F5F3EF; --red:#E8201B; --red-ink:#c91913; --b:18px; --s:14px; --gut:48px; --e:cubic-bezier(.16,1,.3,1); --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; }
+@media (max-width:760px) { :root { --b:17px; --gut:20px; } }
+* { box-sizing:border-box; }
+body { margin:0; background:#fff; color:var(--ink); font:400 var(--b)/1.55 var(--font); -webkit-font-smoothing:antialiased; overflow-wrap:anywhere; }
+a { color:inherit; }
+.wrap { max-width:calc(1120px + var(--gut)*2); margin:0 auto; padding:0 var(--gut); }
+.nav { height:76px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.nav img { height:26px; width:auto; display:block; }
+.nav .who { font-size:var(--s); color:var(--muted); }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; row-gap: 8px; font-size: var(--s); color: var(--muted); }
+.steps li { display: flex; align-items: center; gap: 8px; transition: color .3s; }
+.steps li + li::before { content: ""; width: 24px; height: 1px; background: #dcd9d4; margin: 0 14px; }
+.steps i { font-style: normal; font-variant-numeric: tabular-nums; width: 12px; height: 14px; line-height: 14px; display: inline-grid; place-items: center; color: var(--muted); }
+.steps .ok { color: var(--ink); }
+.steps .ok i { font-size: 0; }
+.steps .ok i::before { content: ""; width: 10px; height: 5px; border: solid var(--red); border-width: 0 0 1.5px 1.5px; transform: translateY(-2px) rotate(-45deg); }
+.steps .on { color: var(--ink); font-weight: 600; }
+.steps .on span { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 7px; }
+.steps .on i { color: var(--red); }
+@media (max-width: 760px) { .steps { column-gap: 16px; } .steps li + li::before { display: none; } }
+main { padding:24px 0 96px; }
+.hd1 { margin:40px auto 0; max-width:640px; text-align:center; }
+.lt { font-size:clamp(32px,3.6vw,48px); line-height:1.08; letter-spacing:-.03em; font-weight:300; margin:0; text-wrap:balance; }
+.lt b, .lt .k { font-weight:600; } .k { color:var(--red); }
+.sub { margin:16px auto 0; color:var(--body); max-width:520px; }
+.doc { margin:32px auto 0; max-width:640px; border:1px solid var(--line); border-radius:16px; background:#fff; overflow:hidden; }
+.doc__hd { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); font-size:var(--s); color:var(--muted); }
+.doc__hd b { color:var(--ink); font-weight:600; }
+.cf { display:inline-flex; align-items:center; gap:8px; color:var(--ink); white-space:nowrap; }
+.cf i { width:18px; height:18px; border-radius:50%; background:var(--red); display:grid; place-items:center; transform:scale(0); transition:transform .35s cubic-bezier(.3,1.6,.5,1); }
+.cf i::before { content:""; width:7px; height:4px; border:solid #fff; border-width:0 0 1.5px 1.5px; transform:translateY(-1px) rotate(-45deg); }
+.cf.on i { transform:scale(1); }
+.row { display:grid; grid-template-columns:184px 1fr; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); font-size:var(--s); line-height:1.5; }
+.row:last-child { border-bottom:0; }
+.row .k2 { color:var(--muted); } .row .k2 b { color:var(--ink); font-weight:600; }
+.row .v p { display:flex; gap:8px; align-items:center; margin:0; } .row .v p + p { margin-top:4px; }
+.q { background:linear-gradient(var(--red),var(--red)) no-repeat 0 100%/100% 1.5px; }
+.lk .v { filter:blur(5px); user-select:none; transition:filter .8s var(--e); }
+.lk.un .v { filter:none; user-select:auto; }
+.lk.un { animation:fl 1.2s var(--e); }
+@keyframes fl { 0% { background:#fbf3f2; } 100% { background:#fff; } }
+.fav { flex:none; width:18px; height:18px; border-radius:50%; background:var(--cream); display:grid; place-items:center; overflow:hidden; }
+.fav img { width:14px; height:14px; display:block; }
+.fav i { font-style:normal; font-size:10px; color:var(--muted); }
+.sk { height:12px; border-radius:6px; background:var(--cream); }
+.cta { margin-top:24px; display:flex; justify-content:center; min-height:52px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; height:52px; padding:0 28px; border-radius:999px; background:var(--red); color:#fff; font-size:var(--b); font-weight:600; text-decoration:none; transition:background-color .2s ease,opacity .4s ease; }
+.btn:hover { background:var(--red-ink); }
+.btn.hide { visibility:hidden; opacity:0; }
+:focus-visible { outline:2px solid var(--red); outline-offset:3px; border-radius:6px; }
+@media (max-width:700px) { .row { grid-template-columns:1fr; gap:4px; padding:12px 18px; } .doc__hd { padding:14px 18px; } .hd1 { margin-top:28px; } .steps { justify-content:flex-start; } .hd1 { text-align:left; } .sub { margin-left:0; } .cta .btn { width:100%; } .nav .who { display:none; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
 </style>
 </head>
 <body>
-<header class="u-nav"><div class="wrap u-nav__in"><a class="u-brand" href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a></div></header>
-<main class="cb"><div class="cb__in" aria-live="polite">
-  <div class="cb__obj" id="obj"><div class="obj__sh"></div><img src="/a/obj-verified-hd.webp" alt="" width="700" height="740" style="mix-blend-mode:multiply"></div>
-  <h1 class="display" id="h">Opening your <em>brief</em><span class="k">.</span></h1>
-  <p class="lede" id="m">Signing you in and unlocking everything we found.</p>
-  <div class="cb__bar" id="bar" aria-hidden="true"><span></span></div>
-  <div id="act"></div>
-</div></main>
-<script src="/a/ui.js"></script>
+<div class="wrap">
+<header class="nav"><a href="/v3" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>
+<main aria-live="polite">
+  <ol class="steps" id="st" aria-label="Progress"></ol>
+  <section class="hd1"><h1 class="lt" id="h">Checking your <b>link</b><span class="k">.</span></h1><p class="sub" id="m" hidden></p></section>
+  <article class="doc" id="doc" hidden></article>
+  <div class="cta"><a class="btn hide" id="go" href="/account">Open my brief</a></div>
+</main>
+</div>
 <script>
 (async function () {
-  var $ = PM.$, p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
-  function fail(head, line) { $("#bar").hidden = true; $("#h").innerHTML = head; $("#m").textContent = line;
-    $("#act").innerHTML = '<a class="btn" href="/account">Get a fresh link <span class="arr">→</span></a>'; }
-  if (p.get("error") || !p.get("access_token")) return fail('This link has <em>expired</em><span class="k">.</span>', "Sign-in links work once and expire quickly. We will send you a fresh one.");
-  var r = await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }) }).catch(function () { return null; });
-  if (!r || !r.ok) return fail('We could not <em>sign you in</em><span class="k">.</span>', "The link may have been used already. Request a new one and it will bring you straight back.");
-  var c = null; try { c = JSON.parse(localStorage.getItem("pm_claim") || "null"); } catch (e) {}
-  $("#obj").classList.add("is-lit"); $("#h").innerHTML = 'You are <em>in</em><span class="k">.</span>';
-  $("#m").textContent = c && c.id ? "Unlocking your brief." : "Taking you to your account.";
-  if (c && c.id && c.t) {
-    var cr = await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
-    localStorage.removeItem("pm_claim");
-    setTimeout(function () { location.replace((c.v === 3 ? "/v3/scan/" : "/scan/") + c.id + "#t=" + c.t + (cr && cr.ok && c.v !== 3 ? "&u=1" : "")); }, PM.reduce ? 0 : 700);
-    return;
+  "use strict";
+  var RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function $(s) { return document.querySelector(s); }
+  function W(ms) { return new Promise(function (r) { setTimeout(r, RM ? 0 : ms); }); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fav(d) { return d ? '<span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(d) + '" onerror="this.outerHTML=\'<i>' + esc(d.charAt(0).toUpperCase()) + '</i>\'"></span>' : ""; }
+  function short(u) { return String(u || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""); }
+  function steps(n) { $("#st").innerHTML = ["Scan", "Sign in", "Confirm", "Brief"].map(function (s, i) { return '<li class="' + (i < n ? "ok" : i === n ? "on" : "") + '"' + (i === n ? ' aria-current="step"' : "") + "><i>" + (i + 1) + "</i><span>" + s + "</span></li>"; }).join(""); }
+  steps(2);
+
+  // Same reading of the scan as the sign-in gate (web/v3 sbData), so the brief that opens here is the one that was sealed.
+  function data(d) {
+    var f = (d && d.feed) || [], own = null, men = {}, opn = [];
+    f.forEach(function (e) {
+      var t = e.text || "";
+      if (!own && /in your words: \u201c/.test(t)) own = { q: t.split(/in your words: \u201c/)[1].replace(/\u201d\.?\s*$/, ""), dom: e.domain };
+      if (e.domain && / mentions you:/.test(t) && !men[e.domain]) men[e.domain] = t.split(/ mentions you:\s*/)[1];
+      if (e.domain && /^Found an opening:/.test(t)) opn.push({ dom: e.domain, t: t.replace(/^Found an opening:\s*/, "").replace(/\.?\s*Checking whether it fits you\.?$/, "").replace(/\.\.$/, ".") });
+    });
+    if (d && d.brief && d.brief.headline) own = { q: d.brief.headline.sentence, dom: d.brief.headline.domain };
+    return { own: own, men: men, opn: opn, ready: d && d.brief && d.brief.readiness };
   }
-  setTimeout(function () { location.replace("/account"); }, PM.reduce ? 0 : 600);
+  function rows(d) {
+    var x = data(d), md = Object.keys(x.men), h = "";
+    if (x.own) h += '<div class="row"><div class="k2">In your words</div><div class="v"><span class="q">\u201c' + esc(x.own.q) + "\u201d</span></div></div>";
+    if (md.length) h += '<div class="row lk"><div class="k2"><b>' + md.length + "</b> " + (md.length === 1 ? "place mentions" : "places mention") + ' you</div><div class="v">' + md.slice(0, 3).map(function (k) { return "<p>" + fav(k) + esc(x.men[k]) + "</p>"; }).join("") + "</div></div>";
+    if (x.opn.length) h += '<div class="row lk"><div class="k2"><b>' + x.opn.length + "</b> " + (x.opn.length === 1 ? "opening" : "openings") + ' found for you</div><div class="v">' + x.opn.slice(0, 3).map(function (o) { return "<p>" + fav(o.dom) + esc(o.t) + "</p>"; }).join("") + "</div></div>";
+    if (x.ready) h += '<div class="row lk"><div class="k2">Ready to be pitched?</div><div class="v">' + esc(x.ready) + "</div></div>";
+    return h;
+  }
+  function fail(head, line) {
+    $("#doc").hidden = true; $("#h").innerHTML = head; $("#m").textContent = line; $("#m").hidden = false;
+    var g = $("#go"); g.textContent = "Get a fresh link"; g.href = "/account"; g.classList.remove("hide");
+  }
+
+  var p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  if (p.get("error") || !p.get("access_token")) return fail("This link has <b>expired</b><span class=\"k\">.</span>", "Sign-in links work once and expire quickly. We'll send you a fresh one.");
+
+  var c = null; try { c = JSON.parse(localStorage.getItem("pm_claim") || "null"); } catch (e) {}
+  var v3 = !!(c && c.id && c.t && c.v === 3);
+  // Read the scan while the link is checked, so the sealed brief is on screen before it opens.
+  var scanP = v3 ? fetch("/api/v3/scans/" + c.id, { headers: { "x-scan-token": c.t } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
+  var sessP = fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }) }).catch(function () { return null; });
+
+  var d = await scanP, doc = $("#doc"), body = d ? rows(d) : "";
+  if (body) {
+    doc.innerHTML = '<div class="doc__hd"><span><b>Press brief</b> \u00b7 ' + esc((d.brief && d.brief.subject) || short(d.scan.input)) + '</span><span class="cf" id="ok"><i></i><span id="okt">Checking your link</span></span></div>' + body;
+    doc.hidden = false;
+  }
+  var r = await sessP;
+  if (!r || !r.ok) return fail("We couldn\u2019t <b>sign you in</b><span class=\"k\">.</span>", "The link may have been used already. Request a new one and it brings you straight back.");
+
+  var me = await fetch("/api/me", { credentials: "same-origin" }).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; });
+  var em = me && me.email ? me.email : "";
+  if (em) $("#who").textContent = em;
+
+  if (!v3 && c && c.id && c.t) {
+    var cr0 = await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
+    localStorage.removeItem("pm_claim");
+    $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3);
+    return setTimeout(function () { location.replace("/scan/" + c.id + "#t=" + c.t + (cr0 && cr0.ok ? "&u=1" : "")); }, RM ? 0 : 700);
+  }
+  if (!v3) { $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3); return setTimeout(function () { location.replace("/account"); }, RM ? 0 : 600); }
+
+  await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
+  localStorage.removeItem("pm_claim");
+  var dest = "/v3/scan/" + c.id + "#t=" + c.t, go = $("#go"); go.href = dest;
+  steps(3);
+  $("#h").innerHTML = em ? "Confirmed. It\u2019s <b>yours</b> now<span class=\"k\">.</span>" : "It\u2019s <b>yours</b> now<span class=\"k\">.</span>";
+  if (!body) { go.classList.remove("hide"); return setTimeout(function () { location.replace(dest); }, RM ? 0 : 900); }
+  await W(500);
+  $("#ok").classList.add("on"); $("#okt").textContent = "Confirmed";
+  var lk = doc.querySelectorAll(".lk");
+  for (var i = 0; i < lk.length; i++) { await W(450); lk[i].classList.add("un"); }
+  await W(350); go.classList.remove("hide");
 })();
 </script>
 </body></html>
