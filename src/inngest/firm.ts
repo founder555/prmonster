@@ -161,7 +161,7 @@ async function picturePhase(step: any, scanId: string, subject: any, profile: Pr
     const d = deps("exa:free_scan", scanId); const type = subjectTypeOf(profile, profile.entity_kind);
     let rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
     if (!rows.some((r: any) => r.checked_at) && d.env) {
-      const ps = { name: subject.name, host: subject.host, anchor: subject.anchor, profile, locations: [], type, scanId, context: [profile.one_line, ...profile.topics, ...profile.regions, notes.slice(0, 2000)].join("\n") };
+      const ps = { name: subject.name, host: subject.host, anchor: subject.anchor, profile, locations: [], type, scanId, runKey: `fb${String(taskId).slice(0, 6)}`, context: [profile.one_line, ...profile.topics, ...profile.regions, notes.slice(0, 2000)].join("\n") };
       try { await findImages(d.db, d.env, d.exa, ps, DEFAULT_SOURCES[type], subject.name); await checkImages(d.db, d.llm, ps); } catch (e) { console.error("picture_fallback_failed", String(e).slice(0, 200)); }
       rows = await d.db.select<any>("hero_candidates", `scan_id=eq.${scanId}&select=*&order=created_at.asc&limit=60`);
     }

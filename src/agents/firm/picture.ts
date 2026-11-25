@@ -22,7 +22,8 @@ export interface PicCand {
   url: string; source_url: string | null; source_api: string; kind: string; match_basis: string; match_evidence: string; confidence: number;
   licence?: string | null; licence_url?: string | null; credit?: string | null; entity_label?: string | null; width?: number | null; height?: number | null;
 }
-export interface PicSubject extends SubjectRef { type: SubjectType; context: string; scanId: string }
+/** runKey makes Exa operation keys unique per picture-desk run (a re-run must not collide with the first run's keys). */
+export interface PicSubject extends SubjectRef { type: SubjectType; context: string; scanId: string; runKey?: string }
 
 const UA = { "user-agent": "PRmonster/1.0 (picture desk; founder@stauniverse.tech)", accept: "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,13 +58,13 @@ async function ownSite(db: Db, env: Env, exa: Exa | null, subj: PicSubject): Pro
   if (!subj.host) return { cands: [], note: "own_site: no site" };
   const exaImages = async (u: string) => {
     if (!exa) return [] as string[];
-    const [r] = await exa.contents(`${subj.scanId}:pic-site:${u.slice(0, 80)}`, [u], { imageLinks: 12, links: 40 } as any);
+    const [r] = await exa.contents(`${subj.scanId}:${subj.runKey ?? "r"}:pic-site:${u.slice(0, 80)}`, [u], { imageLinks: 12, links: 40 } as any);
     const imgs = [r?.image, ...(r?.extras?.imageLinks ?? [])].filter(Boolean) as string[];
     if (subj.type !== "business") {
       // People and artists keep their photos and works on about, bio, gallery or portfolio pages: read two of them.
       const links = ((r?.extras as any)?.links ?? []) as string[]; const host = subj.host!;
       const sub = [...new Set(links.filter((l) => hostOf(l) === host && /\/(about|bio|biography|gallery|galleries|portfolio|work|works|artwork|paintings|press|media|photos|epk|team|founder)(\/|$|-)/i.test(new URL(l).pathname)))].slice(0, 2);
-      if (sub.length) { const more = await exa.contents(`${subj.scanId}:pic-sub`, sub, { imageLinks: 8 }).catch(() => []); for (const m of more) imgs.push(...[m?.image, ...(m?.extras?.imageLinks ?? [])].filter(Boolean) as string[]); }
+      if (sub.length) { const more = await exa.contents(`${subj.scanId}:${subj.runKey ?? "r"}:pic-sub`, sub, { imageLinks: 8 }).catch(() => []); for (const m of more) imgs.push(...[m?.image, ...(m?.extras?.imageLinks ?? [])].filter(Boolean) as string[]); }
     }
     return imgs;
   };
@@ -226,7 +227,7 @@ const SOCIAL_DOMAINS = ["instagram.com", "facebook.com", "x.com", "twitter.com",
 /** Social avatars through Exa: kept only when the profile page matches (links to the site, same name plus location, or confirmed). */
 async function social(exa: Exa | null, subj: PicSubject, name: string): Promise<{ cands: PicCand[]; note: string }> {
   if (!exa) return { cands: [], note: "social: research provider not connected" };
-  const res = await exa.search(`${subj.scanId}:pic-social:${low(name).slice(0, 40)}`, { query: `${name}${subj.host ? ` ${subj.host}` : ""}`, numResults: 8, type: "auto", text: true, includeDomains: SOCIAL_DOMAINS });
+  const res = await exa.search(`${subj.scanId}:${subj.runKey ?? "r"}:pic-social:${low(name).slice(0, 40)}`, { query: `${name}${subj.host ? ` ${subj.host}` : ""}`, numResults: 8, type: "auto", text: true, includeDomains: SOCIAL_DOMAINS });
   const out: PicCand[] = []; const notes: string[] = [];
   for (const r of res) {
     if (!r.url || !isSocialUrl(r.url)) continue;

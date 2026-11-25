@@ -315,7 +315,7 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
 }
 function picSubject(task: TaskRow): PicSubject {
   const sj = task.context?.subject ?? {}; const p = sj.profile ?? {};
-  return { ...subjRef(task), type: subjectTypeOf(p, p.entity_kind), scanId: task.scan_id!, context: [p.one_line, ...(p.topics ?? []), ...(p.regions ?? []), String(task.context?.extra ?? "").slice(0, 2500)].filter(Boolean).join("\n") };
+  return { ...subjRef(task), type: subjectTypeOf(p, p.entity_kind), scanId: task.scan_id!, runKey: task.id.slice(0, 8), context: [p.one_line, ...(p.topics ?? []), ...(p.regions ?? []), String(task.context?.extra ?? "").slice(0, 2500)].filter(Boolean).join("\n") };
 }
 function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, profile: sj.profile ?? undefined, locations: sj.locations ?? [] }; }
 const safeDate = (d?: unknown) => { if (!d) return null; const t = Date.parse(String(d)); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
