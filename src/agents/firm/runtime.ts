@@ -1,18 +1,17 @@
 import type { Db } from "../../lib/db";
 import type { Exa, ExaResult } from "../../lib/exa";
-import type { Llm, ChatMessage } from "../../lib/llm";
+import type { Llm } from "../../lib/llm";
 import type { Daytona } from "../../lib/daytona";
 import { ROLES, assertOwns, assertTool } from "../roles";
 import { canonicalize } from "../sources";
-import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, systemPrompt, type AgentDef, type ToolName } from "./catalog";
+import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName } from "./catalog";
 
 /**
- * Agent runtime: one reasoning turn = think + up to 6 tool calls + observations. Each turn runs as its own
- * durable Inngest step, so a crash resumes at the last finished turn. The model decides its own next steps;
- * the runtime enforces the role's permissions, the literal-passage rule, the research budget and the turn cap.
+ * Domain tools for the agent firm. The reasoning loop, tool calling and durability come from Inngest AgentKit
+ * (see kit.ts); this file only holds what is ours: role permissions, the literal-passage rule, the research
+ * budget, the shared board, and the records each role owns.
  */
 export interface TaskRow { id: string; scan_id: string | null; agent: string; role: string; goal: string; context: any; round: number; max_turns: number; created_by: string }
-export interface AgentState { turn: number; history: ChatMessage[]; pages: Record<string, { title: string | null; text: string; date: string | null }>; done: boolean; summary: string | null; deskJobId: string | null; calls: number }
 export interface RuntimeDeps { db: Db; exa: Exa | null; llm: Llm; daytona: Daytona | null; today: string }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
@@ -37,94 +36,48 @@ const TOOL_DOCS: Record<ToolName, string> = {
   finish: `finish {summary} -> end your task with what you found and what is still unknown.`,
 };
 
-const TURN_SCHEMA = { type: "object", additionalProperties: false, required: ["thought", "calls"], properties: {
-  thought: { type: "string" },
-  calls: { type: "array", maxItems: 6, items: { type: "object", additionalProperties: false, required: ["tool", "args_json"], properties: { tool: { type: "string" }, args_json: { type: "string" } } } },
-} } as const;
-
-export function initialState(): AgentState { return { turn: 0, history: [], pages: {}, done: false, summary: null, deskJobId: null, calls: 0 }; }
-
 /** Board snapshot written as short lines, newest last. */
 export async function boardLines(db: Db, scanId: string | null, limit = 40) {
   const rows = await db.select<{ id: number; from_agent: string; to_agent: string | null; kind: string; body: string }>("agent_messages", `${scanId ? `scan_id=eq.${scanId}` : "scan_id=is.null"}&select=id,from_agent,to_agent,kind,body&order=id.desc&limit=${limit}`);
   return rows.reverse().map((m) => `#${m.id} ${m.from_agent}${m.to_agent ? " -> " + m.to_agent : ""} [${m.kind}]: ${clip(m.body, 400)}`).join("\n") || "(board is empty)";
 }
-
 export async function post(db: Db, scanId: string | null, taskId: string | null, from: string, kind: string, body: string, to: string | null = null, refs: unknown[] = []) {
   await db.insert("agent_messages", { scan_id: scanId, task_id: taskId, from_agent: from, to_agent: to, kind, body: body.slice(0, 2000), refs });
 }
 
-/** One reasoning turn. Returns the new state; persisted by the caller's durable step. */
-export async function runTurn(task: TaskRow, state: AgentState, deps: RuntimeDeps): Promise<AgentState> {
-  const agent = AGENTS[task.agent]; if (!agent) throw new Error(`unknown_agent:${task.agent}`);
-  const s: AgentState = { ...state, pages: { ...state.pages }, history: [...state.history], turn: state.turn + 1 };
-  if (s.turn === 1) {
-    if (!s.deskJobId) {
-      const [job] = await deps.db.insert<{ id: string }>("desk_jobs", { scan_id: task.scan_id, desk_id: deskFor(agent.id), operation_key: `${task.scan_id}:task:${task.id}`, state: "running", attempts: 1,
-        max_iterations: task.max_turns, max_sources: 40, started_at: new Date().toISOString() }, { upsertOn: "operation_key" });
-      s.deskJobId = job.id;
-    }
-    await deps.db.update("agent_tasks", `id=eq.${task.id}`, { state: "running", started_at: new Date().toISOString() });
-  }
-  const docs = agent.tools.map((t) => TOOL_DOCS[t]).join("\n");
-  const brief = `Today is ${deps.today}.\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${clip(task.context.extra, 9000)}\n` : ""}`;
-  const board = await boardLines(deps.db, task.scan_id, 30);
-  const last = s.turn >= task.max_turns ? "\nThis is your LAST turn: record what matters and call finish." : "";
-  const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(agent, docs) },
-    { role: "user", content: `${brief}\nBOARD (latest):\n${board}\n\nTurn ${s.turn} of ${task.max_turns}.${last}` },
-    ...s.history.slice(-10),
-  ];
-  let out: { thought: string; calls: { tool: string; args_json: string }[] };
-  try {
-    const r = await deps.llm.json<typeof out>({ alias: agent.alias, schemaName: "agent_turn", schema: TURN_SCHEMA as unknown as Record<string, unknown>, maxTokens: 2500, messages });
-    out = r.data;
-  } catch (e) {
-    const r = await deps.llm.json<typeof out>({ alias: "fast", schemaName: "agent_turn", schema: TURN_SCHEMA as unknown as Record<string, unknown>, maxTokens: 2000, messages });
-    out = r.data;
-  }
-  const calls = (out.calls ?? []).slice(0, 6);
-  const observations: string[] = []; const stepRows: any[] = [];
-  for (const c of calls) {
-    let args: any = {}; try { args = JSON.parse(c.args_json || "{}"); } catch { observations.push(`${c.tool}: bad args_json`); continue; }
-    let obs: string;
-    try { obs = await callTool(c.tool as ToolName, args, agent, task, s, deps); }
-    catch (e) { obs = `error: ${clip(e instanceof Error ? e.message : e, 200)}`; }
-    s.calls++;
-    observations.push(`${c.tool} -> ${obs}`);
-    stepRows.push({ task_id: task.id, scan_id: task.scan_id, agent: agent.id, turn: s.turn, thought: clip(out.thought, 1500), tool: c.tool, tool_input: args, tool_output: clip(obs, 3000) });
-    if (c.tool === "finish") { s.done = true; s.summary = String(args.summary ?? "").slice(0, 2000); }
-  }
-  if (!calls.length) stepRows.push({ task_id: task.id, scan_id: task.scan_id, agent: agent.id, turn: s.turn, thought: clip(out.thought, 1500), tool: null });
-  if (stepRows.length) await deps.db.insert("agent_steps", stepRows);
-  s.history.push({ role: "assistant", content: JSON.stringify({ thought: clip(out.thought, 800), calls }) });
-  s.history.push({ role: "user", content: `RESULTS:\n${observations.map((o) => clip(o, 3500)).join("\n\n") || "(no calls)"}` });
-  if (s.turn >= task.max_turns && !s.done) { s.done = true; s.summary = s.summary ?? `Stopped at the turn limit. Last thought: ${clip(out.thought, 300)}`; }
-  // Keep the durable state small: page text is capped, oldest pages dropped first.
-  const keys = Object.keys(s.pages); if (keys.length > 24) for (const k of keys.slice(0, keys.length - 24)) delete s.pages[k];
-  if (s.done) await finishTask(task, s, deps.db);
-  return s;
-}
+/** Per-task working memory the tools need: pages read in this task (for the literal-passage rule) and its desk job. */
+export interface ToolCtx { pages: Record<string, { title: string | null; text: string; date: string | null }>; deskJobId: string | null; turn: number; calls: number }
 
-async function finishTask(task: TaskRow, s: AgentState, db: Db) {
-  await db.update("agent_tasks", `id=eq.${task.id}`, { state: "done", turns: s.turn, result: { summary: s.summary, calls: s.calls }, finished_at: new Date().toISOString() });
-  if (s.deskJobId) await db.update("desk_jobs", `id=eq.${s.deskJobId}`, { state: "succeeded", output: { summary: s.summary }, finished_at: new Date().toISOString() });
-  if (s.summary) await post(db, task.scan_id, task.id, task.agent, "handoff", `Done: ${s.summary}`);
+export async function openTask(task: TaskRow, deps: RuntimeDeps, deskId: string) {
+  const [job] = await deps.db.insert<{ id: string }>("desk_jobs", { scan_id: task.scan_id, desk_id: deskId, operation_key: `${task.scan_id}:task:${task.id}`, state: "running", attempts: 1,
+    max_iterations: task.max_turns, max_sources: 40, started_at: new Date().toISOString() }, { upsertOn: "operation_key" });
+  await deps.db.update("agent_tasks", `id=eq.${task.id}`, { state: "running", started_at: new Date().toISOString() });
+  return job.id;
 }
+export async function closeTask(task: TaskRow, db: Db, deskJobId: string | null, summary: string | null, turns: number, calls: number) {
+  await db.update("agent_tasks", `id=eq.${task.id}`, { state: "done", turns, result: { summary, calls }, finished_at: new Date().toISOString() });
+  if (deskJobId) await db.update("desk_jobs", `id=eq.${deskJobId}`, { state: "succeeded", output: { summary }, finished_at: new Date().toISOString() });
+  if (summary) await post(db, task.scan_id, task.id, task.agent, "handoff", `Done: ${summary}`);
+}
+export async function logStep(db: Db, task: TaskRow, turn: number, tool: string, input: unknown, output: string, thought?: string) {
+  await db.insert("agent_steps", { task_id: task.id, scan_id: task.scan_id, agent: task.agent, turn, thought: thought ? clip(thought, 1500) : null, tool, tool_input: input, tool_output: clip(output, 3000) });
+}
+export const toolDoc = (t: ToolName) => TOOL_DOCS[t];
 
 const DESK: Record<string, string> = { chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
   voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester" };
-const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
+export const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
 
 const ORIGIN: Record<string, string> = { owned: "owned", profile: "profile", directory: "directory", earned: "earned_reported", contributed: "earned_contributed", paid: "paid", partner: "partner", affiliated: "partner", unknown: "unknown" };
 
-function remember(s: AgentState, r: ExaResult) {
+function remember(s: ToolCtx, r: ExaResult) {
   if (!r.url) return;
   const text = [r.title ?? "", r.text ?? "", ...(r.highlights ?? [])].join("\n").slice(0, 9000);
   if (text.trim()) s.pages[r.url] = { title: r.title ?? null, text, date: r.publishedDate ?? null };
 }
 
-async function callTool(tool: ToolName, a: any, agent: AgentDef, task: TaskRow, s: AgentState, deps: RuntimeDeps): Promise<string> {
+/** Domain side of every tool: permissions, the literal-passage rule, budget, and the records each role owns. */
+export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task: TaskRow, s: ToolCtx, deps: RuntimeDeps): Promise<string> {
   if (!agent.tools.includes(tool)) return `not allowed for ${agent.id}`;
   const role = ROLES[agent.role]; const db = deps.db;
   const op = `${task.scan_id}:${task.id}:t${s.turn}:c${s.calls}`;

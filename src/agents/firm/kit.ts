@@ -1,0 +1,84 @@
+import { createAgent, createNetwork, createState, createTool, openai, type Tool } from "@inngest/agent-kit";
+import { z } from "zod";
+import type { Env } from "../../env";
+import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, systemPrompt, type ToolName } from "./catalog";
+import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc, type RuntimeDeps, type TaskRow, type ToolCtx } from "./runtime";
+
+/**
+ * Agents run on Inngest AgentKit: createAgent + createTool + a one-agent network whose router keeps the agent
+ * working until it calls finish or reaches its iteration budget. AgentKit owns the reasoning loop, tool calling,
+ * history and durable inference steps; our tools wrap the domain rules in runtime.ts.
+ */
+export interface FirmState { pages: ToolCtx["pages"]; done: boolean; summary: string | null; calls: number; iter: number }
+
+const PARAMS: Record<ToolName, z.ZodObject<any>> = {
+  web_search: z.object({ query: z.string(), num: z.number().int().min(1).max(10).optional(), category: z.enum(["company", "news", "research paper", "pdf", "github", "personal site", "linkedin profile"]).optional(),
+    include_domains: z.array(z.string()).optional(), exclude_domains: z.array(z.string()).optional(), after: z.string().optional().describe("YYYY-MM-DD") }),
+  read_pages: z.object({ urls: z.array(z.string()).max(5) }),
+  browse: z.object({ url: z.string() }),
+  run_python: z.object({ code: z.string() }),
+  record_finding: z.object({ type: z.enum(FINDING_TYPES), url: z.string(), passage: z.string().describe("exact text copied from the page"), claim: z.string(),
+    origin: z.enum(["owned", "profile", "directory", "earned", "contributed", "paid", "partner", "affiliated", "unknown"]), published_at: z.string().optional(), about_subject: z.enum(["yes", "unsure"]) }),
+  propose_place: z.object({ name: z.string(), url: z.string(), category: z.enum(PLACE_CATEGORIES), why_fit: z.string(), how_to: z.string(), cost: z.string().optional(), deadline: z.string().optional(),
+    evidence_url: z.string().optional(), evidence_passage: z.string().optional() }),
+  post: z.object({ kind: z.enum(["finding", "question", "request", "objection", "handoff", "note"]), body: z.string(), to: z.string().optional() }),
+  read_board: z.object({}),
+  delegate: z.object({ agent: z.enum(["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"]), goal: z.string() }),
+  ask_customer: z.object({ question: z.string(), why: z.string(), kind: z.enum(["text", "choice", "link", "number"]), options: z.array(z.string()).optional(), affects: z.array(z.enum(["findability", "proof", "story", "authority"])) }),
+  verdict: z.object({ evidence_id: z.string(), verdict: z.enum(["supported", "contradicted", "unrelated", "affiliated"]), note: z.string() }),
+  rate_place: z.object({ opportunity_id: z.string(), keep: z.boolean(), fit_score: z.number().int().min(1).max(5), note: z.string(), how_to: z.string().optional() }),
+  add_to_bank: z.object({ places: z.array(z.object({ name: z.string(), url: z.string(), category: z.enum(PLACE_CATEGORIES), segments: z.array(z.string()), topics: z.array(z.string()),
+    regions: z.array(z.string()), submission: z.enum(["free_listing", "editorial_pitch", "application", "paid", "community_post", "unknown"]), how_to: z.string(), cost: z.string().optional(), passage: z.string().optional() })).max(15) }),
+  finish: z.object({ summary: z.string() }),
+};
+
+/** StaRouter is the only LLM layer; AgentKit talks to it through its OpenAI-compatible adapter. */
+export function firmModel(env: Env, alias: string) {
+  return openai({ model: alias, apiKey: env.STAROUTER_API_KEY, baseUrl: (env.STAROUTER_BASE_URL || "https://starouter.lovable.app/api/public/v1").replace(/\/?$/, "/"),
+    defaultParameters: { max_completion_tokens: 3000 } as any });
+}
+
+/** Runs one agent task to completion inside the calling Inngest function. */
+export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, step: any) {
+  const def = AGENTS[task.agent]; if (!def) throw new Error(`unknown_agent:${task.agent}`);
+  const deskJobId: string = await step.run("open-task", () => openTask(task, deps, deskFor(def.id)));
+  const tools = def.tools.map((name) => createTool({
+    name, description: toolDoc(name), parameters: PARAMS[name],
+    handler: async (args: any, { network, step: st }: Tool.Options<FirmState>) => {
+      const state = network!.state.data;
+      state.calls++;
+      if (name === "finish") { state.done = true; state.summary = String(args.summary ?? "").slice(0, 2000); }
+      // Side effects run once inside a durable step; page text comes back so the state can be rebuilt on replay.
+      const r = await (st ?? step).run(`${name}-${state.calls}`, async () => {
+        const ctx: ToolCtx = { pages: { ...state.pages }, deskJobId, turn: state.iter, calls: state.calls };
+        let out: string;
+        try { out = await executeTool(name, args, def, task, ctx, deps); } catch (e) { out = `error: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`; }
+        await logStep(deps.db, task, state.iter, name, args, out);
+        const added: ToolCtx["pages"] = {}; for (const [k, v] of Object.entries(ctx.pages)) if (!state.pages[k]) added[k] = v;
+        return { out, added };
+      });
+      Object.assign(state.pages, r.added);
+      const keys = Object.keys(state.pages); if (keys.length > 24) for (const k of keys.slice(0, keys.length - 24)) delete state.pages[k];
+      return r.out;
+    },
+  }));
+  const agent = createAgent<FirmState>({
+    name: def.id, description: def.title, tools,
+    system: async ({ network }) => {
+      const board = await boardLines(deps.db, task.scan_id, 30);
+      const it = network?.state.data.iter ?? 0;
+      return `${systemPrompt(def)}\n\nToday is ${deps.today}.\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns ? " This is your LAST step: record what matters and call finish." : ""}`;
+    },
+    model: firmModel(env, def.alias),
+  });
+  const state = createState<FirmState>({ pages: {}, done: false, summary: null, calls: 0, iter: 0 });
+  const network = createNetwork<FirmState>({
+    name: `${def.id}-${task.id.slice(0, 8)}`, agents: [agent], defaultModel: firmModel(env, def.alias), maxIter: task.max_turns, defaultState: state,
+    router: ({ network: n, callCount }) => { n.state.data.iter = callCount; return n.state.data.done || callCount >= task.max_turns ? undefined : agent; },
+  });
+  await network.run(`Begin: ${task.goal}`);
+  const data = network.state.data;
+  const summary = data.summary ?? "Stopped at the step limit before calling finish.";
+  await step.run("close-task", () => closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls));
+  return { summary, turns: data.iter, calls: data.calls };
+}

@@ -7,13 +7,14 @@ import { runDesk, type Subject } from "../agents/desk";
 import { FREE_SCAN_DESKS } from "../agents/desks";
 import { buildPitch } from "../agents/pitch";
 import { AGENTS, SCOUTS } from "../agents/firm/catalog";
-import { initialState, post, runTurn, type AgentState, type TaskRow } from "../agents/firm/runtime";
+import { post, type TaskRow } from "../agents/firm/runtime";
+import { runAgentTask } from "../agents/firm/kit";
 import { classifySubject, composeBrief, type Profile } from "../agents/firm/brief";
 import { computeScore } from "../agents/firm/score";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
 /**
- * The agent firm on Inngest. agentRun runs ONE agent task as a chain of durable turns. firmScan is the
+ * The agent firm on Inngest. agentRun runs ONE agent task on AgentKit (durable inference and tool steps). firmScan is the
  * engagement: identity -> classification -> Chief of Staff rounds (plan, delegate, review) with specialists in
  * parallel -> Fact-checker and Outlet-fit Critic -> Interviewer -> Brief Editor -> pitch. firmRescore reruns the
  * relevant work when the customer answers questions. placeHarvest grows the shared Place Bank on a schedule.
@@ -47,21 +48,17 @@ export const agentRun = inngest.createFunction(
     const task = await step.run("load", async () => { const { db } = deps("exa:free_scan");
       const [t] = await db.select<TaskRow>("agent_tasks", `id=eq.${taskId}&select=id,scan_id,agent,role,goal,context,round,max_turns,created_by`); return t ?? null; });
     if (!task) return { missing: true };
-    let state: AgentState = initialState();
-    for (let i = 0; i < task.max_turns && !state.done; i++) {
-      state = await step.run(`turn-${i + 1}`, async () => {
-        const d = deps(task.scan_id ? "exa:free_scan" : "exa:harvest", task.scan_id ?? undefined);
-        try { return await runTurn(task, state, d); }
-        catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          if (msg.startsWith("budget_denied")) { await post(d.db, task.scan_id, task.id, task.agent, "note", "Stopped at the research budget limit.");
-            await d.db.update("agent_tasks", `id=eq.${task.id}`, { state: "done", result: { summary: "Stopped at the research budget limit." }, finished_at: new Date().toISOString() });
-            return { ...state, done: true, summary: "Stopped at the research budget limit." }; }
-          throw e;
-        }
-      });
+    const d = deps(task.scan_id ? "exa:free_scan" : "exa:harvest", task.scan_id ?? undefined);
+    let res: { summary: string; turns: number; calls: number };
+    try { res = await runAgentTask(task, d, getRuntimeEnv(), step); }
+    catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!msg.includes("budget_denied")) throw e;
+      await step.run("budget-stop", async () => { await post(d.db, task.scan_id, task.id, task.agent, "note", "Stopped at the research budget limit.");
+        await d.db.update("agent_tasks", `id=eq.${task.id}`, { state: "done", result: { summary: "Stopped at the research budget limit." }, finished_at: new Date().toISOString() }); });
+      res = { summary: "Stopped at the research budget limit.", turns: 0, calls: 0 };
     }
-    return { task_id: taskId, summary: state.summary, turns: state.turn };
+    return { task_id: taskId, ...res };
   },
 );
 
@@ -220,35 +217,97 @@ export const firmRescore = inngest.createFunction(
   },
 );
 
-/** Grows the Place Bank: each run takes the most urgent grid cells and sends a harvester to each. */
+const CATEGORY_TEXT: Record<string, string> = {
+  listing_directory: "directories and listing sites where they can add a profile or listing", review_platform: "review and comparison platforms where they can list and collect reviews",
+  launch_showcase: "launch platforms and product showcases where they can submit a launch", award: "awards and rankings with open entries or nominations",
+  press_outlet: "publications and blogs that accept story pitches, tips or press releases", podcast: "podcasts that accept guest applications",
+  speaking_event: "conferences, meetups and events with open calls for speakers", contributed_article: "publications that accept guest posts or contributed articles",
+  community: "online communities where members can share or launch their work", newsletter: "newsletters that accept submissions or features",
+  marketplace: "marketplaces and app stores where they can list", gallery_exhibition: "galleries, exhibitions and open calls for work",
+  grant_program: "grants, accelerators and programs with open applications", research_deposit: "repositories and archives that accept deposits",
+  backlink_resource: "resource pages, curated lists and tool roundups that accept suggestions",
+};
+const exaRest = async (method: string, path: string, body?: unknown) => {
+  const key = getRuntimeEnv().EXA_API_KEY; if (!key) throw new Error("exa_not_configured");
+  const r = await fetch(`https://api.exa.ai/websets/v0${path}`, { method, headers: { "x-api-key": key, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error(`websets_${r.status}:${(await r.text()).slice(0, 200)}`);
+  return r.json() as Promise<any>;
+};
+
+/**
+ * Grows the Place Bank with Exa Websets: for each grid cell, a Webset searches for every site that accepts
+ * submissions from that kind of subject, verifies each against criteria, and enriches it with the submission
+ * page, cost and how to submit. Verified items enter the bank tagged by segment and category.
+ * Off until the 'harvest' kill switch is cleared (spend needs the owner's approval).
+ */
 export const placeHarvest = inngest.createFunction(
-  { id: "place-harvest", name: "Place Bank harvest", retries: 1, concurrency: [{ limit: 1 }], timeouts: { finish: "50m" },
-    triggers: [{ cron: "TZ=UTC 15 */4 * * *" }, { event: EVENTS.harvestRequested }] },
+  { id: "place-harvest", name: "Place Bank harvest (Exa Websets)", retries: 1, concurrency: [{ limit: 1 }], timeouts: { finish: "2h" },
+    triggers: [{ cron: "TZ=UTC 15 */6 * * *" }, { event: EVENTS.harvestRequested }] },
   async ({ event, step }) => {
-    const n = Math.max(1, Math.min(6, Number((event?.data as any)?.cells) || 4));
-    const cells = await step.run("pick", async () => {
+    const n = Math.max(1, Math.min(6, Number((event?.data as any)?.cells) || 3));
+    const count = Math.max(10, Math.min(250, Number((event?.data as any)?.count) || 100));
+    const cells: { id: string; segment: string; category: string; webset: string }[] = await step.run("start-websets", async () => {
       const { db } = deps("exa:harvest");
-      const k = await db.select<{ id: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=id");
+      const k = await db.select<{ id: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=key");
       if (k.length) return [];
       const rows = await db.select<any>("harvest_cells", `next_run_at=lte.${new Date().toISOString()}&select=id,segment,category,runs&order=priority.asc,next_run_at.asc&limit=${n}`);
-      const out: { cell: string; task: string; started: string }[] = [];
+      const out = [];
       for (const c of rows) {
-        const known = await db.select<{ name: string }>("destinations", `category=eq.${c.category}&segments=cs.{${c.segment}}&select=name&limit=80`);
-        const task = await newTask(db, null, "place_harvester", `Harvest every place in category "${c.category}" that accepts submissions from "${c.segment}" subjects, worldwide and by region.`, 1, "system",
-          `Already in the bank for this cell (skip these, find new ones): ${known.map((k) => k.name).join("; ") || "(none yet)"}`, { segment: c.segment, category: c.category }, c.id);
-        await db.update("harvest_cells", `id=eq.${c.id}`, { last_run_at: new Date().toISOString(), runs: (c.runs ?? 0) + 1, next_run_at: new Date(Date.now() + 7 * 864e5).toISOString() });
-        out.push({ cell: c.id, task, started: new Date().toISOString() });
+        const who = c.segment.replace(/_/g, " ");
+        const ws = await exaRest("POST", "/websets", {
+          externalId: `${c.id}:${Date.now()}`,
+          search: { query: `${CATEGORY_TEXT[c.category] ?? c.category} that accept submissions from ${who} businesses, creators or professionals`, count,
+            entity: { type: "custom", description: "A website that accepts submissions, listings, pitches or applications" },
+            criteria: [{ description: `The site has a public way for ${who} subjects to submit, list, pitch or apply (a form, a submission page, an email route or an application).` },
+              { description: "The site is active: content or submissions from the last 12 months." }] },
+          enrichments: [{ description: "URL of the page where you submit, list, pitch or apply", format: "url" },
+            { description: "Is it free or paid? If paid, the price as stated", format: "text" },
+            { description: "How to submit, in one sentence", format: "text" },
+            { description: "Main topics or audience of the site, comma separated", format: "text" },
+            { description: "Country or region it serves, or global", format: "text" }],
+          metadata: { cell: c.id },
+        });
+        await db.update("harvest_cells", `id=eq.${c.id}`, { last_run_at: new Date().toISOString(), runs: (c.runs ?? 0) + 1, next_run_at: new Date(Date.now() + 14 * 864e5).toISOString(), notes: `webset ${ws.id}` });
+        out.push({ id: c.id, segment: c.segment, category: c.category, webset: ws.id });
       }
       return out;
     });
-    await Promise.all(cells.map((c: any) => invoke(step, `harvest-${c.task}`, c.task)));
-    return step.run("tally", async () => {
-      const { db } = deps("exa:harvest"); const res: Record<string, number> = {};
-      for (const c of cells) { const [seg, cat] = c.cell.split(":");
-        const rows = await db.select<{ id: string }>("destinations", `discovered_by=eq.place_harvester&category=eq.${cat}&segments=cs.{${seg}}&created_at=gte.${c.started}&select=id&limit=2000`);
-        res[c.cell] = rows.length; const [cell] = await db.select<any>("harvest_cells", `id=eq.${c.cell}&select=places_found`);
-        await db.update("harvest_cells", `id=eq.${c.cell}`, { places_found: (cell?.places_found ?? 0) + rows.length }); }
-      return { cells: res };
+    if (!cells.length) return { skipped: "kill switch or nothing due" };
+    for (let i = 0; i < 24; i++) {
+      await step.sleep(`wait-${i}`, "3m");
+      const busy = await step.run(`status-${i}`, async () => { let b = 0; for (const c of cells) { const w = await exaRest("GET", `/websets/${c.webset}`); if (w.status !== "idle") b++; } return b; });
+      if (!busy) break;
+    }
+    return step.run("bank", async () => {
+      const { db } = deps("exa:harvest"); const tally: Record<string, number> = {};
+      for (const c of cells) {
+        let cursor: string | null = null; let added = 0;
+        do {
+          const page: any = await exaRest("GET", `/websets/${c.webset}/items?limit=100${cursor ? `&cursor=${cursor}` : ""}`);
+          for (const it of page.data ?? []) {
+            const ok = (it.evaluations ?? []).every((e: any) => e.satisfied === "yes"); if (!ok) continue;
+            const en = (k: number) => String(it.enrichments?.[k]?.result?.[0] ?? "").trim();
+            const url = /^https?:\/\//.test(en(0)) ? en(0) : it.properties?.url; if (!url) continue;
+            const dom = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } })(); if (!dom) continue;
+            const ex = await db.select<{ id: string; segments: string[] }>("destinations", `domain=eq.${encodeURIComponent(dom)}&category=eq.${c.category}&select=id,segments&limit=1`);
+            if (ex.length) { await db.update("destinations", `id=eq.${ex[0].id}`, { segments: [...new Set([...(ex[0].segments ?? []), c.segment])] }); continue; }
+            const cost = en(1); const region = en(4);
+            await db.insert("destinations", { name: String(it.properties?.custom?.title ?? it.properties?.description ?? dom).slice(0, 200), official_url: url, domain: dom,
+              channel_type: c.category, category: c.category, segments: [c.segment], audience_topics: en(3).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 8),
+              geographies: region && !/global|worldwide|international/i.test(region) ? [region.slice(0, 60)] : ["global"],
+              submission_kind: /free/i.test(cost) && !/paid|\$|€|£/.test(cost) ? "free_listing" : /paid|\$|€|£/.test(cost) ? "paid" : "unknown",
+              how_to: en(2).slice(0, 600), access_notes: en(2).slice(0, 600), cost_note: cost.slice(0, 200) || null, fit_notes: String(it.properties?.description ?? "").slice(0, 400),
+              evidence_url: it.properties?.url ?? null, evidence_passage: String(it.evaluations?.[0]?.reasoning ?? "").slice(0, 800),
+              discovered_by: "exa_websets", freshness_state: "checked", verified_at: new Date().toISOString(), times_matched: 0 });
+            added++;
+          }
+          cursor = page.hasMore ? page.nextCursor : null;
+        } while (cursor);
+        tally[c.id] = added;
+        const [cell] = await db.select<any>("harvest_cells", `id=eq.${c.id}&select=places_found`);
+        await db.update("harvest_cells", `id=eq.${c.id}`, { places_found: (cell?.places_found ?? 0) + added });
+      }
+      return tally;
     });
   },
 );

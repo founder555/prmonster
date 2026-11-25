@@ -66,6 +66,6 @@ AGENTS.place_harvester = { id: "place_harvester", title: "Place Harvester", role
 
 export const SCOUTS = ["presence_scout", "press_scout", "showcase_scout", "voice_scout", "archivist"] as const;
 
-export function systemPrompt(a: AgentDef, toolDocs: string) {
-  return `${SHARED}\n\nYOU ARE: ${a.title}.\nMISSION: ${a.mission}\n\nTOOLS (call with JSON args):\n${toolDocs}\n\nReply with JSON only: {"thought": "your reasoning for this step, brief", "calls": [{"tool": "...", "args_json": "{...}"}]}. Use finish when done.`;
+export function systemPrompt(a: AgentDef) {
+  return `${SHARED}\n\nYOU ARE: ${a.title}.\nMISSION: ${a.mission}\n\nUse your tools; call several at once when they are independent. Think before each step about what would change the result most. When you are done, call finish with your summary.`;
 }

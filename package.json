@@ -5,9 +5,13 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit", "test": "node --experimental-strip-types test/unit.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types test/unit.test.ts"
   },
   "dependencies": {
+    "@daytonaio/sdk": "^0.234.0",
+    "@inngest/agent-kit": "^0.13.2",
+    "exa-js": "^2.29.0",
     "hono": "^4.6.0",
     "inngest": "^4.27.0",
     "zod": "^4.6.7"
