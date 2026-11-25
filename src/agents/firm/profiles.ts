@@ -36,8 +36,8 @@ export function identityMatch(url: string, pageText: string, subj: SubjectRef): 
 }
 
 const UA = { "user-agent": "PRmonster/1.0 (research; founder@stauniverse.tech)", accept: "application/json" };
-async function getJson(url: string, headers: Record<string, string> = {}) {
-  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12_000);
+async function getJson(url: string, headers: Record<string, string> = {}, ms = 12_000) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
   try { const r = await fetch(url, { headers: { ...UA, ...headers }, signal: ctrl.signal }); if (!r.ok) return { error: `HTTP ${r.status}` } as any; return await r.json() as any; }
   catch (e) { return { error: String(e).slice(0, 80) } as any; } finally { clearTimeout(t); }
 }
@@ -113,19 +113,21 @@ export async function lookupProfiles(env: Env, args: { name: string; host?: stri
 }
 
 /** Own-site hero for any subject with a site: Microlink screenshot (copied to our storage) with og:image fallback. */
-export async function siteHeroCandidates(db: Db, env: Env, scanId: string, siteUrl: string) {
+export async function siteHeroCandidates(db: Db, env: Env, scanId: string, siteUrl: string, exaImage?: (u: string) => Promise<string | null>) {
   const out: { url: string; kind: string }[] = [];
-  const ml = await getJson(`https://api.microlink.io/?url=${encodeURIComponent(siteUrl)}&screenshot=true&viewport.width=1440&viewport.height=900&viewport.deviceScaleFactor=1&screenshot.type=jpeg`);
+  const ml = await getJson(`https://api.microlink.io/?url=${encodeURIComponent(siteUrl)}&screenshot=true&viewport.width=1440&viewport.height=900&viewport.deviceScaleFactor=1&screenshot.type=jpeg`, {}, 45_000);
+  if (ml?.error || ml?.status !== "success") console.error("microlink_failed", JSON.stringify(ml).slice(0, 300));
   const shot = ml?.data?.screenshot?.url as string | undefined; const og = ml?.data?.image?.url as string | undefined;
   if (shot) {
     const stored = await storeImage(env, `${scanId}/site-${Date.now()}.jpg`, shot).catch(() => null);
     out.push({ url: stored ?? shot, kind: "site_screenshot" });
   }
   if (og) out.push({ url: og, kind: "og_image" });
+  if (!out.length && exaImage) { const img = await exaImage(siteUrl).catch(() => null); if (img) out.push({ url: img, kind: "og_image" }); }
   const rows = out.map((o, i) => ({ scan_id: scanId, url: o.url, source_url: siteUrl, kind: o.kind, match_basis: "own_domain", match_evidence: `Taken from the subject's own site ${hostOf(siteUrl)}`,
     confidence: i === 0 ? 0.95 : 0.85, found_by: "profiles_desk" }));
   if (rows.length) await db.insert("hero_candidates", rows, { upsertOn: "scan_id,url", ignoreDuplicates: true });
-  return out;
+  return { candidates: out, screenshot_error: shot ? null : String(ml?.error ?? ml?.message ?? ml?.code ?? "no screenshot").slice(0, 200) };
 }
 /** Copies an image into the public 'heroes' bucket so the brief never depends on a third party's temporary URL. */
 export async function storeImage(env: Env, path: string, src: string | ArrayBuffer, contentType = "image/jpeg") {

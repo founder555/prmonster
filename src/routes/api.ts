@@ -388,7 +388,9 @@ api.post("/ops/profiles/:id", async (c) => {
   const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
   const profile = b.content.firm.profile;
   const subject = { input: scan.input_normalized, name: b.content.subject, host, anchor: null, subject_id: scan.subject_id, profile };
-  const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
+  const exaImg = async (u: string) => { const k = c.env.EXA_API_KEY; if (!k) return null; const r = await fetch("https://api.exa.ai/contents", { method: "POST", headers: { "x-api-key": k, "content-type": "application/json" }, body: JSON.stringify({ urls: [u], extras: { imageLinks: 1 } }) }); const d: any = await r.json(); return d.results?.[0]?.image ?? d.results?.[0]?.extras?.imageLinks?.[0] ?? null; };
+  const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`, exaImg).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
+  if (c.req.query("hero_only")) return c.json({ ok: true, hero }, 200, PRIVATE);
   const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: id, agent: "profiles_desk", role: "scout", round: 1, created_by: "chief_of_staff", max_turns: 8,
     goal: `Find ${b.content.subject} (${profile.one_line}) on every public platform. Segments: ${(profile.segments ?? []).join(", ")}. Regions: ${(profile.regions ?? []).join(", ")}.`, context: { subject, extra: null } });
   await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } });

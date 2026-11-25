@@ -194,7 +194,7 @@ export const firmScan = inngest.createFunction(
     const subject = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, subject_id: s.subjectId, themes: s.themes };
     await step.run("hero-site", async () => { const d = deps("exa:free_scan", scanId);
       if (!s.host) return { skipped: "no site" };
-      try { return await siteHeroCandidates(d.db, d.env, scanId, `https://${s.host}`); } catch (e) { return { error: String(e).slice(0, 200) }; } });
+      try { return await siteHeroCandidates(d.db, d.env, scanId, `https://${s.host}`, async (u) => { const [r] = d.exa ? await d.exa.contents(`${scanId}:hero-og`, [u], { imageLinks: 1 }) : []; return r?.image ?? r?.extras?.imageLinks?.[0] ?? null; }); } catch (e) { return { error: String(e).slice(0, 200) }; } });
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
       firstRoundExtra: `Identity notes:\n${ident.summary}\n${ident.evidence.join("\n")}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
     await reviewPhase(step, scanId, subject, profile);
