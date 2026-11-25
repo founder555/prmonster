@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Env } from "../../env";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, systemPrompt, type ToolName } from "./catalog";
 import { LlmMeter, usageOf } from "../../lib/meter";
+import { clock, dateBlock, todayLine } from "../../lib/datecheck";
 import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc, type RuntimeDeps, type TaskRow, type ToolCtx } from "./runtime";
 
 /**
@@ -54,6 +55,7 @@ export function firmModel(env: Env, alias: string) {
 /** Runs one agent task to completion inside the calling Inngest function. */
 export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, step: any) {
   const def = AGENTS[task.agent]; if (!def) throw new Error(`unknown_agent:${task.agent}`);
+  let country: string | null | undefined = task.scan_id ? undefined : null;
   const deskJobId: string = await step.run("open-task", () => openTask(task, deps, deskFor(def.id)));
   const tools = def.tools.map((name) => createTool({
     name, description: toolDoc(name), parameters: PARAMS[name],
@@ -78,9 +80,13 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
   const agent = createAgent<FirmState>({
     name: def.id, description: def.title, tools,
     system: async ({ network }) => {
+      // The customer's own date and time zone (scan country); agents that write to the customer get the full date block.
+      if (country === undefined) { try { const [sc] = await deps.db.select<{ country: string | null }>("scans", `id=eq.${task.scan_id}&select=country`); country = sc?.country ?? null; } catch { country = null; } }
+      const clk = clock(new Date(), country);
+      const dates = def.tools.includes("ask_customer") ? dateBlock(clk) : todayLine(clk);
       const board = await boardLines(deps.db, task.scan_id, 30);
       const it = network?.state.data.iter ?? 0;
-      return `${systemPrompt(def)}\n\nToday is ${deps.today}.\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns || network?.state.data.windDown ? " This is your LAST step: record what matters and call finish." : ""}`;
+      return `${systemPrompt(def)}\n\n${dates}\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns || network?.state.data.windDown ? " This is your LAST step: record what matters and call finish." : ""}`;
     },
     model: firmModel(env, def.alias),
     // AgentKit sends inference through step.ai.infer (the Inngest executor makes the HTTP call), so the count and cap

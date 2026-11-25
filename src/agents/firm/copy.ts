@@ -1,3 +1,4 @@
+import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import { retext } from "retext";
 import retextSimplify from "retext-simplify";
 import { VFile } from "vfile";
@@ -123,12 +124,12 @@ function applyPieces(content: any, final: Map<string, string>) {
   if (content.sections?.routes) { const byUrl = new Map((f.places?.team ?? []).map((p: any) => [p.url, p])); content.sections.routes = content.sections.routes.map((r: any) => { const p: any = byUrl.get(r.url); return p?.critic ? { ...r, note: p.critic } : r; }); }
 }
 
-async function rewriteBatch(llm: Llm, batch: Piece[], issues: Map<string, string[]>, prev: Map<string, string>, subject: string) {
+async function rewriteBatch(llm: Llm, batch: Piece[], issues: Map<string, string[]>, prev: Map<string, string>, subject: string, today = "") {
   const items = batch.map((p) => ({ id: p.id, kind: p.kind, rule: KIND_NOTE[p.kind], original: p.text, ...(p.context ? { context: p.context } : {}),
     ...(issues.get(p.id)?.length ? { your_last_draft: prev.get(p.id), fix_these: issues.get(p.id) } : {}) }));
   const ask = (alias: "balanced" | "fast") => llm.json<{ items: { id: string; text: string }[] }>({ alias, schemaName: "copy_desk", maxTokens: 6000, timeoutMs: 120_000, schema: SCHEMA as unknown as Record<string, unknown>, messages: [
     { role: "system", content: `You are the Copy Chief at a newsroom-trained PR firm. You rewrite customer-facing copy so it reads like the best newsrooms write: simple, clear, specific and engaging. You change the words, never the facts. Return every id you were given, once, with the rewritten text only.\n\n${COPY_STYLE}` },
-    { role: "user", content: `SUBJECT OF THE BRIEF: ${subject}\nRewrite each item. Where fix_these is present, your last draft failed the house checks: fix exactly those problems while keeping the facts of the original.\n\n${JSON.stringify(items)}` }] });
+    { role: "user", content: `${today ? `${today} Keep every date exactly as the original gives it; never move a past date into the future or the other way round.\n` : ""}SUBJECT OF THE BRIEF: ${subject}\nRewrite each item. Where fix_these is present, your last draft failed the house checks: fix exactly those problems while keeping the facts of the original.\n\n${JSON.stringify(items)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { console.error("copy_balanced_failed", String(e).slice(0, 200)); r = await ask("fast"); }
   return new Map((r.data.items ?? []).filter((x) => batch.some((p) => p.id === x.id)).map((x) => [x.id, String(x.text ?? "").trim()]));
 }
@@ -140,6 +141,10 @@ export async function runCopyDesk(db: Db, llm: Llm, scanId: string, briefId: str
   if (!b?.content?.firm) return { skipped: "not_a_firm_brief" };
   const content = structuredClone(b.content);
   const pieces = collectPieces(content);
+  const [scanRow] = await db.select<{ country: string | null }>("scans", `id=eq.${scanId}&select=country`);
+  const clk = clock(new Date(), scanRow?.country);
+  // Questions and their reasons are checked against today: a rewrite that breaks a date is never kept.
+  const dateIssues = (p: Piece, text: string) => (p.id.startsWith("q.") ? dateProblems(text, clk).map((x) => `adds a date problem: ${x}`) : []);
   const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: scanId, agent: "copy_desk", role: "copy_chief", goal: `Copy-edit brief v${b.version}: ${pieces.length} pieces of customer copy into newsroom style.`,
     context: { brief_id: briefId }, round: 10, created_by: "system", max_turns: opts.maxPasses ?? 3 });
   const task: TaskRow = { id: t.id, scan_id: scanId, agent: "copy_desk", role: "copy_chief", goal: "copy edit", context: {}, round: 10, max_turns: opts.maxPasses ?? 3, created_by: "system" };
@@ -152,12 +157,12 @@ export async function runCopyDesk(db: Db, llm: Llm, scanId: string, briefId: str
   if (llm.configured) while (todo.length && pass < maxPasses) {
     pass++;
     const batches: Piece[][] = []; for (let i = 0; i < todo.length; i += 18) batches.push(todo.slice(i, i + 18));
-    const results = await Promise.all(batches.map((bt) => rewriteBatch(llm, bt, issues, last, content.subject ?? "").catch((e) => { llmErrors++; console.error("copy_batch_failed", String(e).slice(0, 200)); return new Map<string, string>(); })));
+    const results = await Promise.all(batches.map((bt) => rewriteBatch(llm, bt, issues, last, content.subject ?? "", todayLine(clk)).catch((e) => { llmErrors++; console.error("copy_batch_failed", String(e).slice(0, 200)); return new Map<string, string>(); })));
     const next: Piece[] = []; let passed = 0;
     for (const p of todo) {
       const draft = results.find((m) => m.has(p.id))?.get(p.id);
       if (!draft) { next.push(p); continue; }
-      const probs = [...factGuard(p.text, draft), ...lint(draft, p.kind)];
+      const probs = [...factGuard(p.text, draft), ...dateIssues(p, draft), ...lint(draft, p.kind)];
       last.set(p.id, draft); issues.set(p.id, probs);
       const facts = probs.some((x) => x.startsWith("adds ") || x.startsWith("drops "));
       const cur = best.get(p.id);

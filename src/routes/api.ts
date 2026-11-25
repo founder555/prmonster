@@ -18,7 +18,7 @@ import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
 import { composeBrief } from "../agents/firm/brief";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
-import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
+import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { Exa } from "../lib/exa";
 import { imageSize } from "image-size";
 import { BudgetGuard } from "../lib/budget";
@@ -452,7 +452,7 @@ api.get("/ops/starouter/models", async (c) => {
 api.post("/ops/recompose/:id", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
-  const ids = await inngest.send({ name: EVENTS.recomposeRequested, data: { scan_id: id, reclassify: !!c.req.query("reclassify") } });
+  const ids = await inngest.send({ name: EVENTS.recomposeRequested, data: { scan_id: id, reclassify: !!c.req.query("reclassify"), questions: !!c.req.query("questions") } });
   return c.json({ ok: true, event: ids }, 202, PRIVATE);
 });
 
@@ -476,8 +476,8 @@ api.post("/ops/identity-cluster/:id", async (c) => {
     { role: "user", content: `Input: ${scan.input_raw}\nOwned or confirmed page title: n/a\nOwned or confirmed page text:\n\n\nSearch results:\n${hits.map((h, i) => `[${i}] ${h.title} (${h.url}) ${h.text.replace(/\s+/g, " ").slice(0, 400)}`).join("\n")}` }] });
   const described = describedCandidates(r.data.results ?? [], hits);
   const qids = await wikiQids(urls);
-  const options = clusterIdentities(described.map((d) => { const h = hits.find((x) => x.url === d.url)!; return { ...d, text: h.text, image: h.image, qid: qids[d.url] ?? null }; }), 5, scan.input_raw);
-  return c.json({ stored: stored.length, described, qids, options }, 200, PRIVATE);
+  const { options, person, set_aside } = identityOptions(described.map((d) => { const h = hits.find((x) => x.url === d.url)!; return { ...d, text: h.text, image: h.image, qid: qids[d.url] ?? null }; }), { kind: r.data.kind ?? null, input: scan.input_raw, max: 5 });
+  return c.json({ stored: stored.length, described, qids, subject_person: person, options, set_aside }, 200, PRIVATE);
 });
 
 const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions] });

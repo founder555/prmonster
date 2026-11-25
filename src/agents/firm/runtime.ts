@@ -1,3 +1,4 @@
+import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import type { Db } from "../../lib/db";
 import type { Exa, ExaResult } from "../../lib/exa";
 import type { Llm } from "../../lib/llm";
@@ -195,6 +196,11 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       // Never ask the customer to confirm something they already confirmed (who they are, which person they are).
       if (task.context?.subject?.identity_confirmed && asksIdentity(String(a.question ?? ""), [task.context.subject.name, ...(task.context.subject.aliases ?? [])]))
         return "not asked: the customer already confirmed who they are. Ask only what they alone can answer.";
+      // Every date in the question must agree with today (chrono-node, datecheck.ts): no past period written as upcoming, no future one as past.
+      const [sc] = await db.select<{ country: string | null }>("scans", `id=eq.${task.scan_id}&select=country`);
+      const clk = clock(new Date(), sc?.country);
+      const dprobs = dateProblems([a.question, a.why, ...(Array.isArray(a.options) ? a.options : [])].map((x) => String(x ?? "")).join("\n"), clk);
+      if (dprobs.length) return `not asked: the dates do not add up. ${dprobs.join("; ")}. ${todayLine(clk)} Rewrite the question with dates that agree with today (past events before today, plans after it), or name no date.`;
       const kind = ["text", "choice", "link", "number"].includes(a.kind) ? a.kind : "text";
       const affects = (Array.isArray(a.affects) ? a.affects : []).filter((x: string) => ["findability", "proof", "story", "authority"].includes(x));
       const [q] = await db.insert<{ id: string }>("customer_questions", { scan_id: task.scan_id, brief_version: task.context?.brief_version ?? 1, question: String(a.question ?? "").slice(0, 300),

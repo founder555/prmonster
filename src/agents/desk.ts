@@ -23,7 +23,7 @@ export interface DeskOutput {
   subjectPatch?: { displayName?: string; kind?: string; aliases?: string[]; themes?: string[] }; gaps: string[];
   candidates?: IdentityCandidate[];
 }
-export interface IdentityCandidate { name: string; what: string; url: string; source: string; role?: string; org?: string; place?: string; born?: string; same_as?: number | null }
+export interface IdentityCandidate { name: string; what: string; url: string; source: string; role?: string; org?: string; place?: string; born?: string; same_as?: number | null; type?: "person" | "organisation" | "product" | "work" | "other" }
 
 /** Tool handle bound to one role: every call is checked against the role's allowlist and call budget. */
 export class DeskTools {

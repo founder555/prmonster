@@ -13,11 +13,14 @@ import { judgeHero } from "../../lib/heroimg";
 export interface RawIdentity {
   url: string; name: string; what: string; source?: string; title?: string | null;
   role?: string | null; org?: string | null; place?: string | null; born?: string | null; same_as?: number | null;
-  text?: string | null; image?: string | null; qid?: string | null;
+  text?: string | null; image?: string | null; qid?: string | null; type?: EntityType;
 }
+export type EntityType = "person" | "organisation" | "product" | "work" | "other";
+/** An organisation, product or work linked to a person option: related evidence, never a "you" option. */
+export interface RelatedEntity { name: string; type: EntityType; what: string; url: string; urls: string[]; why: string }
 export interface IdentityOption {
   name: string; aliases: string[]; what: string; url: string; urls: string[]; sources: string[]; source: string; image: string | null;
-  members: number; why: string[];
+  members: number; why: string[]; type?: EntityType; related?: RelatedEntity[];
 }
 
 const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "sir", "dame", "jr", "sr", "ii", "iii", "iv", "phd", "mba", "md", "esq"]);
@@ -107,6 +110,57 @@ export function clusterIdentities(raw: RawIdentity[], max = 5, prefer?: string |
       urls: g.map((x) => x.url), sources, source: sources[0] ?? "", image: g.map((x) => x.image).find((u) => thumbOk(u)) ?? null, members: g.length, why: [...new Set(why.get(root) ?? [])] });
   }
   return out.slice(0, max);
+}
+
+/**
+ * Is the subject of a name scan a person? The identity classifier's overall kind decides; when it is unsure, the typed
+ * results do (more person pages that carry the typed name than organisation or product pages).
+ */
+export function subjectIsPerson(kind: string | null | undefined, raw: RawIdentity[], input?: string | null): boolean {
+  if (kind === "person") return true;
+  if (kind === "company" || kind === "project" || kind === "work") return false;
+  const named = raw.filter((r) => !input || nameRelation(r.name, input) !== "none");
+  const people = named.filter((r) => r.type === "person").length; const things = raw.filter((r) => r.type && r.type !== "person" && r.type !== "other").length;
+  return people > 0 && people >= things;
+}
+/** For a person subject: an organisation, product or work page is not a "you" option; so is an untyped page whose entity carries none of the typed name. */
+export function isPersonCandidate(r: RawIdentity, input?: string | null): boolean {
+  if (r.type) return r.type === "person" || (r.type === "other" && (!input || nameRelation(r.name, input) !== "none"));
+  return !input || nameRelation(r.name, input) !== "none";
+}
+const linkReason = (o: IdentityOption & { _txt: string; _hosts: string[] }, g: IdentityOption & { _txt: string; _hosts: string[] }): string | null => {
+  const names = [o.name, ...o.aliases].map((n) => nameTokens(n)).filter((t) => t.length >= 2);
+  if (names.some((t) => g._txt.includes(t.join(" ")))) return `its page names ${o.name}`;
+  const gw = words(g.name).filter((w) => w.length >= 4);
+  if (gw.length && gw.every((w) => o._txt.includes(` ${w} `))) return `${o.name}'s page names ${g.name}`;
+  if (g._hosts.some((h) => !isPlatform(h) && h.includes(".") && o._txt.includes(h))) return `${o.name}'s page links to ${g._hosts[0]}`;
+  if (o._hosts.some((h) => !isPlatform(h) && h.includes(".") && g._txt.includes(h))) return `its page links to ${o._hosts[0]}`;
+  return null;
+};
+
+/**
+ * The "Which one is you?" options. Business subjects: unchanged (clusterIdentities). Person subjects: only people are
+ * options; organisations, products and works are clustered on their own and attached to the person option they link to
+ * (a company the person founded) as related evidence, else dropped. If no person page is left, the stop keeps every option.
+ */
+export function identityOptions(raw: RawIdentity[], opts: { kind?: string | null; input?: string | null; max?: number } = {}): { options: IdentityOption[]; person: boolean; set_aside: RelatedEntity[] } {
+  const max = opts.max ?? 5; const person = subjectIsPerson(opts.kind, raw, opts.input);
+  if (!person) return { options: clusterIdentities(raw, max, opts.input), person, set_aside: [] };
+  const people = raw.filter((r) => isPersonCandidate(r, opts.input)); const things = raw.filter((r) => !isPersonCandidate(r, opts.input));
+  if (!people.length) return { options: clusterIdentities(raw, max, opts.input), person, set_aside: [] };
+  const txtOf = (o: IdentityOption, pool: RawIdentity[]) => ` ${pool.filter((r) => o.urls.includes(r.url)).map((r) => `${r.name} ${r.what} ${r.org ?? ""} ${r.text ?? ""}`).join(" ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9.]+/g, " ")} `;
+  const withTxt = (o: IdentityOption, pool: RawIdentity[]) => ({ ...o, _txt: txtOf(o, pool), _hosts: o.sources });
+  const po = clusterIdentities(people, max, opts.input).map((o) => withTxt(o, people));
+  const groups = clusterIdentities(things, 20).map((g) => withTxt(g, things));
+  const typeOf = (g: IdentityOption) => (things.find((r) => g.urls.includes(r.url))?.type ?? "other") as EntityType;
+  const setAside: RelatedEntity[] = [];
+  for (const g of groups) {
+    const rel = { name: g.name, type: typeOf(g), what: g.what, url: g.url, urls: g.urls };
+    const hit = po.map((o) => ({ o, why: linkReason(o, g) })).find((x) => x.why);
+    if (hit) hit.o.related = [...(hit.o.related ?? []), { ...rel, why: hit.why! }];
+    else setAside.push({ ...rel, why: "not linked to any person option" });
+  }
+  return { options: po.map(({ _txt, _hosts, ...o }) => ({ ...o, type: "person" as EntityType })), person, set_aside: setAside };
 }
 
 /** Wikidata ids for Wikipedia and Wikidata result pages (Wikipedia pageprops API, keyless). url -> Q-id. */

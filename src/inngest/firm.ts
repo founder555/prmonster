@@ -15,7 +15,7 @@ import { computeScore } from "../agents/firm/score";
 import { runCopyDesk } from "../agents/firm/copy";
 import { heroDecision } from "../agents/firm/profiles";
 import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, pictureScore, subjectTypeOf } from "../agents/firm/picture";
-import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
+import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 
@@ -152,13 +152,18 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
     return [a, b];
   });
   await Promise.all([invoke(step, `${label}run-fact-checker`, fc), invoke(step, `${label}run-critic`, oc)]);
+  await interviewerPhase(step, scanId, subject, profile, label);
+}
+
+/** The Interviewer writes the customer's questions (dates checked against today in ask_customer). retired: questions an operator re-run retired, which it may ask again in better words. */
+async function interviewerPhase(step: any, scanId: string, subject: any, profile: Profile, label = "", retired: string[] = []) {
   const iv = await step.run(`${label}interviewer`, async () => {
     const { db } = deps("exa:free_scan", scanId);
     const s = await computeScore(db, scanId);
     const weak = Object.entries(s.dimensions).flatMap(([d, v]) => v.checks.filter((c) => c.points < c.max).map((c) => `${d}: ${c.label} ${c.points}/${c.max} (${c.detail})`));
-    const asked = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=question,state,answer&limit=20`);
+    const asked = (await db.select<any>("customer_questions", `scan_id=eq.${scanId}&select=question,state,answer&limit=20`)).filter((q: any) => !retired.includes(q.question));
     return newTask(db, scanId, "interviewer", "Write the questions only the customer can answer that would change their score or unlock places.", 9, "system",
-      `${subject.identity_confirmed ? `${subject.confirmed_identity ?? "The customer's identity is confirmed."} They already confirmed who they are: never ask them to confirm their identity or which person they are.\n` : ""}Score now ${s.total}/100. Weak checks:\n${weak.join("\n")}\nAlready asked:\n${asked.map((q: any) => `- ${q.question} [${q.state}] ${q.answer ?? ""}`).join("\n") || "(none)"}`, { ...subject, profile });
+      `${subject.identity_confirmed ? `${subject.confirmed_identity ?? "The customer's identity is confirmed."} They already confirmed who they are: never ask them to confirm their identity or which person they are.\n` : ""}Score now ${s.total}/100. Weak checks:\n${weak.join("\n")}\nAlready asked:\n${asked.map((q: any) => `- ${q.question} [${q.state}] ${q.answer ?? ""}`).join("\n") || "(none)"}${retired.length ? `\nRetired (earlier drafts, not shown to the customer; ask again only if still needed, with dates that agree with today):\n${retired.map((q) => `- ${q}`).join("\n")}` : ""}`, { ...subject, profile });
   });
   await invoke(step, `${label}run-interviewer`, iv);
 }
@@ -253,15 +258,16 @@ export const firmScan = inngest.createFunction(
           [pages, qids] = await Promise.all([urls.length && d.exa ? d.exa.contents(`${scanId}:identity-images`, urls, { imageLinks: 3 }) : Promise.resolve([] as any[]), wikiQids(urls)]);
         } catch (e) { console.error("identity_pages_failed", String(e).slice(0, 200)); }
         const pageOf = (u: string) => pages.find((p: any) => p.url === u || p.id === u);
-        const options = clusterIdentities(raw.map((c) => { const pg = pageOf(c.url);
-          return { ...c, text: String(pg?.text ?? "").slice(0, 8000), image: [pg?.image, ...(pg?.extras?.imageLinks ?? [])].find((u) => thumbOk(u)) ?? null, qid: qids[c.url] ?? null }; }), 5, s.name ?? null);
+        // A person's stop offers people only: companies, products and works become related evidence of the person they link to.
+        const { options, person, set_aside } = identityOptions(raw.map((c) => { const pg = pageOf(c.url);
+          return { ...c, text: String(pg?.text ?? "").slice(0, 8000), image: [pg?.image, ...(pg?.extras?.imageLinks ?? [])].find((u) => thumbOk(u)) ?? null, qid: qids[c.url] ?? null }; }), { kind: ident.patch?.kind ?? null, input: s.name ?? null, max: 5 });
         const imgs = options.flatMap((o, i) => o.image ? [{ scan_id: scanId, url: o.image, source_url: o.url, kind: "profile_image", match_basis: "pending_user", match_evidence: `Image on the page for option ${i + 1}: ${o.name}`, confidence: 0.3, identity_index: i, found_by: "identity_verifier" }] : []);
         const saved = imgs.length ? await db.insert<any>("hero_candidates", imgs, { upsertOn: "scan_id,url", ignoreDuplicates: true }) : [];
-        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { stop: "identity", multi: true, candidates: options, results: raw.length,
+        await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { stop: "identity", multi: true, candidates: options, results: raw.length, subject_person: person, set_aside,
           image_candidates: saved.map((r: any) => ({ id: r.id, url: r.url, source_url: r.source_url, kind: r.kind, identity_index: r.identity_index })),
           hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
         await setState(db, scanId, "awaiting_information", "Several matches found. Pick every one that is you.");
-        return { options: options.map((o) => ({ name: o.name, what: o.what, url: o.url, urls: o.urls, aliases: o.aliases })), results: raw.length };
+        return { options: options.map((o) => ({ name: o.name, what: o.what, url: o.url, urls: o.urls, aliases: o.aliases, related: o.related ?? [] })), results: raw.length };
       });
       const reply = await step.waitForEvent("identity-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
       const rd: any = reply?.data ?? {};
@@ -289,7 +295,8 @@ export const firmScan = inngest.createFunction(
           return { summary: out.summary, themes: out.subjectPatch?.themes ?? [], aliases: out.subjectPatch?.aliases ?? [], evidence: out.evidence.slice(0, 12).map((e) => `${e.claim} | "${e.passage ?? ""}" | ${e.url ?? ""}`) };
         });
         confirmed.aliases = [...new Set([...confirmed.aliases, ...conf.aliases])].slice(0, 10); s = { ...s, aliases: confirmed.aliases, themes: conf.themes.length ? conf.themes : s.themes };
-        notes = { summary: `${confirmedLine(confirmed)}\n${conf.summary}`, themes: conf.themes, evidence: [...picked.map((o: any) => `Customer-confirmed page: ${o.name}${o.what ? ` (${o.what})` : ""} | ${o.url}`), ...conf.evidence], confirmed };
+        const related = picked.flatMap((o: any) => (o.related ?? []).map((r: any) => `Linked to the customer (${r.type}, ${r.why}; not the customer themself): ${r.name}${r.what ? ` (${r.what})` : ""} | ${r.url}`));
+        notes = { summary: `${confirmedLine(confirmed)}\n${conf.summary}`, themes: conf.themes, evidence: [...picked.map((o: any) => `Customer-confirmed page: ${o.name}${o.what ? ` (${o.what})` : ""} | ${o.url}`), ...related, ...conf.evidence], confirmed };
       }
     }
     const profile: Profile = await step.run("classify", async () => {
@@ -502,7 +509,7 @@ export const pictureRefresh = inngest.createFunction(
 export const firmRecompose = inngest.createFunction(
   { id: "firm-recompose", name: "Recompose a brief", retries: 1, concurrency: [{ limit: 1, key: "event.data.scan_id" }], timeouts: { finish: "20m" }, triggers: [{ event: EVENTS.recomposeRequested }] },
   async ({ event, step }) => {
-    const { scan_id: scanId, reclassify } = event.data as { scan_id: string; reclassify?: boolean };
+    const { scan_id: scanId, reclassify, questions } = event.data as { scan_id: string; reclassify?: boolean; questions?: boolean };
     const ctx = await step.run("load", async () => { const { db, llm } = deps("exa:free_scan", scanId, "compose");
       const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=content&order=version.desc&limit=1`);
       if (!b?.content?.firm?.profile) return null;
@@ -515,18 +522,33 @@ export const firmRecompose = inngest.createFunction(
         const open = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=eq.open&select=id,question`);
         for (const q of open) if (asksIdentity(q.question, [b.content.subject, ...confirmed.aliases, ...confirmed.names])) { await db.update("customer_questions", `id=eq.${q.id}`, { state: "expired" }); expired++; }
       }
-      return { subject: b.content.subject as string, profile, pitch: b.content.pitch ?? null, identity: confirmed ? confirmedLine(confirmed) : null, expired };
+      return { subject: b.content.subject as string, profile, pitch: b.content.pitch ?? null, identity: confirmed ? confirmedLine(confirmed) : null, expired, input: b.content.subject as string,
+        confirmed: confirmed ? { urls: confirmed.urls, aliases: confirmed.aliases } : null };
     });
     if (!ctx) return { error: "not_a_firm_brief" };
+    let questionsBefore: string[] = []; let questionsAfter: string[] = [];
+    if (questions) {
+      // Operator re-run of the Interviewer: open questions are retired (kept as rows, state expired) and written again.
+      questionsBefore = await step.run("retire-questions", async () => { const { db } = deps("exa:free_scan", scanId);
+        const open = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=eq.open&select=id,question`);
+        for (const q of open) await db.update("customer_questions", `id=eq.${q.id}`, { state: "expired" });
+        return open.map((q: any) => q.question as string); });
+      const [sc] = await step.run("subject-id", async () => { const { db } = deps("exa:free_scan", scanId); return db.select<any>("scans", `id=eq.${scanId}&select=subject_id,input_normalized`); });
+      const subject: any = { input: sc?.input_normalized, name: ctx.subject, subject_id: sc?.subject_id, ...(ctx.confirmed ? { anchor: ctx.confirmed.urls[0], anchors: ctx.confirmed.urls, aliases: ctx.confirmed.aliases, identity_confirmed: true, confirmed_identity: ctx.identity } : {}) };
+      await interviewerPhase(step, scanId, subject, ctx.profile, "rq-", questionsBefore);
+    }
     const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
       const r = await composeBrief(d.db, d.llm, scanId, { subject: ctx.subject, profile: ctx.profile, ambiguous: false, identity: ctx.identity });
       if (ctx.pitch) { const [cur] = await d.db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await d.db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: ctx.pitch } }); }
       return r; });
     const copy = await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId, "compose");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { return { error: String(e).slice(0, 300) }; } });
+    if (questions) questionsAfter = await step.run("questions-after", async () => { const { db } = deps("exa:free_scan", scanId);
+      return (await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=eq.open&select=question&order=created_at.asc`)).map((q: any) => q.question as string); });
     await step.run("done", async () => { const { db } = deps("exa:free_scan", scanId);
+      if (questions) try { await usageEvent(db, scanId, "Model calls and research spend after the questions re-run", { phase: "questions" }); } catch { /* reporting only */ }
       await scanEvent(db, scanId, "progress", "recompose", "Brief rewritten from the team's findings", { brief_id: brief.briefId, version: brief.version, score: brief.score, reclassified: !!reclassify, questions_expired: ctx.expired }); });
-    return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy };
+    return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy, questions_before: questionsBefore, questions_after: questionsAfter };
   },
 );
 
