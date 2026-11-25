@@ -105,7 +105,10 @@ async function wikidata(subj: PicSubject, name: string, qids: string[] = []): Pr
     seen.push(`${id} ${label} (${desc || "no description"})${p18 ? " has image" : ""}`);
     if (!p18) continue;
     let basis: string | null = null; let why = "";
-    if (qids.includes(id)) { basis = "links_to_site"; why = `Wikidata ${id} is linked from a catalogue entry that links to ${subj.host}`; }
+    const wiki = ent.sitelinks?.enwiki?.title ? `en.wikipedia.org/wiki/${String(ent.sitelinks.enwiki.title).replace(/ /g, "_")}` : null;
+    const anchorWiki = subj.anchor ? (() => { try { const u = new URL(subj.anchor!); return /(^|\.)wikipedia\.org$/.test(u.hostname) ? `en.wikipedia.org${decodeURIComponent(u.pathname)}` : null; } catch { return null; } })() : null;
+    if (wiki && anchorWiki && wiki.toLowerCase() === anchorWiki.toLowerCase()) { basis = "user_confirmed"; why = `Wikidata ${id} is the Wikipedia article the customer confirmed as them`; }
+    else if (qids.includes(id)) { basis = "links_to_site"; why = `Wikidata ${id} is linked from a catalogue entry that links to ${subj.host}`; }
     else if (subj.host && sites.includes(subj.host)) { basis = "links_to_site"; why = `Wikidata ${id} lists ${subj.host} as the official website`; }
     else if (sameName(label, name)) {
       const fits = OCCUPATIONS[subj.type]?.some((q) => occ.includes(q)); const hits = contextHits(subj, [desc, ...desc.split(/[,(]/)]);
@@ -114,7 +117,7 @@ async function wikidata(subj: PicSubject, name: string, qids: string[] = []): Pr
     if (!basis) continue;
     const f = await commonsFile(p18); if (!f) continue;
     out.push({ url: f.url, source_url: `https://www.wikidata.org/wiki/${id}`, source_api: "wikidata_commons", kind: human ? "portrait" : "work", match_basis: basis, match_evidence: why,
-      confidence: basis === "links_to_site" ? 0.85 : 0.55, licence: f.licence ?? null, licence_url: f.licence_url ?? null, credit: f.credit ?? null, entity_label: `${label}${desc ? `, ${desc}` : ""}`, width: f.width, height: f.height });
+      confidence: basis === "links_to_site" || basis === "user_confirmed" ? 0.85 : 0.55, licence: f.licence ?? null, licence_url: f.licence_url ?? null, credit: f.credit ?? null, entity_label: `${label}${desc ? `, ${desc}` : ""}`, width: f.width, height: f.height });
   }
   return { cands: out, note: `wikidata: ${seen.slice(0, 6).join("; ") || "nothing"}` };
 }
