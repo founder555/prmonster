@@ -182,6 +182,8 @@ details[open] summary .lnk{color:var(--red-ink)}details p{margin-top:4px;animati
 }
 
 .ld{margin-top:40px;color:var(--muted)}
+/* Phones: the score block spans the column and the values share one width, so every bar ends at the same x (2026-11-26) */
+@media (max-width:760px){.c-sc{align-self:stretch;width:100%}.dims li{grid-template-columns:76px minmax(48px,1fr) 4.4em}}
 /* 320 px phones: the score number sits above the four bars so '15 of 25' keeps the gutter (2026-11-26) */
 @media (max-width:360px){.c-sc{align-self:stretch;width:100%}.sbx{grid-template-columns:minmax(0,1fr);row-gap:10px;width:100%}.sbx .dims{width:100%;justify-self:stretch}.sbx .sn{flex-direction:row;align-items:baseline;gap:10px;margin:0}}
 </style>
