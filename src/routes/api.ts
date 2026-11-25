@@ -20,6 +20,7 @@ import { composeBrief } from "../agents/firm/brief";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { clusterIdentities, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { Exa } from "../lib/exa";
+import { imageSize } from "image-size";
 import { BudgetGuard } from "../lib/budget";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
@@ -209,8 +210,9 @@ api.post("/scans/:id/hero", async (c) => {
     if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) return c.json({ error: "png_jpeg_or_webp_only" }, 415, PRIVATE);
     if (f.size > 5 * 1024 * 1024) return c.json({ error: "max_5mb" }, 413, PRIVATE);
     const ext = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
-    const url = await storeImage(c.env, `${scanId}/upload-${Date.now()}.${ext}`, await f.arrayBuffer(), f.type);
-    const [row] = await db.insert<{ id: string }>("hero_candidates", { scan_id: scanId, url, source_url: null, kind: "uploaded", match_basis: "user_uploaded", match_evidence: "Uploaded by you", confidence: 1, found_by: "customer" });
+    const buf = await f.arrayBuffer(); let dim: { width?: number; height?: number } = {}; try { dim = imageSize(new Uint8Array(buf)); } catch { /* size unknown */ }
+    const url = await storeImage(c.env, `${scanId}/upload-${Date.now()}.${ext}`, buf, f.type);
+    const [row] = await db.insert<{ id: string }>("hero_candidates", { scan_id: scanId, url, source_url: null, kind: "uploaded", match_basis: "user_uploaded", match_evidence: "Uploaded by you", confidence: 1, found_by: "customer", width: dim.width ?? null, height: dim.height ?? null });
     chosenId = row.id;
   } else {
     const body = await c.req.json<{ candidate_id?: string; none?: boolean }>().catch(() => ({} as { candidate_id?: string; none?: boolean }));
