@@ -200,14 +200,15 @@ export function nameLike(subj: { name?: string | null; aliases?: string[] }, han
   const names = [subj.name, ...(subj.aliases ?? [])].filter(Boolean).map(String);
   for (const n of names) {
     if (sq(n).length >= 3 && c.includes(sq(n))) return true;
+    // Every significant word of the name must be there ("tiny" alone is not Tiny Ruins; "samuel" alone is not Samuel Adu-Berekorang).
     const toks = n.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !["the", "studio", "official", "music", "band", "company", "group", "limited"].includes(t));
-    if (toks.some((t) => c.includes(t))) return true;
+    if (toks.length && toks.every((t) => c.includes(t))) return true;
   }
   return false;
 }
 /** Links on a page, read with a plain fetch and htmlparser2 (the subject's own site lists its accounts). */
-async function pageLinks(url: string): Promise<string[]> {
-  const r = await get(url, 12_000, "text/html"); if (!r.body) return [];
+async function pageLinks(url: string, notes: string[] = []): Promise<string[]> {
+  const r = await get(url, 12_000, "text/html"); notes.push(`own site ${url}: HTTP ${r.status}${(r as any).error ? ` ${(r as any).error}` : ""}, ${r.body.length} bytes`); if (!r.body) return [];
   const out: string[] = [];
   const p = new Parser({ onopentag(name, a) { if (name === "a" && a.href) { try { out.push(new URL(a.href, url).toString()); } catch { /* skip */ } } } }, { decodeEntities: true });
   p.write(r.body.slice(0, 800_000)); p.end(); return out;
@@ -244,12 +245,13 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
   let exaCalls = 0;
   const videos: string[] = [];
   // 1a. Links on the subject's own site, read directly (page metadata, keyless): their own claim, still verified on the profile.
-  if (subj.siteUrl) for (const l of await pageLinks(subj.siteUrl).catch(() => [] as string[])) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); }
+  if (subj.siteUrl) for (const l of await pageLinks(subj.siteUrl, notes).catch(() => [] as string[])) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); }
   if (on.exa.on && exa) {
     // ...and through Exa (sites that render their links with JavaScript).
     if (subj.siteUrl) {
       try { exaCalls++; const [r] = await exa.contents(`${opts.opKey}:site-links`, [subj.siteUrl], { links: 80 }) as any[];
         const links: string[] = [...(r?.extras?.links ?? []), ...String(r?.text ?? "").match(/https?:\/\/[^\s)"'<>\]]+/g) ?? []];
+        notes.push(`own site via Exa: ${links.length} links, ${links.filter((l) => profileRoot(l)).length} on these platforms`);
         for (const l of links) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); } }
       catch (e) { notes.push(`own-site links: ${String(e).slice(0, 100)}`); }
     }
