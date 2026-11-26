@@ -27,6 +27,7 @@ assert.equal(nameLike({ name: "Aloya CY" }, "aloyamobility"), true);
 assert.equal(nameLike({ name: "Samuel Adu-Berekorang" }, "samueladuberekorangx"), true);
 assert.equal(nameLike({ name: "Tiny Ruins" }, "tiny_ruins"), true);
 assert.equal(blockedText("Before you continue to YouTube We use cookies and data to deliver and maintain Google services"), "consent_wall");
+assert.equal(blockedText("description: Create an account or log in to Instagram - Share what you're into. Log into Instagram Mobile number, username or email Password Log in " + "Meta About Blog Jobs Help API Privacy ".repeat(60)), "login_wall");
 assert.equal(ownHost(null, ["https://www.linkedin.com/in/x", "https://samueladuberekorang.link/"]), "samueladuberekorang.link");
 
 // End to end with a fake Exa and no network: own-site links + search, identity rule applied to the text as read.

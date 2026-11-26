@@ -77,6 +77,7 @@ export function blockedText(text: string | null | undefined, title?: string | nu
   if ((text ?? "").trim().length < 40) return "empty";
   if (/before you continue to (youtube|google)|we use cookies and data to/.test(t) && t.length < 3000) return "consent_wall";
   if (/just a moment|attention required|verify you are human|checking your browser|enable javascript and cookies|are you a robot|unusual traffic|captcha/.test(t)) return "bot_check";
+  if (/create an account or log in to instagram|log into instagram\b.{0,80}password|log into facebook\b.{0,80}(email|password)/.test(t.replace(/\s+/g, " ")) && !/\b(followers|posts)\b.{0,40}\b(following|posts)\b/.test(t)) return "login_wall";
   if (/(log in|sign up|sign in) (to|for) (see|continue|view|instagram|facebook)|you must log in|log into facebook|this content isn't available right now|page isn't available/.test(t) && t.length < 1500) return "login_wall";
   if (/something went wrong.{0,40}(try again|reload)|page (doesn.t|does not) exist|this account doesn.t exist|user not found|couldn.t find this account/.test(t) && t.length < 1500) return "not_found";
   return null;
