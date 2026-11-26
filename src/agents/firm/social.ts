@@ -340,7 +340,7 @@ export async function recordSocial(db: import("../../lib/db").Db, r: SocialRepor
     const c = canonicalize(h.url);
     const [src] = await db.insert<{ id: string }>("sources", { url: h.url, canonical_url: c.canonical, family_key: c.family, domain: c.domain, title: h.title, published_at: null, origin_class: "profile" }, { upsertOn: "url" });
     const have = await db.select<{ id: string }>("evidence_items", `scan_id=eq.${ctx.scanId}&source_id=eq.${src.id}&section=eq.presence&select=id&limit=1`);
-    if (have.length) continue;
+    if (have.length) { saved.push({ platform: h.platform, url: h.url, evidence_id: have[0].id, metric_id: null, basis: `${h.basis} (already saved)` }); continue; }
     const base = { scan_id: ctx.scanId, subject_id: ctx.subjectId, desk_job_id: ctx.deskJobId, source_id: src.id, kind: "fact", origin: "source", entity_match: "matched", verification: "supported", retrieved_via: "agent", found_by: ctx.foundBy, identity_basis: h.basis };
     const [ev] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${h.platform} profile ${h.handle}`.slice(0, 300), supporting_passage: h.passage.slice(0, 2000), published_at: null, section: "presence" });
     let metric: string | null = null;

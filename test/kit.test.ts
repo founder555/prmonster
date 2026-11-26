@@ -76,5 +76,12 @@ bodies.length = 0; updates.length = 0;
 script = () => ({ content: "no." });
 r = await runAgentTask(task("interviewer", 2), { db } as any, env, stepTools);
 assert.equal(r.ended_by, "step_limit"); assert.equal(r.status, "partial"); assert.equal(done().turns, 2); assert.match(done().result.summary, /Stopped at the step limit/);
+// 5. A call whose arguments are cut off does not fail the task: the tool answers with an error and the agent goes on.
+bodies.length = 0; updates.length = 0; steps.length = 0;
+script = (_b, n) => n === 1 ? { content: null, tool_calls: [call("read_board", {}, 6), { id: "bad1", type: "function", function: { name: "ask_customer", arguments: '{"question":"Did you launch in' } }] }
+  : { content: null, tool_calls: [call("finish", { summary: "Recovered." }, 7)] };
+r = await runAgentTask(task("interviewer", 3), { db } as any, env, stepTools);
+assert.equal(r.ended_by, "finish"); assert.ok(!steps.includes("ask_customer"), "cut-off call never executed");
+assert.ok(JSON.stringify(bodies[1].messages).includes("cut off or malformed"));
 server.close();
 console.log("kit ok");

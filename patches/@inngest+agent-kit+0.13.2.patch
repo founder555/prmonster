@@ -1,0 +1,36 @@
+diff --git a/node_modules/@inngest/agent-kit/dist/chunk-BSWKEFTT.js b/node_modules/@inngest/agent-kit/dist/chunk-BSWKEFTT.js
+index 50538d4..28b5b39 100644
+--- a/node_modules/@inngest/agent-kit/dist/chunk-BSWKEFTT.js
++++ b/node_modules/@inngest/agent-kit/dist/chunk-BSWKEFTT.js
+@@ -559,9 +559,10 @@ var safeParseOpenAIJson = (str) => {
+       );
+       return JSON.parse(withQuotes);
+     } catch (e2) {
+-      throw new Error(
+-        `Failed to parse JSON with backticks: ${stringifyError(e2)}`
+-      );
++      // PRmonster patch (patch-package): a tool call whose arguments were cut off or malformed must not fail the whole
++      // inference step (it is memoized, so every retry replays the same output). Hand the tool a marker instead; the
++      // tool answers with an error and the agent calls it again.
++      return { __parse_error: `Failed to parse JSON with backticks: ${stringifyError(e2)}`.slice(0, 200), __raw_length: str.length };
+     }
+   }
+ };
+diff --git a/node_modules/@inngest/agent-kit/dist/index.cjs b/node_modules/@inngest/agent-kit/dist/index.cjs
+index 2ecaa90..661b106 100644
+--- a/node_modules/@inngest/agent-kit/dist/index.cjs
++++ b/node_modules/@inngest/agent-kit/dist/index.cjs
+@@ -1377,9 +1377,10 @@ var safeParseOpenAIJson = (str) => {
+       );
+       return JSON.parse(withQuotes);
+     } catch (e2) {
+-      throw new Error(
+-        `Failed to parse JSON with backticks: ${stringifyError(e2)}`
+-      );
++      // PRmonster patch (patch-package): a tool call whose arguments were cut off or malformed must not fail the whole
++      // inference step (it is memoized, so every retry replays the same output). Hand the tool a marker instead; the
++      // tool answers with an error and the agent calls it again.
++      return { __parse_error: `Failed to parse JSON with backticks: ${stringifyError(e2)}`.slice(0, 200), __raw_length: str.length };
+     }
+   }
+ };

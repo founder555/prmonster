@@ -87,7 +87,9 @@ export function firmModel(env: Env, alias: string) {
   return openai({ model: alias, apiKey: env.STAROUTER_API_KEY, baseUrl: (env.STAROUTER_BASE_URL || "https://starouter.lovable.app/api/public/v1").replace(/\/?$/, "/"),
     // AgentKit's OpenAI adapter sends parallel_tool_calls:false; routes that honour it allowed one tool per step, so the
     // critic and the interviewer spent their whole budget one call at a time and never reached finish. Defaults merge last.
-    defaultParameters: { max_completion_tokens: 3000, parallel_tool_calls: true } as any });
+        // Room for a step with many calls (a critic rating ten places, a fact-checker ruling on many findings): at 3000 tokens such
+    // a step was cut off mid-arguments (2026-11-26, a0ce2afb/f97a82ab fact-checker and critic failed).
+    defaultParameters: { max_completion_tokens: 8000, parallel_tool_calls: true } as any });
 }
 
 /** Runs one agent task to completion inside the calling Inngest function. */
@@ -99,6 +101,8 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     name, description: toolDoc(name), parameters: PARAMS[name],
     handler: async (args: any, { network, step: st }: Tool.Options<FirmState>) => {
       const state = network!.state.data;
+      // Arguments the model cut off or garbled (patched AgentKit parser marks them): never executed, the agent is told to retry.
+      if (args && typeof args === "object" && "__parse_error" in args) return `error: your ${name} call arrived cut off or malformed (${String((args as any).__parse_error).slice(0, 120)}). Call it again, with fewer calls in one step.`;
       state.calls++;
       state.tally[name] = (state.tally[name] ?? 0) + 1;
       if (name === "finish") {
@@ -132,7 +136,7 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
   };
   const stepLine = (it: number, max: number, windDown: boolean, closing: string | null) => closing
     ? `CLOSING STEP: ${closing === "step_limit" ? "your step budget is used up" : "you answered without calling a tool"}. Call finish now and nothing else: summary, status (partial if work you were asked to do is left), found (the main results, one line each), open (what is still unknown).`
-    : `Step ${it + 1} of ${max} (${max - it - 1} left after this one). You may call several tools in one step, including finish together with your last record calls.${it + 1 >= max || windDown ? " This is your LAST working step: record what matters and call finish in this same step." : ""}`;
+    : `Step ${it + 1} of ${max} (${max - it - 1} left after this one). You may call several tools in one step (up to about 10), including finish together with your last record calls.${it + 1 >= max || windDown ? " This is your LAST working step: record what matters and call finish in this same step." : ""}`;
   // AgentKit sends inference through step.ai.infer (the Inngest executor makes the HTTP call), so the count and cap
   // live here: a memoized gate step before every inference, and token usage read from the raw response after it.
   const lifecycle: any = {

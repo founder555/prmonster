@@ -6,7 +6,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts"
+    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@browserbasehq/sdk": "^2.29.0",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261123.1",
+    "patch-package": "^8.0.1",
     "tsx": "^4.23.15",
     "typescript": "^5.6.0",
     "wrangler": "^4.0.0"
