@@ -326,7 +326,10 @@ export const firmScan = inngest.createFunction(
           if (!p) { try { p = await proposeFallback(d.llm, await fileTexts(d.db, scanId)); if (p.options.length) await saveProposal(d.db, scanId, p); } catch (e) { console.error("document_fallback_failed", String(e).slice(0, 200)); } }
           return p && p.options.length ? p : null; });
         let chosen: SubjectOption[] = []; let other: string | null = null; let why = "";
-        if (doc && intake.typed) { chosen = [doc.options.find((o) => o.name.toLowerCase().includes(intake.typed!.toLowerCase()) || intake.typed!.toLowerCase().includes(o.name.toLowerCase())) ?? doc.options[0]]; why = "You told us what to promote; your file adds detail."; }
+        if (doc && intake.typed) {
+          // What they typed wins. A link they typed is the subject itself; a name picks the matching option.
+          const m = doc.options.find((o) => o.name.toLowerCase().includes(intake.typed!.toLowerCase()) || intake.typed!.toLowerCase().includes(o.name.toLowerCase()));
+          if (m) chosen = [m]; else other = intake.typed; why = "You told us what to promote; your file adds detail."; }
         else if (doc && doc.obvious) { chosen = [doc.options[0]]; why = doc.reason; }
         else if (doc || intake.fileOnly) {
           // No subject the file names (a photo with no caption, say): the stop asks for a name or a link in their own words.
@@ -376,6 +379,15 @@ export const firmScan = inngest.createFunction(
     });
     s = { ...s, name: s.name ?? ident.patch?.displayName ?? undefined, themes: ident.patch?.themes ?? [] };
     let ambiguous = ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"));
+    // File scans: only results that name the subject from the file can be them. Pages about other things (another company
+    // with a similar word in its name) are never offered; when none is left there is nothing public to pick yet.
+    if (ambiguous && s.fileContext && s.name && !(reverseCands && reverseCands.length)) {
+      const nm = (x: string) => x.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
+      const keys = [s.name, ...(s.aliases ?? [])].map(nm).filter((k) => k.length >= 3);
+      const keep = (ident.candidates as any[]).filter((c) => keys.some((k) => nm(`${c.name} ${c.what ?? ""}`).includes(k) || k.split(" ").filter((w) => w.length > 2).every((w) => nm(`${c.name} ${c.what ?? ""}`).includes(w))));
+      if (!keep.length) { ambiguous = false; ident.gaps.push(`Nothing public names ${s.name} yet (search results were about other things).`); }
+      (ident as any).candidates = keep;
+    }
     const identityStopped = ambiguous;
     // What classification, the team and the brief read about who this is. After a pick it is the CONFIRMED identity only.
     let notes: { summary: string; themes: string[]; evidence: string[]; confirmed: ConfirmedIdentity | null } = { summary: fileCtx ? `${fileCtx.notes}\n${ident.summary}` : ident.summary, themes: ident.patch?.themes ?? [], evidence: ident.evidence, confirmed: fileCtx?.confirmed ?? null };
