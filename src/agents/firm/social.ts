@@ -211,7 +211,10 @@ async function pageLinks(url: string, notes: string[] = []): Promise<string[]> {
   const r = await get(url, 12_000, "text/html"); notes.push(`own site ${url}: HTTP ${r.status}${(r as any).error ? ` ${(r as any).error}` : ""}, ${r.body.length} bytes`); if (!r.body) return [];
   const out: string[] = [];
   const p = new Parser({ onopentag(name, a) { if (name === "a" && a.href) { try { out.push(new URL(a.href, url).toString()); } catch { /* skip */ } } } }, { decodeEntities: true });
-  p.write(r.body.slice(0, 800_000)); p.end(); return out;
+  p.write(r.body.slice(0, 800_000)); p.end();
+  // Site builders (Squarespace, Wix) often keep the social links in JSON or data attributes rather than in <a href>.
+  for (const m of r.body.slice(0, 800_000).matchAll(/https?:\/\/(?:www\.|m\.)?(?:instagram|facebook|tiktok|youtube|x|twitter|crunchbase|producthunt)\.com\/[^\s"'<>\\)]+/g)) out.push(m[0]);
+  return out;
 }
 
 /** A short passage from the page that carries the match (the site, or the name plus the place), copied literally. */
@@ -288,7 +291,7 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
   for (const [root, c] of list) {
     const tried: { via: Source; result: string }[] = [];
     // Different name in the handle and title, not linked from their site: rejected before any further read.
-    if (!c.via.has("own_site_link") && !c.via.has("youtube_video_oembed") && !nameLike(subj, c.handle, c.pre?.title ?? reads.get(root)?.[0]?.title)) {
+    if (!c.via.has("own_site_link") && !nameLike(subj, c.handle, c.pre?.title ?? reads.get(root)?.[0]?.title)) {
       hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: null, tried, basis: null, verdict: "rejected", reason: "different name in the handle and title", passage: null, followers: null,
         title: c.pre?.title ?? reads.get(root)?.[0]?.title ?? null, date: null });
       continue;
