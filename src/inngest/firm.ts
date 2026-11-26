@@ -439,6 +439,12 @@ export const firmScan = inngest.createFunction(
         confirmed.aliases = [...new Set([...confirmed.aliases, ...conf.aliases])].slice(0, 10); s = { ...s, aliases: confirmed.aliases, themes: conf.themes.length ? conf.themes : s.themes };
         const related = picked.flatMap((o: any) => (o.related ?? []).map((r: any) => `Linked to the customer (${r.type}, ${r.why}; not the customer themself): ${r.name}${r.what ? ` (${r.what})` : ""} | ${r.url}`));
         notes = { summary: `${confirmedLine(confirmed)}\n${conf.summary}`, themes: conf.themes, evidence: [...picked.map((o: any) => `Customer-confirmed page: ${o.name}${o.what ? ` (${o.what})` : ""} | ${o.url}`), ...related, ...conf.evidence], confirmed };
+      } else {
+        // "None of these", "Skip" or no answer in time: the scan carries on, so it must not stay 'awaiting_information'
+        // (it used to, and a reload showed the stop again and took a second answer; d8c3e157, 2026-11-26).
+        await step.run("identity-continue", async () => { const { db } = deps("exa:free_scan", scanId);
+          const [cur] = await db.select<{ state: string }>("scans", `id=eq.${scanId}&select=state`);
+          if (cur?.state === "awaiting_information") await setState(db, scanId, "running", rd.none ? "Thanks. Continuing without those matches." : "Continuing."); });
       }
     }
     const profile: Profile = await step.run("classify", async () => {
