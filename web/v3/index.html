@@ -234,7 +234,7 @@ img { display: block; max-width: 100%; }
 /* ===== Scan screen in the Lovable build's style (Sam 2026-11-25): step bar, radar pulse, light+bold headline with red full stop, bordered result cards with skeletons, cream sign-up card beside them ===== */
 [hidden] { display: none !important; }
 .lv { padding-top: 24px; padding-bottom: 120px; }
-.pin { position: sticky; top: 8px; z-index: 20; margin: 20px auto 0; max-width: 1080px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 14px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.pin { position: sticky; top: 8px; z-index: 20; margin: 20px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 14px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .pin__t { flex: 1 1 360px; min-width: 0; display: grid; grid-template-columns: 14px 1fr; column-gap: 12px; align-items: start; }
 .pin__d { width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--red); animation: pulse 1.4s ease-in-out infinite; }
 .pin.done .pin__d { animation: none; width: 12px; height: 6px; margin-top: 7px; border-radius: 0; background: none; border: solid var(--red); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
@@ -248,8 +248,12 @@ img { display: block; max-width: 100%; }
 .pin form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pin input { height: 44px; width: 260px; max-width: 100%; border: 1px solid #dcd8d2; border-radius: 999px; padding: 0 18px; font: inherit; font-size: 16px; background: #fff; outline: 0; transition: border-color .2s ease; }
 .pin input:focus { border-color: var(--ink); }
+.sb__wait { margin: 0; color: var(--body); }
+.pin__a > .pin__m { margin: 0; }
+@media (max-width: 760px) { .pin__a > .pin__m { padding-left: 26px; } }
+@media (min-width: 961px) { .pin .btn.jump { display: none; } }
 .pin__e { flex-basis: 100%; margin: 0; font-size: var(--s); color: var(--red-ink); }
-@media (max-width: 760px) { .pin { top: 4px; padding: 12px 14px; gap: 10px; } .pin__t { flex-basis: 100%; } .pin__a, .pin form { width: 100%; } .pin .btn { flex: 1; } .pin input { flex: 1 1 100%; width: auto; } }
+@media (max-width: 760px) { .pin.stuck .pin__m { display: none; } .pin.stuck { padding-top: 10px; padding-bottom: 10px; } .pin.stuck .btn { height: 40px; } .pin { top: 4px; padding: 12px 14px; gap: 10px; } .pin__t { flex-basis: 100%; } .pin__a, .pin form { width: 100%; } .pin .btn { flex: 1; } .pin input { flex: 1 1 100%; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .pin__d { animation: none; } }
 
 .steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px; font-size: var(--s); color: var(--muted); }
@@ -607,12 +611,14 @@ img { display: block; max-width: 100%; }
     var subj = short(d.scan.input);
     document.title = subj + " \u00b7 PRmonster";
     app.innerHTML = '<section class="lv" id="scr"><div id="steps">' + steps(d) + '</div>' +
-      '<div class="pin" id="pin"><div class="pin__t"><span class="pin__d" aria-hidden="true"></span><div><p class="pin__h" id="pinh" role="status"></p><p class="pin__m" id="pinm"></p></div></div><div class="pin__a" id="pina"></div></div>' +
+      '<i id="pinsen" aria-hidden="true" style="display:block;height:1px"></i><div class="pin" id="pin"><div class="pin__t"><span class="pin__d" aria-hidden="true"></span><div><p class="pin__h" id="pinh" role="status"></p><p class="pin__m" id="pinm"></p></div></div><div class="pin__a" id="pina"></div></div>' +
       '<div class="lv__intro" id="intro"><div class="radar" aria-hidden="true"><em></em><span></span></div><h1 class="lt">Looking for <b>' + esc(subj) + '</b><span class="k">.</span></h1><p class="b lv__sub pp-sub" id="wline0"><span id="ppwait">Reading <span class="c now">' + esc(d.files && d.files.length ? d.files[0].name : subj) + '</span> and searching the open web.</span><span id="ppcount" hidden><span class="c now" id="ppc1">Read <b id="ppn1">0</b> <span id="ppw1">pages</span></span>, <span class="c" id="ppc2">kept <b id="ppn2">0</b> <span id="ppw2">facts</span> about you</span>, <span class="c" id="ppc3">matching places next</span>.</span></p><div class="pp-strip" aria-hidden="true"><div class="pp-rail" id="pprail"></div></div></div>' +
       '<div class="lv__grid" id="grid" hidden><div><h1 class="lt" id="h1"></h1><p class="b lv__sub" id="sub"></p><div class="doms" id="doms"></div>' +
       '<div class="lv__next" id="next" hidden></div><ol class="cards" id="feed"></ol><ol class="cards" id="skel" aria-hidden="true"><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li></ol>' +
       '<p class="s m status" id="status" style="margin-top:20px"></p><p class="b teaser" id="teaser" hidden></p><div id="working" hidden><p id="wline"></p></div></div><aside id="gatebox"></aside></div></section>';
     shown = {}; queue = []; doms = {}; ppInit(d);
+    // Once the status sticks to the top on a phone it drops its second line, so it never covers much of the feed.
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (es) { var p = $("#pin"); if (p) { p.classList.toggle("stuck", !es[0].isIntersecting); document.documentElement.style.setProperty("--pinh", (p.offsetHeight + 8) + "px"); } }).observe($("#pinsen"));
   }
   /* Pages scene: five page frames; each real source fills the next frame, gets read, and its line is marked. */
   var ppAt = 0, ppN = 0, ppK = 0, ppT = null, ppShown = 0;
@@ -671,8 +677,10 @@ img { display: block; max-width: 100%; }
     pin.classList.toggle("done", done);
     if (done) {
       $("#pinh").textContent = "Your brief is ready.";
-      $("#pinm").textContent = signed ? "Every line links to where we found it." : sent ? "We also emailed " + sent + " a link that opens it." : "Enter your email and we send a link that opens it.";
-      $("#pina").innerHTML = signed ? '<button class="btn" type="button" id="pingo">Open your brief</button>' : '<button class="btn" type="button" id="pingo">Open my brief</button>';
+      $("#pinm").textContent = signed ? "Every line links to where we found it." : (sent ? "We also emailed " + sent + " a link that opens it. " : "") + "Enter your email to open it here.";
+      // Signed out: the sign-in card's "Open my brief" is the call to action. On wide screens it sits beside this; on phones it is
+      // further down, so the status carries a button that takes them to it.
+      $("#pina").innerHTML = signed ? '<button class="btn" type="button" id="pingo">Open your brief</button>' : '<button class="btn jump" type="button" id="pingo">Open my brief</button>';
       $("#pingo").onclick = function () { if (signed) { if ($("#open")) $("#open").click(); else { var tk = token(); location.href = "/v3/brief/" + scanId() + (tk ? "#t=" + tk : ""); } } else { var i = $("#si-in"); if (i) { i.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); i.focus(); } } };
     } else {
       $("#pinh").textContent = PIN_NOW[d.stage] || "Still working.";
@@ -971,13 +979,21 @@ img { display: block; max-width: 100%; }
     if ($("#sb").getAttribute("data-k") === k) return;
     $("#sb").setAttribute("data-k", k);
     $("#sbhd").innerHTML = sbHead(d); $("#sbrows").innerHTML = sbRows(d);
+    gateMode(d);
   }
+  // One call to action per screen (2026-11-27): while the scan runs, the pinned status's "Email me when it's ready" is it,
+  // so the sign-in form waits; it comes back the moment the brief is ready.
+  function gateMode(d) { var f = $("#si"), w = $("#sbwait"); if (!f || gateSent) return; var run = d.stage !== "done";
+    f.hidden = run; var fi = $("#gate .fine"); if (fi) fi.hidden = run;
+    if (run && !w) { w = document.createElement("p"); w.id = "sbwait"; w.className = "s sb__wait"; w.textContent = "Your brief opens here when it\u2019s ready."; $("#gate").insertBefore(w, f); }
+    if (w) w.hidden = !run; }
   function renderGate(dd) {
     var gb = $("#gatebox"); if (!gb) return;
     var d = dd || S;
     gb.innerHTML = '<article class="sb" id="sb"><div class="sb__hd" id="sbhd">' + sbHead(d) + '</div><div id="sbrows">' + sbRows(d) + '</div>' + (reduce ? "" : '<span class="sb__sweep" aria-hidden="true"></span>') +
       '<div class="sb__lock" id="gate"><form id="si" novalidate><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="Your email"><button class="btn" type="submit">Open my brief</button><p class="s m box__msg" role="status"></p></form><p class="s fine">Free. We email you a link, no password.</p></div></article>';
     $("#sb").setAttribute("data-k", JSON.stringify([d.found, (d.feed || []).length, d.stage]));
+    gateMode(d);
     $("#si-in").addEventListener("input", function () { $("#sb").classList.toggle("easy", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.value.trim())); });
     $("#si").onsubmit = function (e) {
       e.preventDefault(); var em = $("#si-in").value.trim(), m = $("#si .box__msg"), bt = $("#si button");

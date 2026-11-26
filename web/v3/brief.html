@@ -83,11 +83,11 @@ textarea:focus{outline:0;border-color:var(--ink)}
 .qb{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:12px}
 .qb .lnk{min-height:36px}
 .nx{height:36px;padding:0 16px;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;transition:opacity .2s,transform .15s}.nx:hover{opacity:.85}.nx:active{transform:scale(.97)}
-.qk.done .qb{display:none}
+.qk.done .qb,.qk.done .qpr{display:none}
 .qw{margin-top:4px;color:var(--body)}.qw .w{color:var(--ink)}
 .qe{margin-top:8px;color:var(--muted)}
-.qin{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0}
-.qin input[type=number],.qin input[type=url],.qin input[type=text]{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:12px;border:1px solid #dcd8d2;background:#fff;font:inherit;font-size:var(--b);transition:border-color .2s}
+.qin{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0;max-width:100%}.c-q,.qk,.qitem,.qa{min-width:0}
+.qin input[type=number],.qin input[type=url],.qin input[type=text]{flex:1;min-width:0;width:100%;height:44px;padding:0 14px;border-radius:12px;border:1px solid #dcd8d2;background:#fff;font:inherit;font-size:var(--b);transition:border-color .2s}
 .qin input:focus,.qi:focus{outline:0;border-color:var(--ink)}
 .qin .u{color:var(--muted);white-space:nowrap}
 .qf{display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding:12px 14px;border:1px dashed #cfcac3;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .2s}
@@ -266,7 +266,7 @@ var Tip = (function () {
     el.classList.remove('on'); if (POP) { try { el.hidePopover(); } catch (e) {} } }, now ? 0 : 120); }
   el.addEventListener('pointerenter', function () { clearTimeout(timer); }); el.addEventListener('pointerleave', function () { if (!pinned) hide(); });
   addEventListener('keydown', function (e) { if (e.key === 'Escape' && ref) hide(true); });
-  document.addEventListener('click', function (e) { if (ref && !e.target.closest('.tp') && !e.target.closest('#tipf')) hide(true); });
+  document.addEventListener('click', function (e) { if (ref && !e.target.closest('.tp') && !e.target.closest('#tipf') && !(ref.nodeType !== 1 && e.target.closest('#cst'))) hide(true); });
   return { show: show, hide: hide, owner: function () { return ref; }, pinned: function () { return pinned; },
     /** A point on screen (the Places graph): Floating UI places against a virtual element. */
     at: function (x, y, html, side) { show({ getBoundingClientRect: function () { return { x: x, y: y, left: x, top: y, right: x, bottom: y, width: 0, height: 0 }; } }, html, side); } };
@@ -344,7 +344,7 @@ function rescoreProgress(box, head, line, was) {
     if (r.state === "failed") { head.textContent = "The rerun stopped."; line.textContent = "Your score stays at " + was + ". Your answers are saved and the team will pick them up again."; box.innerHTML = ""; return; }
     if (r.state === "done") {
       var a = r.before && r.before.total != null ? r.before.total : was, b = r.after && r.after.total != null ? r.after.total : a, mv = r.moved || [];
-      head.textContent = b === a ? "Rescored." : "Rescored. Your score went from " + a + " to " + b + ".";
+      head.textContent = b === a ? "Rescored." : "Rescored. Your score went from " + a + "\u00a0to\u00a0" + b + ".";
       line.textContent = b === a ? "Your score stays at " + a + ". Nothing new could be verified from these answers yet." : (b > a ? "" : "Some checks went down after the fact-check.");
       box.innerHTML = (mv.length ? '<ul class="rmv">' + mv.map(function (m) { return '<li class="s"><span class="w">' + esc(m.label) + '</span> <span class="m">' + m.from + " to " + m.to + " of " + m.max + "</span></li>"; }).join("") + "</ul>" : "") +
         '<ul class="rs">' + (r.steps || []).map(stepRow).join("") + "</ul>";
@@ -443,7 +443,7 @@ function qcard(qs, cid) {
     // Text is always allowed: a typed answer replaces the field for anyone who would rather write it.
     var alt = t !== "text" ? '<p class="qalt s"><button type="button" class="lnk qtx">' + (t === "file" ? "Describe it in words instead" : "Answer in words instead") + "</button></p>" : "";
     return '<div class="qitem" data-i="' + i + '" data-id="' + esc(q.id) + '" data-type="' + esc(t) + '" data-aff="' + esc((q.affects || []).join(" ")) + '"' + (i ? " hidden" : "") + '><p class="qp">' + esc(q.ask) + "</p>" + why +
-      qinput(q) + (q.example ? '<p class="qe s">Example: ' + esc(q.example) + "</p>" : "") + alt + '<p class="qerr s" hidden></p></div>';
+      qinput(q) + (q.example && t !== "yes_no" && t !== "choice" ? '<p class="qe s">Example: ' + esc(q.example) + "</p>" : "") + alt + '<p class="qerr s" hidden></p></div>';
   }).join("");
   var bars = qs.map(function () { return "<i></i>"; }).join("");
   return '<div class="qk" id="' + cid + '"><div class="qt s">' + mascot() + '<span class="qpr" aria-label="Question progress">' + bars + '</span><span class="m num qn" aria-live="polite"></span></div>' + items +
