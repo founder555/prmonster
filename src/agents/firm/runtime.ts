@@ -220,7 +220,8 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       if (v === "supported") await db.update("evidence_items", `id=eq.${id}`, { verification: "supported" });
       else if (v === "contradicted") await db.update("evidence_items", `id=eq.${id}`, { verification: "contradicted" });
       else if (v === "unrelated") await db.update("evidence_items", `id=eq.${id}`, { entity_match: "namesake", verification: "contradicted" });
-      else if (v === "affiliated" && row.source_id) await db.update("sources", `id=eq.${row.source_id}`, { origin_class: "partner" });
+      // A file the customer gave us stays self_supplied: "affiliated" must not turn it into a partner page that scores as proof (d7d75fdd, 2026-11-26).
+      else if (v === "affiliated" && row.source_id) await db.update("sources", `id=eq.${row.source_id}&origin_class=neq.self_supplied&url=not.like.file:*`, { origin_class: "partner" });
       else return "verdict must be supported|contradicted|unrelated|affiliated";
       await post(db, task.scan_id, task.id, agent.id, v === "supported" ? "verdict" : "objection", `${v}: ${clip(a.note, 300)}`, null, [id]);
       return "recorded";

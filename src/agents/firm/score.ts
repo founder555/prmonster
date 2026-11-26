@@ -20,7 +20,8 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const rows = await db.select<Ev>("evidence_items", `scan_id=eq.${scanId}&select=id,section,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,sources(url,domain,origin_class)&limit=1000`);
   // Platform profiles count only when identity-matched (same-site link, name plus location, or customer-confirmed).
   const ok = dedupeEvidence(rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake" && !(r.sources?.url && isSocialUrl(r.sources.url) && !r.identity_basis)));
-  const oc = (r: Ev) => r.sources?.origin_class ?? "unknown";
+  // Anything read from the customer's file is self-supplied whatever its source row says (a verdict once relabelled one 'partner').
+  const oc = (r: Ev) => (r.identity_basis === "self_supplied" || String(r.sources?.url ?? "").startsWith("file:") ? "self_supplied" : r.sources?.origin_class ?? "unknown");
   // A file the customer gave us (CV, deck, press kit) is their own claim (origin self_supplied, 2026-11-26): it can give their
   // story a one-line description and a person behind it, but never counts as findability, proof or authority.
   const own = ok.filter((r) => oc(r) === "self_supplied");
