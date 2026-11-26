@@ -137,8 +137,9 @@ export class Daytona {
     if (!r.ok) throw new Error(`daytona_exec_${r.status}`);
     return r.json() as Promise<{ exitCode: number; result: string }>;
   }
-  async browse(url: string, maxChars = 10000): Promise<BrowseResult> {
-    if (Date.now() < webBlockedUntil) return { ok: false, blocked: true, url, error: "agent computer network restricted (Daytona tier)" };
+  async browse(url: string, maxChars = 10000, opts: { probe?: boolean } = {}): Promise<BrowseResult> {
+    // probe: an operator reachability test of this one URL, past the 10-minute circuit breaker.
+    if (!opts.probe && Date.now() < webBlockedUntil) return { ok: false, blocked: true, url, error: "agent computer network restricted (Daytona tier)" };
     try {
       await this.ensure();
       const r = await this.exec(`python3 ~/pm/browse.py ${shq(url)} ${maxChars}`, 55);

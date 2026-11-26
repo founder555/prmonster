@@ -136,24 +136,40 @@ async function youtubeChannel(root: string): Promise<{ page: Read | null; rss: R
   return { page, rss };
 }
 
-/** Cloudflare Browser Rendering through the Worker binding (official @cloudflare/puppeteer). */
+/**
+ * Cloudflare Browser Rendering through the Worker binding (official @cloudflare/puppeteer). One browser per run, reused for
+ * every page (the account allows one new browser every 20 s), closed at the end. A 429 on launch waits once and retries.
+ */
+export class CfBrowser {
+  private browser: any = null;
+  constructor(private binding: any) {}
+  private async launch() {
+    if (this.browser) return this.browser;
+    const puppeteer = (await import("@cloudflare/puppeteer")).default;
+    try { this.browser = await puppeteer.launch(this.binding); }
+    catch (e) { if (!/429/.test(String(e))) throw e; await new Promise((r) => setTimeout(r, 21_000)); this.browser = await puppeteer.launch(this.binding); }
+    return this.browser;
+  }
+  async read(url: string): Promise<Read> {
+    const browser = await this.launch(); const page = await browser.newPage();
+    try {
+      await page.setUserAgent("Mozilla/5.0 (compatible; PRmonsterResearch/1.0; +https://prmonster.samueladu1970.workers.dev)");
+      const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+      await new Promise((r) => setTimeout(r, 2500));
+      const title = await page.title();
+      // Page-side expressions as strings (the Worker has no DOM types).
+      const text = String(await page.evaluate(`(document.body ? document.body.innerText : "").slice(0, 12000)`));
+      const links = (await page.evaluate(`Array.from(document.querySelectorAll("a[href]")).slice(0, 150).map((a) => a.href)`)) as string[];
+      const metaDesc = String(await page.evaluate(`(document.querySelector('meta[property="og:description"],meta[name="description"]') || {}).content || ""`));
+      const full = `${metaDesc ? `description: ${metaDesc}\n` : ""}${text}\nLINKS: ${links.filter((l) => !/^javascript:/.test(l)).join(" ")}`;
+      return { url, title, text: full, via: "cf_browser", date: new Date().toISOString().slice(0, 10), blocked: blockedText(text, title) ?? ((resp?.status() ?? 200) >= 400 ? `http_${resp?.status()}` : null) };
+    } finally { await page.close().catch(() => null); }
+  }
+  async close() { if (this.browser) await this.browser.close().catch(() => null); this.browser = null; }
+}
 export async function cfBrowserRead(env: Env, url: string): Promise<Read | null> {
   const b = (env as any).BROWSER; if (!b) return null;
-  const puppeteer = (await import("@cloudflare/puppeteer")).default;
-  const browser = await puppeteer.launch(b);
-  try {
-    const page = await browser.newPage();
-    await page.setUserAgent("Mozilla/5.0 (compatible; PRmonsterResearch/1.0; +https://prmonster.samueladu1970.workers.dev)");
-    const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
-    await new Promise((r) => setTimeout(r, 2500));
-    const title = await page.title();
-    // Page-side expressions as strings (the Worker has no DOM types).
-    const text = String(await page.evaluate(`(document.body ? document.body.innerText : "").slice(0, 12000)`));
-    const links = (await page.evaluate(`Array.from(document.querySelectorAll("a[href]")).slice(0, 150).map((a) => a.href)`)) as string[];
-    const metaDesc = String(await page.evaluate(`(document.querySelector('meta[property="og:description"],meta[name="description"]') || {}).content || ""`));
-    const full = `${metaDesc ? `description: ${metaDesc}\n` : ""}${text}\nLINKS: ${links.filter((l) => !/^javascript:/.test(l)).join(" ")}`;
-    return { url, title, text: full, via: "cf_browser", date: new Date().toISOString().slice(0, 10), blocked: blockedText(text, title) ?? ((resp?.status() ?? 200) >= 400 ? `http_${resp?.status()}` : null) };
-  } finally { await browser.close().catch(() => null); }
+  const cf = new CfBrowser(b); try { return await cf.read(url); } finally { await cf.close(); }
 }
 /** Browserbase Fetch API (official SDK), off unless a key and its flag are set. */
 export async function browserbaseRead(env: Env, url: string): Promise<Read | null> {
@@ -164,8 +180,8 @@ export async function browserbaseRead(env: Env, url: string): Promise<Read | nul
   const text = typeof r.content === "string" ? r.content : JSON.stringify(r.content);
   return { url, title: null, text: text.slice(0, 12000), via: "browserbase", date: new Date().toISOString().slice(0, 10), blocked: blockedText(text) ?? (r.statusCode >= 400 ? `http_${r.statusCode}` : null) };
 }
-export async function daytonaRead(d: Daytona, url: string): Promise<Read | null> {
-  const b = await d.browse(url, 12000);
+export async function daytonaRead(d: Daytona, url: string, probe = false): Promise<Read | null> {
+  const b = await d.browse(url, 12000, { probe });
   if (!b.ok) return { url, title: null, text: "", via: "daytona", date: null, blocked: b.blocked ? `network_blocked: ${b.error ?? ""}`.slice(0, 160) : `error: ${b.error ?? ""}`.slice(0, 160) };
   const text = `${b.text ?? ""}\nLINKS: ${(b.links ?? []).map((l) => l.h).join(" ")}`;
   return { url: b.final_url ?? url, title: b.title ?? null, text, via: "daytona", date: new Date().toISOString().slice(0, 10), blocked: blockedText(b.text, b.title) ?? ((b.status ?? 200) >= 400 ? `http_${b.status}` : null) };
@@ -240,7 +256,9 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
     }
   }
   let browserReads = 0; const maxBrowser = opts.maxBrowser ?? 6;
+  const cf = on.cf_browser.on ? new CfBrowser((env as any).BROWSER) : null;
   const hits: SocialHit[] = [];
+  try {
   for (const [root, c] of list) {
     const tried: { via: Source; result: string }[] = [];
     const pages: Read[] = [...(c.pre ? [c.pre] : []), ...(reads.get(root) ?? [])];
@@ -254,7 +272,7 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
     if (!v && c.platform === "youtube" && on.youtube_page.on) { const y = await youtubeChannel(root); attempt(y.page, "youtube_page"); if (y.rss) attempt(y.rss, "youtube_rss"); v = verdictOf(); }
     if (!v && (c.platform === "tiktok" || c.platform === "x") && on.oembed.on) { attempt(await oembed(c.platform, root), "oembed"); v = verdictOf(); }
     // Browsers: Cloudflare, then Daytona, then Browserbase.
-    if (!v && on.cf_browser.on && browserReads < maxBrowser) { browserReads++; try { attempt(await cfBrowserRead(env, root), "cf_browser"); } catch (e) { tried.push({ via: "cf_browser", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
+    if (!v && cf && browserReads < maxBrowser) { browserReads++; try { attempt(await cf.read(root), "cf_browser"); } catch (e) { tried.push({ via: "cf_browser", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     if (!v && on.daytona.on && daytona && browserReads < maxBrowser) { browserReads++; try { attempt(await daytonaRead(daytona, root), "daytona"); } catch (e) { tried.push({ via: "daytona", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     if (!v && on.browserbase.on && browserReads < maxBrowser) { browserReads++; try { attempt(await browserbaseRead(env, root), "browserbase"); } catch (e) { tried.push({ via: "browserbase", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     const best = v?.p ?? pages.sort((a, b) => b.text.length - a.text.length)[0] ?? null;
@@ -265,6 +283,7 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
     hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: best?.via ?? null, tried, basis: v?.b ?? null, verdict: v ? "matched" : best ? "rejected" : "unread", reason,
       passage: v ? matchPassage(v.p.text, subj, v.b) : null, followers: v ? followersOf(v.p.text) : null, title: best?.title ?? null, date: best?.date ?? null, text: v ? v.p.text : undefined });
   }
+  } finally { await cf?.close(); }
   return { subject: subj.name ?? null, host: subj.host ?? null, sources: on, candidates: list.length, hits, exa_calls: exaCalls, browser_reads: browserReads, notes };
 }
 

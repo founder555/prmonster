@@ -527,7 +527,7 @@ api.post("/ops/browse-test", async (c) => {
   if (!/^https:\/\//.test(String(url))) return c.json({ error: "bad_url" }, 400, PRIVATE);
   const t0 = Date.now();
   try {
-    const r = via === "cf_browser" ? await cfBrowserRead(c.env, url) : via === "daytona" ? (c.env.DAYTONA_API_KEY ? await daytonaRead(new Daytona(c.env.DAYTONA_API_KEY), url) : null)
+    const r = via === "cf_browser" ? await cfBrowserRead(c.env, url) : via === "daytona" ? (c.env.DAYTONA_API_KEY ? await daytonaRead(new Daytona(c.env.DAYTONA_API_KEY), url, true) : null)
       : via === "browserbase" ? await browserbaseRead(c.env, url) : null;
     if (!r) return c.json({ via, url, ok: false, why: via === "cf_browser" ? "no BROWSER binding" : `${via} not configured`, flags: sourcesOn(c.env) }, 200, PRIVATE);
     return c.json({ via, url, ok: !r.blocked, blocked: r.blocked ?? null, title: r.title, chars: r.text.length, sample: r.text.slice(0, 400), ms: Date.now() - t0 }, 200, PRIVATE);
