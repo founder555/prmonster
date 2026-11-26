@@ -80,6 +80,9 @@ assert.equal(decide(G([page()]), J({ takes_submissions: "no" }), today).status, 
 assert.equal(decide(G([page()]), J({ pay_to_play: true }), today).status, "pay_to_play");
 assert.equal(decide(G([page()]), J({ open_state: "closed" }), today).status, "closed");
 assert.equal(decide(G([page()]), J({ red_flags: ["spam_link_farm"] }), today).status, "spam");
+assert.equal(decide(G([page({ status: 403, text: "You've been blocked by network security." })]), J({ live_content: false, red_flags: ["error_page"] }), today).status, "needs_review", "a bot wall is never dead");
+assert.equal(decide(G([page({ text: "Rendered as Markdown for AI agents." })]), J({ live_content: false, quote: "Rendered as Markdown for AI agents" }), today).status, "needs_review", "a stub page is never dead");
+assert.equal(decide(G([page()]), J({ takes_submissions: "no", open_state: "closed" }), today).status, "closed", "a closed edition is closed, not no_route");
 assert.equal(decide(G([page()]), J({ category_match: false, suggested_category: "podcast" }), today).status, "needs_review");
 assert.equal(decide(G([page()]), J({ red_flags: ["login_wall"] }), today).status, "needs_review");
 assert.equal(decide(G([page()]), null, today).status, "needs_review", "no model answer: never verified");

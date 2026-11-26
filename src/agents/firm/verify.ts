@@ -277,9 +277,12 @@ export function decide(g: Gathered, jIn: any | null, now: Date): Verdict {
   else if (parked) status = "parked";
   else if (flags.has("spam_link_farm") || flags.has("scam") || flags.has("adult_or_gambling")) status = quoteOk || !j ? "spam" : "needs_review";
   else if (!j) status = "needs_review";
-  else if (!j.live_content && (flags.has("error_page") || !anyText)) status = "dead";
-  else if (takes === false && quoteOk) status = "no_route";
+  // Dead only on HTTP evidence (404/410/5xx/unreachable, above). A page that answered but showed the model no content (a bot
+  // wall, a JavaScript shell, a stub for crawlers) goes to review, never to a gating status (hand check 2026-11-26).
+  else if (!j.live_content && (flags.has("error_page") || !anyText)) { status = "needs_review"; reasons.push("no_live_content"); }
+  // Closed before no_route: "applications open in March" is a closed edition, not a place without a way in.
   else if (open === "closed" && (quoteOk || deadline)) status = "closed";
+  else if (takes === false && quoteOk) status = "no_route";
   else if (j.pay_to_play && quoteOk) status = "pay_to_play";
   else if (takes === true && quoteOk && j.category_match && j.live_content && !flags.has("login_wall") && !flags.has("unrelated_content")) status = "verified";
   else { status = "needs_review"; if (!j.category_match) reasons.push(`category_mismatch${j.suggested_category ? `:${j.suggested_category}` : ""}`); if (takes === null) reasons.push("route_unclear"); if (flags.has("login_wall")) reasons.push("login_wall"); }
