@@ -21,6 +21,12 @@ assert.deepEqual(followersOf("Aloya • 12.3K followers • 80 posts"), { n: 123
 assert.equal(followersOf("1,204 Followers")?.n, 1204);
 assert.equal(followersOf("no numbers"), null);
 assert.equal(pageMeta('<html><head><title>T</title><meta property="og:title" content="Tiny Ruins &amp; co"></head></html>').meta["og:title"], "Tiny Ruins & co");
+import { nameLike } from "../src/agents/firm/social.ts";
+assert.equal(nameLike({ name: "Aloya CY" }, "alaya-8781", "alaya - Crunchbase"), false);
+assert.equal(nameLike({ name: "Aloya CY" }, "aloyamobility"), true);
+assert.equal(nameLike({ name: "Samuel Adu-Berekorang" }, "samueladuberekorangx"), true);
+assert.equal(nameLike({ name: "Tiny Ruins" }, "tiny_ruins"), true);
+assert.equal(blockedText("Before you continue to YouTube We use cookies and data to deliver and maintain Google services"), "consent_wall");
 assert.equal(ownHost(null, ["https://www.linkedin.com/in/x", "https://samueladuberekorang.link/"]), "samueladuberekorang.link");
 
 // End to end with a fake Exa and no network: own-site links + search, identity rule applied to the text as read.

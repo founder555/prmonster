@@ -75,6 +75,7 @@ const isVideo = (u: string) => /youtube\.com\/(watch|shorts\/)|youtu\.be\//.test
 export function blockedText(text: string | null | undefined, title?: string | null) {
   const t = `${title ?? ""}\n${text ?? ""}`.toLowerCase();
   if ((text ?? "").trim().length < 40) return "empty";
+  if (/before you continue to (youtube|google)|we use cookies and data to/.test(t) && t.length < 3000) return "consent_wall";
   if (/just a moment|attention required|verify you are human|checking your browser|enable javascript and cookies|are you a robot|unusual traffic|captcha/.test(t)) return "bot_check";
   if (/(log in|sign up|sign in) (to|for) (see|continue|view|instagram|facebook)|you must log in|log into facebook|this content isn't available right now|page isn't available/.test(t) && t.length < 1500) return "login_wall";
   if (/something went wrong.{0,40}(try again|reload)|page (doesn.t|does not) exist|this account doesn.t exist|user not found|couldn.t find this account/.test(t) && t.length < 1500) return "not_found";
@@ -94,9 +95,9 @@ export function pageMeta(html: string) {
 
 export interface Read { url: string; title: string | null; text: string; via: Source; date: string | null; blocked?: string | null }
 const UA = { "user-agent": "PRmonster/1.0 (research; founder@stauniverse.tech)" };
-async function get(url: string, ms = 12_000, accept = "text/html,application/json") {
+async function get(url: string, ms = 12_000, accept = "text/html,application/json", extra: Record<string, string> = {}) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
-  try { const r = await fetch(url, { headers: { ...UA, accept }, signal: c.signal, redirect: "follow" }); return { status: r.status, body: r.ok ? await r.text() : "" }; }
+  try { const r = await fetch(url, { headers: { ...UA, accept, ...extra }, signal: c.signal, redirect: "follow" }); return { status: r.status, body: r.ok ? await r.text() : "" }; }
   catch (e) { return { status: 0, body: "", error: String(e).slice(0, 120) }; } finally { clearTimeout(t); }
 }
 
@@ -114,7 +115,8 @@ async function oembed(platform: Platform, url: string): Promise<Read | null> {
 
 /** YouTube channel page: meta tags, the channel id, the links the channel lists, subscriber text; then its RSS feed. */
 async function youtubeChannel(root: string): Promise<{ page: Read | null; rss: Read | null }> {
-  const r = await get(root, 15_000); if (!r.body) return { page: null, rss: null };
+  // EU egress gets Google's cookie consent page: SOCS=CAI is the "Reject all" answer to it (no tracking accepted).
+  const r = await get(`${root}${root.includes("?") ? "&" : "?"}hl=en`, 15_000, "text/html", { cookie: "SOCS=CAI", "accept-language": "en" }); if (!r.body) return { page: null, rss: null };
   const { title, meta } = pageMeta(r.body);
   const id = r.body.match(/"(?:externalId|channelId)":"(UC[\w-]{22})"/)?.[1] ?? r.body.match(/channel\/(UC[\w-]{22})/)?.[1] ?? null;
   const links = [...new Set([...r.body.matchAll(/"channelExternalLinkViewModel":\{"title":\{"content":"([^"]{1,80})"\},"link":\{"content":"([^"]{1,200})"/g)].map((m) => `${m[1]}: ${m[2]}`))];
@@ -191,6 +193,26 @@ export interface SocialHit { platform: Platform; url: string; handle: string; fo
   verdict: "matched" | "rejected" | "unread"; reason: string; passage: string | null; followers: { n: number; label: string; text: string } | null; title: string | null; date: string | null; text?: string }
 export interface SocialReport { subject: string | null; host: string | null; sources: Record<Source, { on: boolean; why: string }>; candidates: number; hits: SocialHit[]; exa_calls: number; browser_reads: number; notes: string[] }
 
+/** Whether a candidate's handle or title carries the subject's name (a cheap filter before any read; never a match by itself). */
+export function nameLike(subj: { name?: string | null; aliases?: string[] }, handle: string, title?: string | null) {
+  const sq = (x: string) => x.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const c = sq(`${handle} ${title ?? ""}`);
+  const names = [subj.name, ...(subj.aliases ?? [])].filter(Boolean).map(String);
+  for (const n of names) {
+    if (sq(n).length >= 3 && c.includes(sq(n))) return true;
+    const toks = n.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !["the", "studio", "official", "music", "band", "company", "group", "limited"].includes(t));
+    if (toks.some((t) => c.includes(t))) return true;
+  }
+  return false;
+}
+/** Links on a page, read with a plain fetch and htmlparser2 (the subject's own site lists its accounts). */
+async function pageLinks(url: string): Promise<string[]> {
+  const r = await get(url, 12_000, "text/html"); if (!r.body) return [];
+  const out: string[] = [];
+  const p = new Parser({ onopentag(name, a) { if (name === "a" && a.href) { try { out.push(new URL(a.href, url).toString()); } catch { /* skip */ } } } }, { decodeEntities: true });
+  p.write(r.body.slice(0, 800_000)); p.end(); return out;
+}
+
 /** A short passage from the page that carries the match (the site, or the name plus the place), copied literally. */
 export function matchPassage(text: string, subj: SubjectRef, basis: string | null): string | null {
   const t = text.replace(/\s+/g, " ");
@@ -221,8 +243,10 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
   const add = (url: string, via: string, pre?: Read) => { const r = profileRoot(url); if (!r || !platforms.includes(r.platform)) return; const c = cands.get(r.root) ?? { platform: r.platform, handle: r.handle, via: new Set<string>() }; c.via.add(via); if (pre && !c.pre && profileRoot(pre.url)?.root === r.root && pre.url.replace(/\/$/, "") === r.root.replace(/\/$/, "")) c.pre = pre; cands.set(r.root, c); };
   let exaCalls = 0;
   const videos: string[] = [];
+  // 1a. Links on the subject's own site, read directly (page metadata, keyless): their own claim, still verified on the profile.
+  if (subj.siteUrl) for (const l of await pageLinks(subj.siteUrl).catch(() => [] as string[])) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); }
   if (on.exa.on && exa) {
-    // 1a. Links on the subject's own site (their own claim that the account is theirs; still verified on the profile itself).
+    // ...and through Exa (sites that render their links with JavaScript).
     if (subj.siteUrl) {
       try { exaCalls++; const [r] = await exa.contents(`${opts.opKey}:site-links`, [subj.siteUrl], { links: 80 }) as any[];
         const links: string[] = [...(r?.extras?.links ?? []), ...String(r?.text ?? "").match(/https?:\/\/[^\s)"'<>\]]+/g) ?? []];
@@ -261,6 +285,12 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
   try {
   for (const [root, c] of list) {
     const tried: { via: Source; result: string }[] = [];
+    // Different name in the handle and title, not linked from their site: rejected before any further read.
+    if (!c.via.has("own_site_link") && !c.via.has("youtube_video_oembed") && !nameLike(subj, c.handle, c.pre?.title ?? reads.get(root)?.[0]?.title)) {
+      hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: null, tried, basis: null, verdict: "rejected", reason: "different name in the handle and title", passage: null, followers: null,
+        title: c.pre?.title ?? reads.get(root)?.[0]?.title ?? null, date: null });
+      continue;
+    }
     const pages: Read[] = [...(c.pre ? [c.pre] : []), ...(reads.get(root) ?? [])];
     const attempt = (r: Read | null, via: Source) => { if (!r) { tried.push({ via, result: "no answer" }); return null; } const bl = r.blocked ?? blockedText(r.text, r.title); tried.push({ via, result: bl ?? "read" }); if (!bl) pages.push(r); return bl ? null : r; };
     const hadCopy = pages.length > 0;
