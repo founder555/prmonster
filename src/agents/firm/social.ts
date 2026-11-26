@@ -39,7 +39,7 @@ export function sourcesOn(env: Env): Record<Source, { on: boolean; why: string }
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^(www|m|mobile|web)\./, "").toLowerCase(); } catch { return ""; } };
 const RESERVED: Record<string, RegExp> = {
   instagram: /^(p|reel|reels|explore|stories|accounts|direct|tv|about|legal|developer|web)$/i,
-  facebook: /^(share|sharer|sharer\.php|groups|events|watch|photo\.php|story\.php|permalink\.php|login|login\.php|help|policies|privacy|hashtag|marketplace|gaming|dialog|plugins|tr|business|ads|pages)$/i,
+  facebook: /^(2008|share|sharer|sharer\.php|groups|events|watch|photo\.php|story\.php|permalink\.php|login|login\.php|help|policies|privacy|hashtag|marketplace|gaming|dialog|plugins|tr|business|ads|pages)$/i,
   x: /^(i|home|search|intent|share|hashtag|explore|settings|login|signup|tos|privacy|messages|notifications|compose)$/i,
 };
 /** The profile a URL belongs to (a post or video URL maps to its account where the URL says so), or null. */
@@ -190,7 +190,7 @@ export async function daytonaRead(d: Daytona, url: string, probe = false): Promi
 }
 
 export interface SocialHit { platform: Platform; url: string; handle: string; found_via: string[]; read_via: Source | null; tried: { via: Source; result: string }[]; basis: ReturnType<typeof identityMatch>;
-  verdict: "matched" | "rejected" | "unread"; reason: string; passage: string | null; followers: { n: number; label: string; text: string } | null; title: string | null; date: string | null; text?: string }
+  verdict: "matched" | "rejected" | "unread"; reason: string; sample?: string | null; passage: string | null; followers: { n: number; label: string; text: string } | null; title: string | null; date: string | null; text?: string }
 export interface SocialReport { subject: string | null; host: string | null; sources: Record<Source, { on: boolean; why: string }>; candidates: number; hits: SocialHit[]; exa_calls: number; browser_reads: number; notes: string[] }
 
 /** Whether a candidate's handle or title carries the subject's name (a cheap filter before any read; never a match by itself). */
@@ -316,7 +316,8 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
       : !best ? `could not read the profile (${tried.map((t) => `${t.via}: ${t.result}`).join(", ") || "no source on"})${fromSite ? "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`
       : `no identity match on the page as read (no link to ${subj.host ?? "the subject's site"}, no name plus location)${fromSite ? "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`;
     hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: best?.via ?? null, tried, basis: v?.b ?? null, verdict: v ? "matched" : best ? "rejected" : "unread", reason,
-      passage: v ? matchPassage(v.p.text, subj, v.b) : null, followers: v ? followersOf(v.p.text) : null, title: best?.title ?? null, date: best?.date ?? null, text: v ? v.p.text : undefined });
+      passage: v ? matchPassage(v.p.text, subj, v.b) : null, followers: v ? followersOf(v.p.text) : null, title: best?.title ?? null, date: best?.date ?? null, text: v ? v.p.text : undefined,
+      sample: best ? best.text.replace(/\s+/g, " ").slice(0, 400) : null });
   }
   } finally { await cf?.close(); }
   return { subject: subj.name ?? null, host: subj.host ?? null, sources: on, candidates: list.length, hits, exa_calls: exaCalls, browser_reads: browserReads, notes };
