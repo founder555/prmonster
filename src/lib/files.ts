@@ -1,5 +1,5 @@
 import { fileTypeFromBuffer } from "file-type";
-// @ts-expect-error node:buffer comes from nodejs_compat (no @types/node in this project)
+// @ts-ignore node:buffer comes from nodejs_compat (no @types/node in this project)
 import { Buffer } from "node:buffer";
 import type { Env } from "../env";
 import type { Llm } from "./llm";

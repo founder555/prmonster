@@ -99,13 +99,13 @@ async function keyed(env: Env, name: string): Promise<{ pages: ApiPage[]; notes:
   const notes: string[] = []; const pages: ApiPage[] = [];
   const e = env as any;
   if (e.X_BEARER_TOKEN && e.PROFILES_X_ENABLED === "true") notes.push("X API configured (pay-per-use: $0.010 per user read); look up a handle with lookup_profiles {x_handle}.");
-  else notes.push("X API off (paid: pay-per-use, $0.010 per user profile read; set X_BEARER_TOKEN and PROFILES_X_ENABLED=true). Use web_search category tweet or include_domains x.com instead.");
+  else notes.push("X API off (paid: pay-per-use, $0.010 per user profile read; set X_BEARER_TOKEN and PROFILES_X_ENABLED=true). find_social covers x.com through Exa and the browsers instead.");
   if (e.CRUNCHBASE_API_KEY && e.PROFILES_CRUNCHBASE_ENABLED === "true") {
     const d = await getJson(`https://api.crunchbase.com/v4/data/autocompletes?query=${encodeURIComponent(name)}&collection_ids=organizations&limit=2`, { "X-cb-user-key": e.CRUNCHBASE_API_KEY });
     for (const x of d.entities ?? []) pages.push({ url: `https://www.crunchbase.com/organization/${x.identifier?.permalink}`, title: `Crunchbase ${x.identifier?.value}`, text: `${x.identifier?.value}: ${x.short_description ?? ""}` });
-  } else notes.push("Crunchbase API off (sales-licensed only, no public price; free Basic keys discontinued). Use web_search include_domains crunchbase.com.");
+  } else notes.push("Crunchbase API off (sales-licensed only, no public price; free Basic keys discontinued). find_social covers crunchbase.com pages through Exa and the browsers.");
   if (e.PRODUCTHUNT_TOKEN && e.PROFILES_PRODUCTHUNT_ENABLED === "true") notes.push("Product Hunt API configured.");
-  else notes.push("Product Hunt API off (needs a developer token; default terms are non-commercial). Use web_search include_domains producthunt.com.");
+  else notes.push("Product Hunt API off (official GraphQL API v2 takes a free developer token, not created; default terms are non-commercial). find_social covers producthunt.com pages through Exa and the browsers.");
   if (!(e.SPOTIFY_CLIENT_ID && e.PROFILES_SPOTIFY_ENABLED === "true")) notes.push("Spotify Web API off (needs a registered app). Use web_search include_domains open.spotify.com.");
   if (!(e.GOOGLE_PLACES_API_KEY && e.PROFILES_GOOGLE_PLACES_ENABLED === "true")) notes.push("Google Places API off (paid per request). Google Business profiles only via web_search.");
   return { pages, notes };

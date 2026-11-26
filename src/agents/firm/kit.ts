@@ -50,6 +50,7 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
   record_file_fact: z.object({ file_id: z.string().optional(), type: z.enum(["identity", "person", "work", "metric", "validation", "timely", "presence"]), passage: z.string().describe("exact text copied from the file"), claim: z.string() }),
   propose_subjects: z.object({ file_type: z.enum(FILE_TYPES), obvious: z.boolean(), reason: z.string(), ignored: z.array(z.string()).optional(),
     options: z.array(z.object({ kind: z.enum(SUBJECT_KINDS), name: z.string(), line: z.string(), evidence: z.string().describe("exact quote from the file"), query: z.string(), urls: z.array(z.string()).optional(), names: z.array(z.string()).optional() })).min(1).max(5) }),
+  find_social: z.object({ platforms: z.array(z.enum(["facebook", "instagram", "tiktok", "youtube", "x", "crunchbase", "producthunt"])).optional() }),
   finish: z.object({ summary: z.string().describe("what you found and what is still unknown, in a few sentences"),
     status: z.enum(["complete", "partial"]).optional().describe("partial if work you were asked to do is left undone"),
     found: z.array(z.string()).max(12).optional().describe("the main results, one short line each (ids or names where you have them)"),
@@ -100,7 +101,12 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
       const state = network!.state.data;
       state.calls++;
       state.tally[name] = (state.tally[name] ?? 0) + 1;
-      if (name === "finish") { state.done = true; state.result = finishResult(args, state.closing ? "closing_step" : "finish"); state.summary = state.result.summary; }
+      if (name === "finish") {
+        state.done = true; state.result = finishResult(args, state.closing ? "closing_step" : "finish");
+        // A bare finish (seen: the critic rated 9 places and finished with an empty summary) still says what was done.
+        if (!state.result.summary.trim()) state.result.summary = `Finished without a summary. Did: ${Object.entries(state.tally).filter(([t]) => t !== "finish").map(([t, n]) => `${n} ${t}`).join(", ") || "nothing"}.`;
+        state.summary = state.result.summary;
+      }
       // Side effects run once inside a durable step; page text comes back so the state can be rebuilt on replay.
       const r = await (st ?? step).run(`${name}-${state.calls}`, async () => {
         const ctx: ToolCtx = { pages: { ...state.pages }, deskJobId, turn: state.iter, calls: state.calls };

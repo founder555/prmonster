@@ -59,6 +59,12 @@ script = (_b, n) => n === 1 ? { content: null, tool_calls: [call("read_board", {
 r = await runAgentTask(task("interviewer", 3), { db } as any, env, stepTools);
 assert.equal(bodies.length, 2); assert.equal(r.ended_by, "finish"); assert.equal(r.status, "complete"); assert.equal(done().turns, 2);
 
+// 2b. Bare finish with an empty summary: the summary says what was done.
+bodies.length = 0; updates.length = 0;
+script = () => ({ content: null, tool_calls: [call("read_board", {}, 4), call("finish", { summary: "" }, 5)] });
+r = await runAgentTask(task("interviewer", 3), { db } as any, env, stepTools);
+assert.match(r.summary, /Did: 1 read_board/);
+
 // 3. Answers in plain text (no tool): routed to the closing step, which finishes.
 bodies.length = 0; updates.length = 0;
 script = (body) => body.tool_choice?.function?.name === "finish" ? { content: null, tool_calls: [call("finish", { summary: "Wrapped up." })] } : { content: "I think I am done here." };

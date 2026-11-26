@@ -16,7 +16,8 @@ import { reverseImageSearch, reverseProvider } from "../lib/reverse";
 import { Daytona } from "../lib/daytona";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
-import { firmFunctions, locateScan } from "../inngest/firm";
+import { firmFunctions, loadConfirmedIdentity, locateScan } from "../inngest/firm";
+import { cfBrowserRead, browserbaseRead, daytonaRead, findSocial, ownHost, recordSocial, socialLines, sourcesOn, type Platform } from "../agents/firm/social";
 import { clock, todayLine } from "../lib/datecheck";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
@@ -482,7 +483,26 @@ api.post("/ops/profiles/:id", async (c) => {
   if (!b?.content?.firm?.profile || !scan) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
   const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
   const profile = b.content.firm.profile;
-  const subject = { input: scan.input_normalized, name: b.content.subject, host, anchor: null, subject_id: scan.subject_id, profile };
+  // Who they are, as the scan settled it: confirmed pages and names, and where they are based (for the name-plus-location rule).
+  const conf = await loadConfirmedIdentity(db, id).catch(() => null);
+  const [sx] = await db.select<any>("scans", `id=eq.${id}&select=country,country_evidence`);
+  const [subjRow] = scan.subject_id ? await db.select<any>("subjects", `id=eq.${scan.subject_id}&select=aliases`).catch(() => []) : [];
+  const countryName = sx?.country ? (ct.getCountry(String(sx.country).toUpperCase())?.name ?? null) : null;
+  const locations = [sx?.country_evidence?.city, countryName].filter((x): x is string => !!x);
+  const anchors = conf?.urls ?? [];
+  const subject = { input: scan.input_normalized, name: b.content.subject, host, anchor: anchors[0] ?? null, anchors, aliases: [...new Set([...(conf?.aliases ?? []), ...(subjRow?.aliases ?? [])])], locations,
+    subject_id: scan.subject_id, profile, ...(conf ? { identity_confirmed: true } : {}) };
+  if (c.req.query("social")) {
+    // Direct run of the social finder (no LLM): finds, verifies and saves matched profiles; returns what it found and rejected.
+    const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined) : null;
+    const daytona = c.env.DAYTONA_API_KEY ? new Daytona(c.env.DAYTONA_API_KEY) : null;
+    const own = ownHost(host, anchors);
+    const plats = (c.req.query("platforms") ?? "").split(",").filter(Boolean) as Platform[];
+    const r = await findSocial(c.env, exa, daytona, { ...subject, host: own, siteUrl: own ? `https://${own}` : null }, { opKey: `ops-social:${id}:${Date.now()}`, platforms: plats.length ? plats : undefined, maxBrowser: Number(c.req.query("max_browser") ?? 6) });
+    const saved = c.req.query("dry") ? [] : await recordSocial(db, r, { scanId: id, subjectId: scan.subject_id ?? null, deskJobId: null, foundBy: "profiles_desk", today: new Date().toISOString().slice(0, 10) });
+    return c.json({ ok: true, subject: { name: subject.name, host: own, anchors, aliases: subject.aliases, locations }, lines: socialLines(r).split("\n"), saved,
+      hits: r.hits.map(({ text, ...h }) => h), sources: r.sources, exa_calls: r.exa_calls, browser_reads: r.browser_reads, notes: r.notes }, 200, PRIVATE);
+  }
   const exaImg = async (u: string) => { const k = c.env.EXA_API_KEY; if (!k) return [] as string[]; const r = await fetch("https://api.exa.ai/contents", { method: "POST", headers: { "x-api-key": k, "content-type": "application/json" }, body: JSON.stringify({ urls: [u], extras: { imageLinks: 10 } }) }); const d: any = await r.json(); const x = d.results?.[0]; return [x?.image, ...(x?.extras?.imageLinks ?? [])].filter(Boolean) as string[]; };
   const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`, exaImg).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
   if (c.req.query("hero_only")) {
@@ -498,6 +518,20 @@ api.post("/ops/profiles/:id", async (c) => {
     goal: `Find ${b.content.subject} (${profile.one_line}) on every public platform. Segments: ${(profile.segments ?? []).join(", ")}. Regions: ${(profile.regions ?? []).join(", ")}.`, context: { subject, extra: null } });
   await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } });
   return c.json({ ok: true, task_id: t.id, hero }, 202, PRIVATE);
+});
+
+/** Operator: read one page through one browser path (cf_browser | daytona | browserbase) and say whether it rendered or was blocked. */
+api.post("/ops/browse-test", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const { url, via } = await c.req.json<{ url: string; via: string }>();
+  if (!/^https:\/\//.test(String(url))) return c.json({ error: "bad_url" }, 400, PRIVATE);
+  const t0 = Date.now();
+  try {
+    const r = via === "cf_browser" ? await cfBrowserRead(c.env, url) : via === "daytona" ? (c.env.DAYTONA_API_KEY ? await daytonaRead(new Daytona(c.env.DAYTONA_API_KEY), url) : null)
+      : via === "browserbase" ? await browserbaseRead(c.env, url) : null;
+    if (!r) return c.json({ via, url, ok: false, why: via === "cf_browser" ? "no BROWSER binding" : `${via} not configured`, flags: sourcesOn(c.env) }, 200, PRIVATE);
+    return c.json({ via, url, ok: !r.blocked, blocked: r.blocked ?? null, title: r.title, chars: r.text.length, sample: r.text.slice(0, 400), ms: Date.now() - t0 }, 200, PRIVATE);
+  } catch (e) { return c.json({ via, url, ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 300), ms: Date.now() - t0 }, 200, PRIVATE); }
 });
 
 /** Operator: re-run the Outlet-fit Critic (agent + fit sweep) on a finished firm scan; ratings land on the latest brief in place. ?agent=0 skips the agent. */
