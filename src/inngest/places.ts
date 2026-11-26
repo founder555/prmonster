@@ -29,6 +29,8 @@ function deps() {
   return { env, db, exa, llm: makeLlm(env, new LlmMeter(db, null, "other")) };
 }
 const PER_STEP = 6; const PER_BATCH = 48;
+/** PostgREST in.(...) list for free-text values (place keys, domains): quoted and URL-encoded, so &, #, %, + and commas in a key never break the filter. */
+export const inList = (vals: string[]) => `in.(${vals.map((v) => encodeURIComponent(`"${String(v).replace(/["\\]/g, "")}"`)).join(",")})`;
 
 export const placeVerify = inngest.createFunction(
   { id: "place-verify", name: "Place Bank: plan verification", retries: 1, concurrency: [{ limit: 1 }], triggers: [{ cron: "TZ=UTC 20 1,7,13,19 * * *" }, { event: PLACE_EVENTS.verify }] },
@@ -125,8 +127,8 @@ export const placeSeed = inngest.createFunction(
         const r = await step.run(`insert-${src.id}-${i}`, async () => {
           const { db } = deps(); const rows = cands.rows.slice(i, i + 400);
           const keys = rows.map((x: any) => x.place_key); const doms = [...new Set(rows.map((x: any) => x.domain).filter(Boolean))];
-          const have = new Map<string, any>(); for (let k = 0; k < keys.length; k += 100) for (const e of await db.select<any>("destinations", `place_key=in.(${keys.slice(k, k + 100).map((x: string) => `"${x.replace(/"/g, "")}"`).join(",")})&select=id,place_key,source_lists`)) have.set(e.place_key, e);
-          const domCat = new Set<string>(); for (let k = 0; k < doms.length; k += 100) for (const e of await db.select<any>("destinations", `domain=in.(${doms.slice(k, k + 100).map((x) => `"${x}"`).join(",")})&select=domain,category`)) domCat.add(`${e.domain}|${e.category}`);
+          const have = new Map<string, any>(); for (let k = 0; k < keys.length; k += 100) for (const e of await db.select<any>("destinations", `place_key=${inList(keys.slice(k, k + 100))}&select=id,place_key,source_lists`)) have.set(e.place_key, e);
+          const domCat = new Set<string>(); for (let k = 0; k < doms.length; k += 100) for (const e of await db.select<any>("destinations", `domain=${inList(doms.slice(k, k + 100))}&select=domain,category`)) domCat.add(`${e.domain}|${e.category}`);
           const fresh = rows.filter((x: any) => !have.has(x.place_key) && !(x.domain && domCat.has(`${x.domain}|${x.category}`)));
           // Known places only gain the list as a source (one PATCH each, capped per step).
           let m = 0; for (const x of rows) { const e = have.get(x.place_key); if (e && !(e.source_lists ?? []).includes(src.id) && m < 25) { await db.update("destinations", `id=eq.${e.id}`, { source_lists: [...(e.source_lists ?? []), src.id] }); m++; } }
@@ -162,9 +164,9 @@ export const placeMissions = inngest.createFunction(
         const r = await searchMission(exa, m, row.cursor ?? {}, `pm:${m.id}:${row.runs ?? 0}`);
         const cands: MissionCandidate[] = [...r.direct]; for (const l of r.lists.slice(0, 2)) cands.push(...await mineListicle(m, l, r.region, 40));
         const byKey = new Map(cands.map((c) => [c.place_key, c])); const keys = [...byKey.keys()];
-        const have = new Set<string>(); for (let k = 0; k < keys.length; k += 100) for (const e of await db.select<any>("destinations", `place_key=in.(${keys.slice(k, k + 100).map((x) => `"${x.replace(/"/g, "")}"`).join(",")})&select=place_key`)) have.add(e.place_key);
+        const have = new Set<string>(); for (let k = 0; k < keys.length; k += 100) for (const e of await db.select<any>("destinations", `place_key=${inList(keys.slice(k, k + 100))}&select=place_key`)) have.add(e.place_key);
         const doms = [...new Set(cands.map((c) => c.domain).filter(Boolean))] as string[]; const domCat = new Set<string>();
-        for (let k = 0; k < doms.length; k += 100) for (const e of await db.select<any>("destinations", `domain=in.(${doms.slice(k, k + 100).map((x) => `"${x}"`).join(",")})&select=domain,category`)) domCat.add(`${e.domain}|${e.category}`);
+        for (let k = 0; k < doms.length; k += 100) for (const e of await db.select<any>("destinations", `domain=${inList(doms.slice(k, k + 100))}&select=domain,category`)) domCat.add(`${e.domain}|${e.category}`);
         const fresh = [...byKey.values()].filter((c) => !have.has(c.place_key) && !(c.domain && domCat.has(`${c.domain}|${c.category}`)));
         const ins = fresh.length ? await db.insert<{ id: string }>("destinations", fresh.map(missionRow), { upsertOn: "place_key", ignoreDuplicates: true }) : [];
         const cost = 0.005; await meterDay(db, { harvest_exa_usd: cost });
