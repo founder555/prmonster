@@ -35,27 +35,42 @@ export function matchFlags(env?: Record<string, unknown> | null): MatchOpts {
  * PLACE_VERIFY_ENABLED: places the verifier ruled dead, parked, spam or without a route in never match, and harvested places
  * count only once verified (counted). HARVEST_MIX_ENABLED: the list is ordered by mix.ts (verified first inside each category,
  * a category share that fits the subject's kind). Both off: the order and filters are exactly as before.
+ * Reads page past PostgREST's 1,000-row cap (Db.selectAll).
+ *
+ * Shown vs locked (Sam approved 2026-11-26 23:09; choice documented in INFRA-LOG): `places` (the ones a brief names or lists)
+ * are counted places only: the curated bank plus seeded/mission places the verifier passed. With PLACE_VERIFY_ENABLED,
+ * `locked` adds the seeded/mission places not yet verified (or left needs_review) that fit the subject, for the locked
+ * "places take submissions like yours" count only; a place ruled dead, parked, spam, no_route, closed or pay_to_play
+ * never counts there. pool_total = places + locked.
  */
+const LOCK_GATE = new Set(["dead", "parked", "spam", "no_route", "closed", "pay_to_play"]);
 export async function matchBank(db: Db, p: Profile, opts: MatchOpts = matchFlags()) {
   const segs = `{${p.segments.map((s) => `"${s}"`).join(",")}}`;
-  const tops = p.topics.length ? `{${p.topics.map((s) => `"${s.replace(/"/g, "")}"`).join(",")}}` : null;
-  const or = [`segments.ov.${segs}`, ...(tops ? [`audience_topics.ov.${tops}`] : [])].join(",");
+  const tops = p.topics.length ? `{${p.topics.map((s) => `"${s.replace(/["{},]/g, "")}"`).join(",")}}` : null;
+  const or = [`segments.ov.${segs}`, ...(tops ? [`audience_topics.ov.${encodeURIComponent(tops)}`] : [])].join(",");
   const extraCols = opts.verified || opts.mix ? ",place_type,verify_status,audience_match,deadline_at,segments" : "";
   // The status gate runs here, not in the query: verify_status=not.in.(...) would also drop places not yet checked (null).
   const where = `or=(${or})${opts.verified ? "&counted=is.true" : ""}`;
   const GATING = new Set(["dead", "parked", "spam", "no_route"]);
-  const rows = await db.select<{ id: string; name: string; official_url: string; domain: string | null; category: string | null; channel_type: string; submission_kind: string; how_to: string | null;
-    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number; place_type?: string | null; verify_status?: string | null; audience_match?: boolean | null; deadline_at?: string | null; segments?: string[] }>("destinations",
-    `${where}&do_not_misroute=eq.false&freshness_state=neq.dead&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched${extraCols}&limit=${opts.mix ? 6000 : 3000}`);
+  type Row = { id: string; name: string; official_url: string; domain: string | null; category: string | null; channel_type: string; submission_kind: string; how_to: string | null;
+    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number; place_type?: string | null; verify_status?: string | null; audience_match?: boolean | null; deadline_at?: string | null; segments?: string[] };
+  const common = `&do_not_misroute=eq.false&freshness_state=neq.dead`;
+  const [rows, lockRows] = await Promise.all([
+    db.selectAll<Row>("destinations", `${where}${common}&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched${extraCols}`, { max: 20_000 }),
+    opts.verified ? db.selectAll<{ id: string; official_url: string; domain: string | null; category: string | null; channel_type: string; geographies: string[]; verify_status: string | null }>("destinations",
+      `or=(${or})&counted=is.false${common}&select=id,official_url,domain,category,channel_type,geographies,verify_status`, { max: 20_000 }) : Promise.resolve([]),
+  ]);
   const regionOk = (g: string[]) => !g?.length || g.includes("global") || g.some((x) => p.regions.some((r) => r.toLowerCase() === x.toLowerCase()));
-  const seen = new Set<string>(); let out: typeof rows = [];
-  const verifiedFirst = (a: typeof rows[number], b: typeof rows[number]) => opts.verified ? (b.verify_status === "verified" ? 1 : 0) - (a.verify_status === "verified" ? 1 : 0) : 0;
+  const seen = new Set<string>(); let out: Row[] = [];
+  const verifiedFirst = (a: Row, b: Row) => opts.verified ? (b.verify_status === "verified" ? 1 : 0) - (a.verify_status === "verified" ? 1 : 0) : 0;
   for (const r of rows.sort((a, b) => verifiedFirst(a, b) || (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
     const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies) || (opts.verified && GATING.has(r.verify_status ?? ""))) continue; seen.add(k); out.push(r);
   }
   if (opts.mix) out = mixOrder(out, p);
+  const locked: typeof lockRows = [];
+  for (const r of lockRows) { const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies) || LOCK_GATE.has(r.verify_status ?? "")) continue; seen.add(k); locked.push(r); }
   const byCategory: Record<string, number> = {}; for (const r of out) byCategory[r.category ?? r.channel_type] = (byCategory[r.category ?? r.channel_type] ?? 0) + 1;
-  return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out };
+  return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out, locked, pool_total: out.length + locked.length };
 }
 
 const EDITOR_SCHEMA = { type: "object", additionalProperties: false, required: ["headline", "summary", "stories", "holding_back", "first_move"], properties: {
@@ -139,7 +154,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
       note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
     questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer })),
     stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
-    places: { matched_total: shownPlaces.length + bankExtra.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type)]),
+    places: { matched_total: shownPlaces.length + bankExtra.length + bank.locked.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type), ...bank.locked.map((b) => b.category ?? b.channel_type)]),
       team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
     team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.filter((t: any) => (t.round ?? 0) < 9).map((t: any) => t.round ?? 0)) },
     continuation: { plans: [PLANS.starter, PLANS.pro], terms: "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",

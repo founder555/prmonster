@@ -1,5 +1,6 @@
 import { marked, type Token } from "marked";
 import { domainColumn, hostOf, normUrl, placeKey, siteKey } from "./placekey";
+import { AUDIENCE_VERSION, audienceFor } from "./audience";
 
 /**
  * Place Bank seeding from open, maintained lists (item 6, Sam 2026-11-26: seed cheaply from proven open sources first).
@@ -179,8 +180,10 @@ export function mergeCandidates(all: SeedCandidate[]): (SeedCandidate & { source
 
 /** A seeded candidate as a destinations row (unverified; counted only once the verifier passes it). */
 export function seedRow(c: SeedCandidate & { source_lists: string[] }) {
+  // Who it is for (audience.ts), so matchBank can reach it: segments from its category/type/list, topics from its own words.
+  const a = audienceFor({ category: c.category, place_type: c.place_type, source_lists: c.source_lists, section: c.section, name: c.name, description: c.description });
   return { name: c.name, official_url: c.url, domain: c.domain, place_key: c.place_key, channel_type: c.category, category: c.category, place_type: c.place_type, submit_url: c.submit_url,
-    segments: [], audience_topics: [], geographies: c.regions, submission_kind: c.category === "community" ? "community_post" : c.pricing === "paid" ? "paid" : c.pricing === "free" ? "free_listing" : "unknown",
+    segments: a.segments, audience_topics: a.topics, audience_source: AUDIENCE_VERSION, geographies: c.regions, submission_kind: c.category === "community" ? "community_post" : c.pricing === "paid" ? "paid" : c.pricing === "free" ? "free_listing" : "unknown",
     cost_note: c.pricing, fit_notes: c.description, evidence_url: null, discovered_by: "seed_list", freshness_state: "seed_unverified", verified_at: null, times_matched: 0,
     deadline_at: c.deadline_at, source_lists: c.source_lists, counted: false, next_verify_at: new Date().toISOString() };
 }

@@ -134,10 +134,11 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
     url: p.url, dom: p.domain, critic: p.critic, fm: p === fm }));
 
   // ---- pool: the Place Bank match (matchBank, the composer's own rule) plus the team's places, deduped by site and category
-  const bank = await matchBank(db, profile).catch(() => ({ places: [] as Any[] }));
+  const bank = await matchBank(db, profile).catch(() => ({ places: [] as Any[], locked: [] as Any[] }));
   const poolKeys = new Set<string>(); const byKind: Record<string, number> = {};
   const add = (dom: string, cat?: string | null) => { const k = kindOf(cat); const key = `${dom}|${cat}`; if (!k || poolKeys.has(key)) return; poolKeys.add(key); byKind[k] = (byKind[k] ?? 0) + 1; };
-  for (const r of bank.places as Any[]) add(r.domain || host(r.official_url), r.category ?? r.channel_type);
+  // Shown places and the locked ones (seeded/mission places that fit but are not verified yet; never a gated status) both count here.
+  for (const r of [...(bank.places as Any[]), ...((bank as Any).locked ?? [])]) add(r.domain || r.official_url || host(r.official_url), r.category ?? r.channel_type); // domain null = a shared platform (reddit.com/r/x): one place per URL, as matchBank keys it
   const bankN = poolKeys.size;
   for (const p of places) add(p.domain, p.category);
 

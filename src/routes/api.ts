@@ -22,7 +22,8 @@ import { clock, todayLine } from "../lib/datecheck";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
-import { composeBrief } from "../agents/firm/brief";
+import { composeBrief, matchBank } from "../agents/firm/brief";
+import { briefView } from "./brief10";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { Exa } from "../lib/exa";
@@ -467,10 +468,30 @@ api.post("/ops/harvest", async (c) => {
 api.get("/ops/bank", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const db = new Db(c.env);
-  const rows = await db.select<{ category: string | null; freshness_state: string; discovered_by: string | null }>("destinations", "select=category,freshness_state,discovered_by&limit=20000");
+  // Paged past PostgREST's 1,000-row cap; total is the exact count (count=exact).
+  const [total, rows] = await Promise.all([db.count("destinations"),
+    db.selectAll<{ category: string | null; freshness_state: string; discovered_by: string | null; verify_status: string | null; segments: string[] | null; counted: boolean }>("destinations", "select=category,freshness_state,discovered_by,verify_status,segments,counted", { max: 100_000 })]);
   const by: Record<string, number> = {}; for (const r of rows) by[r.category ?? "seed"] = (by[r.category ?? "seed"] ?? 0) + 1;
-  return c.json({ total: rows.length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester" || r.discovered_by === "exa_websets").length,
+  const tally = (f: (r: typeof rows[number]) => string) => rows.reduce<Record<string, number>>((m, r) => { const k = f(r); m[k] = (m[k] ?? 0) + 1; return m; }, {});
+  return c.json({ total, read: rows.length, by_verify: tally((r) => r.verify_status ?? "unchecked"), untagged: rows.filter((r) => !(r.segments ?? []).length).length, counted: rows.filter((r) => r.counted).length, checked: rows.filter((r) => r.freshness_state === "checked").length, harvested: rows.filter((r) => r.discovered_by === "place_harvester" || r.discovered_by === "exa_websets").length,
     by_state: rows.reduce<Record<string, number>>((m, r) => { m[r.freshness_state] = (m[r.freshness_state] ?? 0) + 1; return m; }, {}), by_category: by }, 200, PRIVATE);
+});
+
+/** Operator: a brief's place counts as the page computes them now (named, shown bank, locked pool) plus a sample of the seeded places it reaches. Read-only. */
+api.get("/ops/places/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [scan] = await db.select<any>("scans", `id=eq.${id}&select=id,state,input_raw`); if (!scan) return c.json({ error: "no_scan" }, 404, PRIVATE);
+  const [b] = await db.select<any>("briefs", `scan_id=eq.${id}&select=version,content->firm->profile,content->firm->places->matched_total&order=version.desc&limit=1`);
+  if (!b?.profile) return c.json({ error: "not_a_firm_brief" }, 409, PRIVATE);
+  const [view, bank] = await Promise.all([briefView(db, scan, "anon"), matchBank(db, b.profile)]);
+  const v: any = view; const seeded = bank.places.filter((r: any) => r.verify_status === "verified" && (r.segments ?? []).length).slice(0, 10);
+  const lockedIds = bank.locked.slice(0, 400).map((r) => r.id); const sample = lockedIds.length ? await db.select<any>("destinations", `id=in.(${lockedIds.filter((_, i) => i % 40 === 0).map((x) => `"${x}"`).join(",")})&select=name,official_url,category,place_type,segments,audience_topics,verify_status,discovered_by`) : [];
+  return c.json({ version: b.version, profile: b.profile, stored_matched_total: b.matched_total, named: (v.named ?? []).length, pool: v.pool ?? null,
+    bank: { shown: bank.places.length, verified_shown: bank.places.filter((r: any) => r.verify_status === "verified").length, locked: bank.locked.length, pool_total: bank.pool_total,
+      locked_by_status: bank.locked.reduce<Record<string, number>>((m, r) => { const k = r.verify_status ?? "unchecked"; m[k] = (m[k] ?? 0) + 1; return m; }, {}) },
+    sample_shown_verified: seeded.map((r: any) => ({ name: r.name, url: r.official_url, category: r.category })), sample_locked: sample }, 200, PRIVATE);
 });
 
 /** Operator: run the Profiles desk on an existing firm scan (own-site hero candidates + one profiles_desk agent task). */

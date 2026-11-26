@@ -44,7 +44,8 @@ export const placeVerify = inngest.createFunction(
       const runsLeft = Math.max(1, 4 - Math.floor(new Date().getUTCHours() / 6)); const calls = Math.floor(a.calls / runsLeft);
       const want = Math.min(Number((event?.data as any)?.max) || 5000, calls * PER_STEP);
       if (want < PER_STEP) return { killed: null, ids: [] as string[], allowance: a };
-      const rows = await db.select<{ id: string }>("destinations", `do_not_misroute=eq.false&official_url=not.is.null&or=(next_verify_at.is.null,next_verify_at.lte.${new Date().toISOString()})&select=id&order=next_verify_at.asc.nullsfirst,created_at.asc&limit=${want}`);
+      // Paged past PostgREST's 1,000-row cap (Range headers); id breaks ties so pages never overlap.
+      const rows = await db.selectAll<{ id: string }>("destinations", `do_not_misroute=eq.false&official_url=not.is.null&or=(next_verify_at.is.null,next_verify_at.lte.${new Date().toISOString()})&select=id&order=next_verify_at.asc.nullsfirst,created_at.asc,id.asc`, { max: want });
       return { killed: null, ids: rows.map((r) => r.id), allowance: a };
     });
     if (plan.killed || !plan.ids.length) return plan;

@@ -1,6 +1,7 @@
 import type { Exa, ExaResult } from "../../lib/exa";
 import { domainColumn, hostOf, normUrl, placeKey, siteKey } from "./placekey";
 import { htmlText } from "./verify";
+import { AUDIENCE_VERSION, audienceFor } from "./audience";
 
 /**
  * Harvest missions (item 6, Sam 2026-11-26): grow every kind of place the bank was short of, for every kind of entity,
@@ -86,7 +87,10 @@ export async function searchMission(exa: Exa, m: Mission, cursor: { q?: number; 
 
 /** A mission candidate as a destinations row (unverified, not counted until the verifier passes it). */
 export function missionRow(c: MissionCandidate) {
-  return { name: c.name, official_url: c.url, domain: c.domain, place_key: c.place_key, channel_type: c.category, category: c.category, place_type: c.place_type, segments: [], audience_topics: [],
+  // Who it is for: the mission's for_entities and place type, plus keyword hints from the place's own name (audience.ts).
+  const m = MISSIONS.find((x) => x.id === c.mission);
+  const a = audienceFor({ category: c.category, place_type: c.place_type, for_entities: m?.for_entities ?? [], name: c.name });
+  return { name: c.name, official_url: c.url, domain: c.domain, place_key: c.place_key, channel_type: c.category, category: c.category, place_type: c.place_type, segments: a.segments, audience_topics: a.topics, audience_source: AUDIENCE_VERSION,
     geographies: c.region ? [c.region] : ["global"], submission_kind: "unknown", fit_notes: null, evidence_url: c.from, discovered_by: `mission:${c.mission}`, freshness_state: "seed_unverified",
     verified_at: null, times_matched: 0, source_lists: [c.from ? `listicle:${c.from}` : `exa_search:${c.mission}`], counted: false, next_verify_at: new Date().toISOString() };
 }
