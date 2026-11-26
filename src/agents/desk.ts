@@ -6,7 +6,9 @@ import { canonicalize } from "./sources";
 import { condenseEvidence } from "./condense";
 
 export type DeskId = "identity" | "coverage" | "work_evidence" | "opportunity" | "comparable";
-export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string; anchors?: string[] }
+export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string; anchors?: string[];
+  /** File scans: what the customer's own file says (self-supplied, used to tell same-name results apart; never proof). */
+  fileContext?: string }
 export interface Limits { maxIterations: number; maxSources: number; maxProviderCalls: number }
 
 export interface EvidenceDraft {

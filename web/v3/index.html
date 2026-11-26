@@ -62,6 +62,17 @@ img { display: block; max-width: 100%; }
 .field .btn { margin: 6px; height: 50px; }
 .drop { margin-top: 12px; height: 64px; border: 1px dashed #d6d3cd; border-radius: 16px; display: flex; align-items: center; gap: 14px; padding: 0 18px; cursor: pointer; transition: border-color .2s ease, background-color .2s ease; }
 .drop.is-over { border-color: var(--red); background: #fffaf9; }
+.drop .s .fn { font-weight: 600; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.drop.has-file { border-style: solid; border-color: var(--ink); }
+.drop .rm { margin-left: auto; flex: none; min-height: 44px; }
+.is-promote .idc { grid-template-columns: minmax(0, 1fr) 24px; }
+.idc__q { color: var(--muted); font-size: var(--s); line-height: 1.45; overflow-wrap: break-word; }
+.idc__q::before { content: "\201C"; } .idc__q::after { content: "\201D"; }
+.idother { margin-top: 12px; }
+.idother .field { height: 56px; }
+.idother .field input { padding-left: 20px; }
+@media (max-width: 760px) { .is-promote .idc { grid-template-columns: minmax(0, 1fr); } .idother .field { height: auto; } }
+
 .pebs { display: flex; flex: none; }
 .peb { width: 32px; height: 32px; flex: none; margin-right: -6px; }
 .peb svg { width: 100%; height: 100%; display: block; }
@@ -411,7 +422,7 @@ img { display: block; max-width: 100%; }
 <main id="app" class="wrap" aria-live="polite"></main>
 <div class="scrim" id="scrim" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" hidden></section>
-<input type="file" id="file" hidden accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png">
+<input type="file" id="file" hidden accept=".pdf,.docx,.docm,.xlsx,.xlsm,.xls,.ods,.odt,.pptx,.pptm,.odp,.epub,.rtf,.html,.htm,.xml,.csv,.txt,.md,.json,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.heic,.heif,.avif,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus">
 <script>
 (function () {
   "use strict";
@@ -453,7 +464,7 @@ img { display: block; max-width: 100%; }
       '<label class="sr" for="' + id + '-in">Your name, website or LinkedIn</label>' +
       '<div class="field"><input id="' + id + '-in" name="q" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Your name, website or LinkedIn"><button class="btn" type="submit">Scan</button></div>' +
       '<div class="drop" role="button" tabindex="0" aria-label="Drop or choose your CV or press kit"><span class="pebs">' + PEBS.map(function (p, i) { return '<span class="peb' + (i === 1 ? " doc" : "") + '">' + p + "</span>"; }).join("") +
-      '</span><p class="s">or drop your CV or press kit, or <b>choose a file</b></p></div>' +
+      '</span><p class="s drop__t">or drop your CV, deck, press kit or artwork, or <b>choose a file</b></p></div>' +
       '<p class="s m box__msg" role="status"></p></form>';
   }
   var EXAMPLE = [
@@ -494,42 +505,59 @@ img { display: block; max-width: 100%; }
     ["f1", "f2"].forEach(wireBox);
     var pre = sessionStorage.getItem("pm3_retry"); if (pre) { sessionStorage.removeItem("pm3_retry"); $("#f1-in").value = pre; }
   }
+  /* File scans (2026-11-26): a file alone, or a file plus a name or link. One file, up to 25 MB; the server checks the real type. */
+  var ACCEPT = document.getElementById("file").getAttribute("accept").split(","), MAXF = 25 * 1024 * 1024;
+  function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
   function wireBox(id) {
-    var f = document.getElementById(id), inp = $("input", f), msg = $(".box__msg", f), drop = $(".drop", f), file = document.getElementById("file");
-    function fileMsg() { msg.textContent = "Reading files opens soon. Type your name or paste a link for now."; inp.focus(); }
-    drop.addEventListener("click", function () { file.onchange = function () { if (file.files.length) fileMsg(); file.value = ""; }; file.click(); });
-    drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); drop.click(); } });
+    var f = document.getElementById(id), inp = $("input", f), msg = $(".box__msg", f), drop = $(".drop", f), file = document.getElementById("file"), picked = null, t0 = $(".drop__t", f).innerHTML;
+    function show() {
+      drop.classList.toggle("has-file", !!picked);
+      $(".drop__t", f).innerHTML = picked ? '<span class="fn">' + esc(picked.name) + "</span> \u00b7 " + kb(picked.size) : t0;
+      var rm = $(".rm", drop); if (rm) rm.remove();
+      if (picked) { var b = document.createElement("button"); b.type = "button"; b.className = "tlink rm"; b.textContent = "Remove"; b.onclick = function (e) { e.stopPropagation(); picked = null; msg.textContent = ""; show(); }; drop.appendChild(b); }
+      inp.placeholder = picked ? "Add your name or a link (optional)" : "Your name, website or LinkedIn";
+    }
+    function take(fl) {
+      if (!fl) return; var ext = "." + (fl.name.split(".").pop() || "").toLowerCase();
+      if (ACCEPT.indexOf(ext) < 0) { msg.textContent = "We can\u2019t read that kind of file. Try a PDF, Word, PowerPoint, an image or audio."; return; }
+      if (fl.size > MAXF) { msg.textContent = "That file is over 25 MB. Try a smaller one."; return; }
+      picked = fl; msg.textContent = ""; show();
+    }
+    drop.addEventListener("click", function () { file.onchange = function () { take(file.files[0]); file.value = ""; }; file.click(); });
+    drop.addEventListener("keydown", function (e) { if (e.target === drop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); drop.click(); } });
     ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("is-over"); }); });
-    ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("is-over"); if (t === "drop") fileMsg(); }); });
+    ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("is-over"); if (t === "drop" && e.dataTransfer && e.dataTransfer.files.length) take(e.dataTransfer.files[0]); }); });
     f.addEventListener("submit", function (e) {
       e.preventDefault(); var v = inp.value.trim();
-      if (v.length < 2) { msg.textContent = "Type your name, or paste your website or LinkedIn."; inp.focus(); return; }
-      startScan(v, f);
+      if (!picked && v.length < 2) { msg.textContent = "Type your name, paste your website or LinkedIn, or drop a file."; inp.focus(); return; }
+      startScan(v, f, picked);
     });
   }
-  function startScan(v, form) {
+  function startScan(v, form, fl) {
     var btn = form && $("button[type=submit]", form); if (btn) btn.disabled = true;
     var msg = form && $(".box__msg", form); if (msg) msg.textContent = "";
+    var idem = { "idempotency-key": (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }, req;
+    if (fl) { var fd = new FormData(); fd.append("file", fl, fl.name); if (v) fd.append("input", v); req = { method: "POST", headers: idem, body: fd }; }
+    else req = { method: "POST", headers: Object.assign({ "content-type": "application/json" }, idem), body: JSON.stringify({ input: v }) };
     // Shared element: the box becomes the head of the next scene straight away; the request runs underneath.
-    var pending = fetch("/api/scans", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }, body: JSON.stringify({ input: v }) })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
-    swap(function () { window.scrollTo(0, 0); renderStarting(v); });
+    var pending = fetch("/api/scans", req).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
+    swap(function () { window.scrollTo(0, 0); renderStarting(v || (fl && fl.name), fl); });
     pending.then(function (x) {
       if (x.ok && x.j.scan_id && x.j.token) {
         try { localStorage.setItem("pm3_t_" + x.j.scan_id, x.j.token); } catch (e) {}
         history.pushState({}, "", "/v3/scan/" + x.j.scan_id + "#t=" + x.j.token); route(true); return;
       }
-      var m = x.status === 429 ? "Too many scans from here in the last minute. Give it a moment, then try again."
+      var m = x.j && x.j.detail && (x.status === 413 || x.status === 415) ? x.j.detail : x.status === 429 ? "Too many scans from here in the last minute. Give it a moment, then try again."
         : x.status === 503 ? "Scans are paused for a moment. Try again shortly."
         : /input/.test((x.j && x.j.error) || "") ? "That didn't look like a name or a link. Try again." : "Something went wrong on our side. Try again.";
       renderStartError(v, m);
     }).catch(function () { renderStartError(v, "We couldn't reach PRmonster. Check your connection and try again."); });
   }
-  function renderStarting(v) {
+  function renderStarting(v, fl) {
     nav("");
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">Your PR team is on it.</p></div>' +
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + (fl ? "Uploading " + esc(fl.name) + " (" + kb(fl.size) + ")." : "Your PR team is on it.") + '</p></div>' +
       '<p class="s status"><span><span class="on">Researching</span><span class="dot">·</span>Shaping<span class="dot">·</span>Matching</span><span>0:00</span></p>' +
-      '<div class="working"><span class="pulse"></span><p class="b">Opening your file.</p></div></section>';
+      '<div class="working"><span class="pulse"></span><p class="b">' + (fl ? "Reading " + esc(fl.name) + "." : "Opening your file.") + '</p></div></section>';
   }
   function renderStartError(v, m) {
     app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + esc(m) + '</p></div><div class="next"><button class="btn" id="again">Try again</button></div></section>';
@@ -561,7 +589,7 @@ img { display: block; max-width: 100%; }
     var subj = short(d.scan.input);
     document.title = subj + " — PRmonster";
     app.innerHTML = '<section class="lv" id="scr"><div id="steps">' + steps(d) + '</div>' +
-      '<div class="lv__intro" id="intro"><div class="radar" aria-hidden="true"><em></em><span></span></div><h1 class="lt">Looking for <b>' + esc(subj) + '</b><span class="k">.</span></h1><p class="b lv__sub pp-sub" id="wline0"><span id="ppwait">Reading <span class="c now">' + esc(subj) + '</span> and searching the open web.</span><span id="ppcount" hidden><span class="c now" id="ppc1">Read <b id="ppn1">0</b> <span id="ppw1">pages</span></span>, <span class="c" id="ppc2">kept <b id="ppn2">0</b> <span id="ppw2">facts</span> about you</span>, <span class="c" id="ppc3">matching places next</span>.</span></p><div class="pp-strip" aria-hidden="true"><div class="pp-rail" id="pprail"></div></div></div>' +
+      '<div class="lv__intro" id="intro"><div class="radar" aria-hidden="true"><em></em><span></span></div><h1 class="lt">Looking for <b>' + esc(subj) + '</b><span class="k">.</span></h1><p class="b lv__sub pp-sub" id="wline0"><span id="ppwait">Reading <span class="c now">' + esc(d.files && d.files.length ? d.files[0].name : subj) + '</span> and searching the open web.</span><span id="ppcount" hidden><span class="c now" id="ppc1">Read <b id="ppn1">0</b> <span id="ppw1">pages</span></span>, <span class="c" id="ppc2">kept <b id="ppn2">0</b> <span id="ppw2">facts</span> about you</span>, <span class="c" id="ppc3">matching places next</span>.</span></p><div class="pp-strip" aria-hidden="true"><div class="pp-rail" id="pprail"></div></div></div>' +
       '<div class="lv__grid" id="grid" hidden><div><h1 class="lt" id="h1"></h1><p class="b lv__sub" id="sub"></p><div class="doms" id="doms"></div>' +
       '<div class="lv__next" id="next" hidden></div><ol class="cards" id="feed"></ol><ol class="cards" id="skel" aria-hidden="true"><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li><li class="card sk"><i></i><i></i></li></ol>' +
       '<p class="s m status" id="status" style="margin-top:20px"></p><p class="b teaser" id="teaser" hidden></p><div id="working" hidden><p id="wline"></p></div></div><aside id="gatebox"></aside></div></section>';
@@ -660,6 +688,7 @@ img { display: block; max-width: 100%; }
   function renderIdentity(d) {
     var stop = d.stop || { id: "s", kind: d.candidates.some(function (c) { return c.image; }) ? "photo" : "identity" };
     var ex = $("#cands"); if (ex && ex.getAttribute("data-stop") === String(stop.id)) return;
+    if (stop.kind === "promote") return renderPromote(d, stop);
     var photo = stop.kind === "photo", one = d.candidates.length === 1, picked = {};
     document.title = (photo ? (one ? "Is this you?" : "Is one of these you?") : "Which one is you?") + " · PRmonster";
     var more = function (c) { var s = c.sources && c.sources.length ? c.sources : [c.source || c.domain]; return "Found on " + esc(s[0]) + (s.length === 2 ? " and " + esc(s[1]) : s.length > 2 ? " and " + (s.length - 1) + " more" : ""); };
@@ -708,6 +737,47 @@ img { display: block; max-width: 100%; }
     if ($("#f3")) $("#f3").onsubmit = function (e) {
       e.preventDefault(); var v = $("#f3-in").value.trim(), m = $("#f3 .box__msg");
       post("/identity", { url: v }).then(function (r) { if (r.ok) done(); else m.textContent = "That doesn\u2019t look like a link. Paste the full address of a page about you."; });
+    };
+  }
+
+  /* "What should we promote?" (file scans, 2026-11-26). The Document Desk read the file and found more than one thing it could
+     promote; each card quotes the file. Pick any number, or "Something else" and type it. One Continue sends it all. */
+  var KIND = { person: "Person", organisation: "Organisation", product: "Product", body_of_work: "Body of work", single_work: "Single work", event: "Event" };
+  function renderPromote(d, stop) {
+    var ex = $("#cands"); if (ex && ex.getAttribute("data-stop") === String(stop.id)) return;
+    var picked = {}, n = d.candidates.length;
+    document.title = "What should we promote? \u00b7 PRmonster";
+    app.innerHTML = '<section class="lv idv" id="scr"><div id="steps">' + steps(d) + '</div><div class="idv__col">' +
+      '<h1 class="lt">What should we <b>promote</b><span class="k">?</span></h1>' +
+      '<p class="b lv__sub">Your file points to more than one story. Pick every one you want us to work on.</p>' +
+      '<ul class="idl is-promote" id="cands" data-stop="' + esc(stop.id) + '" role="group" aria-label="What your file could promote">' +
+      d.candidates.map(function (c, i) {
+        return '<li><button type="button" class="idc" aria-pressed="false" data-i="' + i + '"><span class="idc__tx"><span class="idc__n" data-fit>' + nb(c.name) + '</span>' +
+          '<span class="idc__w">' + esc((KIND[c.kind] || "") + (c.what ? (KIND[c.kind] ? " \u00b7 " : "") + c.what : "")) + '</span>' + (c.evidence ? '<span class="idc__q">' + esc(c.evidence) + '</span>' : "") +
+          '</span><span class="tick" aria-hidden="true"></span></button></li>';
+      }).join("") +
+      '<li><button type="button" class="idc" aria-pressed="false" data-i="other" aria-controls="othf"><span class="idc__tx"><span class="idc__n">Something else</span><span class="idc__w">Tell us in a few words.</span></span><span class="tick" aria-hidden="true"></span></button></li></ul>' +
+      '<div class="idother" id="othf" hidden><label class="sr" for="oth-in">What should we promote?</label><div class="field"><input id="oth-in" maxlength="200" autocomplete="off" placeholder="For example: my new album Paper Tides"></div></div>' +
+      '<div class="idf"><button class="btn" id="go" type="button" disabled>Continue</button><p class="s m idf__n" id="gon" role="status">Pick at least one.</p></div>' +
+      '</div></section>';
+    var go = $("#go"), gon = $("#gon"), oth = $("#oth-in");
+    fitNames(app); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitNames(app); });
+    function count() { var k = Object.keys(picked).filter(function (x) { return x !== "other"; }).length, o = picked.other ? oth.value.trim() : "";
+      go.disabled = !k && o.length < 2; gon.textContent = picked.other && o.length < 2 ? "Type what we should promote." : k + (o.length >= 2 ? 1 : 0) ? (k + (o.length >= 2 ? 1 : 0) === 1 ? "1 picked" : (k + (o.length >= 2 ? 1 : 0)) + " picked") : "Pick at least one."; }
+    Array.prototype.forEach.call(document.querySelectorAll(".idc"), function (b) {
+      b.onclick = function () { var i = b.getAttribute("data-i"); if (picked[i]) delete picked[i]; else picked[i] = true; b.setAttribute("aria-pressed", String(!!picked[i]));
+        if (i === "other") { $("#othf").hidden = !picked.other; if (picked.other) oth.focus(); } count(); };
+    });
+    oth.addEventListener("input", count);
+    oth.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (!go.disabled) go.click(); } });
+    go.onclick = function () {
+      var list = Object.keys(picked).filter(function (x) { return x !== "other"; }).map(Number).sort(function (a, b) { return a - b; }), o = picked.other ? oth.value.trim() : "";
+      if (!list.length && o.length < 2) return;
+      Array.prototype.forEach.call(document.querySelectorAll(".idc, #go"), function (x) { x.disabled = true; }); gon.textContent = "Saving\u2026";
+      post("/promote", o.length >= 2 ? { picks: list, other: o } : { picks: list }).then(function (r) {
+        if (r.ok || r.status === 409) { answered[stop.id] = true; swap(function () { renderScanShell(S); tick(); }); }
+        else { Array.prototype.forEach.call(document.querySelectorAll(".idc"), function (x) { x.disabled = false; }); count(); gon.textContent = "That didn\u2019t go through. Try again."; }
+      }).catch(function () { Array.prototype.forEach.call(document.querySelectorAll(".idc"), function (x) { x.disabled = false; }); count(); gon.textContent = "We couldn\u2019t reach PRmonster. Try again."; });
     };
   }
 

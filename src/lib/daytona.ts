@@ -34,6 +34,66 @@ except Exception as e:
 print(json.dumps(out))
 `;
 
+// Kept in sync with daytona/extract.py in the repo (written into the sandbox on first use).
+const EXTRACT_PY = `# PRmonster file reader (runs in the agents' sandbox). Proven parsers only: Microsoft MarkItDown (pptx, docx, xlsx, epub, html,
+# pdf text), striprtf (rtf), pypdfium2 (render scanned PDF pages), Pillow + pillow-heif (HEIC/GIF/BMP/TIFF to JPEG).
+# Nothing in a file is ever executed. Office macro parts (vbaProject.bin, ActiveX, OLE objects) are removed before reading.
+import base64, io, json, os, sys, zipfile
+path, mode = sys.argv[1], sys.argv[2]
+out = {"ok": False, "warnings": []}
+MACRO = ("vbaproject.bin", "vbadata.xml", "/activex/", "/embeddings/", "vbaprojectsignature")
+def strip_macros(p):
+    if not zipfile.is_zipfile(p): return p
+    with zipfile.ZipFile(p) as z:
+        bad = [n for n in z.namelist() if any(m in n.lower() for m in MACRO)]
+        if not bad: return p
+        base, ext = os.path.splitext(p)
+        clean_ext = {".docm": ".docx", ".xlsm": ".xlsx", ".pptm": ".pptx"}.get(ext.lower(), ext)
+        q = base + ".clean" + clean_ext
+        with zipfile.ZipFile(q, "w", zipfile.ZIP_DEFLATED) as w:
+            for n in z.namelist():
+                if n in bad: continue
+                data = z.read(n)
+                if n == "[Content_Types].xml":
+                    data = data.replace(b"macroEnabled.main+xml", b"main+xml").replace(b"application/vnd.ms-office.vbaProject", b"application/octet-stream")
+                w.writestr(n, data)
+        out["warnings"].append("macros_removed:%d" % len(bad))
+        return q
+def jpeg(img, maxside=1600):
+    from PIL import Image
+    img = img.convert("RGB"); img.thumbnail((maxside, maxside))
+    b = io.BytesIO(); img.save(b, "JPEG", quality=85); return base64.b64encode(b.getvalue()).decode(), img.size
+try:
+    if mode == "markitdown":
+        p = strip_macros(path)
+        if p.lower().endswith(".rtf"):
+            from striprtf.striprtf import rtf_to_text
+            out["text"] = rtf_to_text(open(p, "rb").read().decode("latin-1", "replace")); out["parser"] = "striprtf"
+        else:
+            from markitdown import MarkItDown
+            r = MarkItDown(enable_plugins=False).convert(p)
+            out["text"] = r.text_content or ""; out["title"] = getattr(r, "title", None); out["parser"] = "markitdown"
+        out["text"] = out["text"][:400000]; out["ok"] = True
+    elif mode == "pdf_pages":
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(path); n = len(doc); out["pages"] = n; imgs = []
+        for i in range(min(n, int(sys.argv[3]) if len(sys.argv) > 3 else 4)):
+            b64, size = jpeg(doc[i].render(scale=1.6).to_pil(), 1500); imgs.append(b64)
+        out["images"] = imgs; out["parser"] = "pypdfium2"; out["ok"] = True
+    elif mode == "image":
+        from PIL import Image
+        try:
+            import pillow_heif; pillow_heif.register_heif_opener()
+        except Exception: pass
+        im = Image.open(path); out["format"] = im.format; out["size"] = im.size
+        b64, size = jpeg(im); out["images"] = [b64]; out["parser"] = "pillow" + ("+pillow-heif" if (im.format or "").upper() in ("HEIF", "HEIC") else ""); out["ok"] = True
+    else:
+        out["error"] = "unknown mode"
+except Exception as e:
+    out["error"] = (type(e).__name__ + ": " + str(e))[:300]
+print(json.dumps(out))
+`;
+
 export interface BrowseResult { ok: boolean; blocked?: boolean; url: string; final_url?: string; status?: number; title?: string; text?: string; links?: { t: string; h: string }[]; forms?: unknown[]; error?: string }
 
 /** Once the sandbox network refuses the open web in this isolate, skip straight to the crawler for a while. */
@@ -88,6 +148,29 @@ export class Daytona {
       return out;
     } catch (e) { return { ok: false, blocked: true, url, error: String(e).slice(0, 200) }; }
   }
+  /**
+   * File reading (2026-11-26): writes the customer's file into the sandbox, runs daytona/extract.py (MarkItDown, striprtf,
+   * pypdfium2, Pillow + pillow-heif; macro parts removed, nothing executed) and deletes the file again.
+   */
+  async extract(buf: Uint8Array, ext: string, mode: "markitdown" | "pdf_pages" | "image", arg?: string): Promise<any> {
+    const sb = this.sandbox ?? (await this.ensure());
+    if (!this.filesReady) {
+      const ok = await this.exec("python3 -c 'import markitdown, striprtf, pypdfium2, pillow_heif' && echo yes", 30).catch(() => ({ exitCode: 1, result: "" }));
+      if (!String(ok.result).includes("yes")) await this.exec("pip install -q 'markitdown[pptx,docx,xlsx,xls,pdf]' striprtf pillow-heif pypdfium2 >/dev/null 2>&1; echo done", 115);
+      await this.exec(`mkdir -p ~/pm/in && echo ${btoa(unescape(encodeURIComponent(EXTRACT_PY)))} | base64 -d > ~/pm/extract.py`, 20);
+      this.filesReady = true;
+    }
+    const path = `/home/daytona/pm/in/${crypto.randomUUID()}.${ext.replace(/[^a-z0-9]/g, "")}`;
+    const fd = new FormData(); fd.append("file", new Blob([buf]), `f.${ext}`);
+    const up = await fetch(`${sb.proxy}/${sb.id}/files/upload?path=${encodeURIComponent(path)}`, { method: "POST", headers: { "x-daytona-preview-token": sb.token }, body: fd });
+    if (!up.ok) throw new Error(`daytona_upload_${up.status}`);
+    try {
+      const r = await this.exec(`timeout 100 python3 ~/pm/extract.py ${shq(path)} ${mode} ${shq(arg ?? "")}`, 110);
+      const line = String(r.result).trim().split("\n").pop() ?? "{}";
+      return JSON.parse(line);
+    } finally { await this.exec(`rm -f ${shq(path)} ${shq(path.replace(/\.([a-z0-9]+)$/, ".clean.$1"))} /home/daytona/pm/in/*.clean.* 2>/dev/null; true`, 15).catch(() => null); }
+  }
+  private filesReady = false;
   /** Runs a short Python analysis on data the agent already gathered. No network use is expected. */
   async python(code: string): Promise<{ ok: boolean; output: string }> {
     try {

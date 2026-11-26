@@ -20,9 +20,14 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const rows = await db.select<Ev>("evidence_items", `scan_id=eq.${scanId}&select=id,section,claim,supporting_passage,published_at,origin,verification,entity_match,identity_basis,sources(url,domain,origin_class)&limit=1000`);
   // Platform profiles count only when identity-matched (same-site link, name plus location, or customer-confirmed).
   const ok = dedupeEvidence(rows.filter((r) => r.verification !== "contradicted" && r.entity_match !== "namesake" && !(r.sources?.url && isSocialUrl(r.sources.url) && !r.identity_basis)));
-  const by = (...secs: string[]) => ok.filter((r) => r.section && secs.includes(r.section));
-  const customer = ok.filter((r) => r.origin === "customer_verbatim");
   const oc = (r: Ev) => r.sources?.origin_class ?? "unknown";
+  // A file the customer gave us (CV, deck, press kit) is their own claim (origin self_supplied, 2026-11-26): it can give their
+  // story a one-line description and a person behind it, but never counts as findability, proof or authority.
+  const own = ok.filter((r) => oc(r) === "self_supplied");
+  const pub = ok.filter((r) => oc(r) !== "self_supplied");
+  const by = (...secs: string[]) => pub.filter((r) => r.section && secs.includes(r.section));
+  const selfBy = (...secs: string[]) => own.filter((r) => r.section && secs.includes(r.section));
+  const customer = pub.filter((r) => r.origin === "customer_verbatim");
   const domains = (xs: Ev[]) => [...new Set(xs.map((r) => (r.sources?.url ? canonicalize(r.sources.url).domain : r.sources?.domain)).filter(Boolean))] as string[];
   const recent = (xs: Ev[], days: number) => xs.filter((r) => r.published_at && Date.now() - Date.parse(r.published_at) < days * DAY);
   const ids = (xs: Ev[]) => xs.slice(0, 6).map((r) => r.id);
@@ -36,11 +41,11 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
   const quoted = by("quote");
   const metrics = [...by("metric"), ...customer.filter((r) => /\d/.test(r.supporting_passage ?? r.claim))];
   const validation = by("validation").filter((r) => oc(r) !== "owned");
-  const people = by("person");
+  const people = [...by("person"), ...selfBy("person", "identity")];
   // Audience figures read off platform profiles prove reach (numbers, profiles) but are not work, a story source or news.
   const profileFigure = (r: Ev) => !!r.identity_basis && r.section === "metric" && oc(r) === "profile";
   const work = by("work", "metric", "validation", "timely").filter((r) => !profileFigure(r));
-  const identityLine = by("identity").find((r) => oc(r) === "owned");
+  const identityLine = by("identity").find((r) => oc(r) === "owned") ?? selfBy("identity", "person", "work")[0];
   const timely = [...recent(by("timely", "work", "coverage", "presence").filter((r) => !(r.identity_basis && oc(r) === "profile")), 120)];
   const journalists = by("journalist", "comparable");
 
@@ -61,8 +66,8 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
     c("recent", "Something dated in the last 120 days", 5, timely.length > 0, 5, `${timely.length} recent items`, timely, "Post one dated update: a launch, a result, a hire, a release."),
   ];
   const S: Check[] = [
-    c("one_line", "A clear one-line description in your words", 6, !!identityLine, 6, identityLine ? (identityLine.supporting_passage ?? "").slice(0, 120) : "not found", identityLine ? [identityLine] : [], "Put one sentence on your homepage that says what you do and for whom."),
-    c("person", "A person behind it", 6, people.length > 0, 6, `${people.length} sourced facts about the people`, people, "Name the founder or author and say why they started."),
+    c("one_line", "A clear one-line description in your words", 6, !!identityLine, 6, identityLine ? `${(identityLine.supporting_passage ?? "").slice(0, 120)}${oc(identityLine) === "self_supplied" ? " (from your file)" : ""}` : "not found", identityLine ? [identityLine] : [], "Put one sentence on your homepage that says what you do and for whom."),
+    c("person", "A person behind it", 6, people.length > 0, 6, `${people.length} sourced facts about the people${people.some((r) => oc(r) === "self_supplied") ? " (some from your file)" : ""}`, people, "Name the founder or author and say why they started."),
     c("angles", "Angles backed by more than one source", 7, domains(work).length >= 2, scale(domains([...work, ...earned]).length, [[2, 4], [3, 7]]), `${domains([...work, ...earned]).length} distinct sources behind your story`, [...work, ...earned], "Back your main claim with a second source: a customer, a partner, a dataset."),
     c("timing", "A reason to write about you now", 6, recent([...earned, ...journalists, ...work], 90).length > 0, 6, `${recent([...earned, ...journalists, ...work], 90).length} items from the last 90 days`, recent([...earned, ...journalists, ...work], 90), "Tie your news to something happening in your field this month."),
   ];

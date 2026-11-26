@@ -10,6 +10,9 @@ import type { Env } from "../env";
 import { Db, DbError, audit } from "../lib/db";
 import { newToken, newTraceId, sha256Hex } from "../lib/crypto";
 import { parseScanInput } from "../lib/input";
+import { MAX_FILE_BYTES, ACCEPT, extractFile, putUpload, safeName, sha256, sniffFile, type Sniffed } from "../lib/files";
+import { proposeFallback } from "../agents/firm/document";
+import { Daytona } from "../lib/daytona";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
 import { firmFunctions, locateScan } from "../inngest/firm";
@@ -54,10 +57,28 @@ api.post("/scans", async (c) => {
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `scan:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
   let body: { input?: unknown; turnstile_token?: string; country?: string; engine?: string };
-  try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
+  // File scans (2026-11-26): multipart with field 'file' (one file, up to 25 MB) and optional 'input' (a name or link).
+  let upload: { buf: Uint8Array; name: string; sn: Sniffed; sha: string } | null = null;
+  if ((c.req.header("content-type") ?? "").startsWith("multipart/form-data")) {
+    const len = Number(c.req.header("content-length") ?? 0); if (len > MAX_FILE_BYTES + 64 * 1024) return c.json({ error: "file_too_large", detail: "Files can be up to 25 MB." }, 413, PRIVATE);
+    let form: Record<string, unknown>; try { form = await c.req.parseBody(); } catch { return c.json({ error: "multipart_invalid" }, 400, PRIVATE); }
+    const f = form["file"];
+    body = { input: typeof form["input"] === "string" && String(form["input"]).trim() ? String(form["input"]) : undefined, turnstile_token: typeof form["turnstile_token"] === "string" ? String(form["turnstile_token"]) : undefined,
+      country: typeof form["country"] === "string" ? String(form["country"]) : undefined, engine: typeof form["engine"] === "string" ? String(form["engine"]) : undefined };
+    if (f instanceof File) {
+      const buf = new Uint8Array(await f.arrayBuffer()); const name = String(f.name || "file").replace(/[\u0000-\u001f<>]/g, "").slice(-200) || "file";
+      const sn = await sniffFile(buf, name, f.type);
+      if (!sn.ok) return c.json({ error: sn.error, detail: sn.detail }, sn.error === "file_too_large" ? 413 : 415, PRIVATE);
+      upload = { buf, name, sn, sha: await sha256(buf) };
+    } else if (!body.input) return c.json({ error: "file_or_input_required" }, 400, PRIVATE);
+  } else {
+    try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
+  }
   if (!(await turnstileOk(c, body.turnstile_token))) return c.json({ error: "challenge_failed" }, 403, PRIVATE);
-  const input = parseScanInput(body.input);
-  if ("error" in input) return c.json({ error: input.error }, 400, PRIVATE);
+  const parsed = upload && !body.input ? null : parseScanInput(body.input);
+  if (parsed && "error" in parsed) return c.json({ error: parsed.error }, 400, PRIVATE);
+  // A file alone: the scan is named after the file until the Document Desk decides what it promotes.
+  const input = parsed ?? { kind: "file" as const, raw: upload!.name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[_]+/g, " ").slice(0, 200) || "Your file", normalized: `file:${upload!.sha}` };
   // The visitor's IP country is kept apart and never decides dates (2026-11-26): a scan run through a server abroad is not the
   // customer's country. Only an explicit country in the request counts; otherwise locate.ts reads it from confirmed pages.
   const asked = String(body.country ?? "").toUpperCase().slice(0, 2);
@@ -76,6 +97,19 @@ api.post("/scans", async (c) => {
     throw e;
   }
   if (!row.created) return c.json({ error: "duplicate_request", scan_id: row.scan_id, state: row.state }, 409, PRIVATE);
+  let fileRow: { id: string; name: string } | null = null;
+  if (upload) {
+    // Private bucket, stored under a safe name; the original is never executed or served back.
+    try {
+      const fid = crypto.randomUUID(); const path = `${row.scan_id}/${fid}-${safeName(upload.name)}`;
+      await putUpload(c.env, path, upload.buf, upload.sn.mime);
+      [fileRow] = await db.insert<{ id: string; name: string }>("scan_files", { id: fid, scan_id: row.scan_id, name: upload.name, ext: upload.sn.ext, declared_mime: null, sniffed_mime: upload.sn.sniffed, family: upload.sn.family,
+        size_bytes: upload.buf.byteLength, sha256: upload.sha, storage_path: path, state: "uploaded" });
+    } catch (e) {
+      await db.update("scans", `id=eq.${row.scan_id}`, { state: "failed", state_reason: "We couldn't save your file. Please try again." });
+      return c.json({ error: "file_store_failed" }, 502, PRIVATE);
+    }
+  }
   // Engine: the agent firm runs a scan when it is the default, or when an operator asks for it explicitly.
   const firm = c.env.FIRM_DEFAULT === "true" || (body.engine === "firm" && (await debugOk(c)));
   await db.update("scans", `id=eq.${row.scan_id}`, { ...(firm ? { engine: "firm" } : {}), ip_country: ipCountry, ...(country ? { country_source: "user", timezone: countryZone(country) } : {}) });
@@ -87,7 +121,7 @@ api.post("/scans", async (c) => {
   } else {
     await db.rpc("append_scan_event", { p_scan: row.scan_id, p_kind: "warning", p_stage: "intake", p_message: "Saved. Research starts once the background engine is connected.", p_data: { reason: "durable_engine_not_connected" } });
   }
-  return c.json({ scan_id: row.scan_id, token, state: dispatched ? "queued" : "accepted", dispatched,
+  return c.json({ scan_id: row.scan_id, token, state: dispatched ? "queued" : "accepted", dispatched, ...(fileRow ? { file: { id: fileRow.id, name: fileRow.name, kind: upload!.sn.ext } } : {}),
     result_url: `/scan/${row.scan_id}#t=${token}`, trace_id: traceId }, 201, PRIVATE);
 });
 
@@ -199,6 +233,28 @@ api.post("/scans/:id/identity", async (c) => {
   }
   await inngest.send({ name: EVENTS.identityProvided, data });
   await audit(a.db, { actor: "visitor:capability", action: "scan.identity_provided", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id, detail: { picks: picks ?? [], none: !!body.none, skip: !!body.skip } });
+  return c.json({ ok: true }, 202, PRIVATE);
+});
+
+/**
+ * "What should we promote?" (file scans, 2026-11-26): {picks:[option indexes]} and/or {other:"free text"}. Several picks are
+ * allowed; "Something else" carries what the customer typed. The Document Desk's options are in the latest identity_candidates
+ * event with stop 'promote'.
+ */
+api.post("/scans/:id/promote", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")); if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const body = await c.req.json<{ picks?: unknown; other?: unknown }>().catch(() => ({} as { picks?: unknown; other?: unknown }));
+  if (a.scan.state !== "awaiting_information") return c.json({ error: "not_waiting" }, 409, PRIVATE);
+  if (!inngestReady(c.env)) return c.json({ error: "durable_engine_not_connected" }, 503, PRIVATE);
+  const [ev] = await a.db.select<{ data: any }>("scan_events", `scan_id=eq.${a.scan.id}&stage=eq.identity_candidates&select=data&order=seq.desc&limit=1`);
+  if (ev?.data?.stop !== "promote") return c.json({ error: "not_waiting" }, 409, PRIVATE);
+  const list: any[] = ev.data.candidates ?? [];
+  const picks = Array.isArray(body.picks) ? [...new Set(body.picks.map(Number))] : [];
+  if (picks.some((i) => !Number.isInteger(i) || i < 0 || i >= list.length)) return c.json({ error: "bad_pick" }, 400, PRIVATE);
+  const other = typeof body.other === "string" ? body.other.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  if (!picks.length && other.length < 2) return c.json({ error: "pick_or_other_required" }, 400, PRIVATE);
+  await inngest.send({ name: EVENTS.identityProvided, data: { scan_id: a.scan.id, promote: true, picks, other: other || null } });
+  await audit(a.db, { actor: "visitor:capability", action: "scan.promote_chosen", entity: "scan", entity_id: a.scan.id, scan_id: a.scan.id, detail: { picks, other: !!other } });
   return c.json({ ok: true }, 202, PRIVATE);
 });
 
@@ -503,3 +559,17 @@ api.post("/ops/locate/:id", async (c) => {
   const after = await locateScan(db, id);
   return c.json({ before, after, today: todayLine(clock(new Date(), (after as any).country ?? null, (after as any).timezone ?? null)) }, 200, PRIVATE);
 });
+
+/** Ops: read one file with the live parsers (no scan) and ask for the subject options in one call. For the file-type test matrix. */
+api.post("/ops/read-file", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const form = await c.req.parseBody(); const f = form["file"]; if (!(f instanceof File)) return c.json({ error: "file_required" }, 400, PRIVATE);
+  const buf = new Uint8Array(await f.arrayBuffer()); const sn = await sniffFile(buf, f.name, f.type);
+  if (!sn.ok) return c.json({ sniff: sn }, 415, PRIVATE);
+  const db = new Db(c.env); const llm = makeLlm(c.env, new LlmMeter(db, null, "other"));
+  const t0 = Date.now(); const x = await extractFile(c.env, llm, c.env.DAYTONA_API_KEY ? new Daytona(c.env.DAYTONA_API_KEY) : null, { name: f.name, ext: sn.ext, mime: sn.mime, family: sn.family }, buf);
+  const ms = Date.now() - t0;
+  const decide = form["decide"] === "1" && x.ok ? await proposeFallback(llm, [{ name: f.name, text: x.text }]).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
+  return c.json({ sniff: sn, ok: x.ok, parser: x.parser, pages: x.pages, chars: x.text.length, warnings: x.warnings, error: x.error ?? null, image_kind: x.image_kind ?? null, llm_calls: x.llm_calls + (decide ? 1 : 0), ms, head: x.text.slice(0, 1200), decide }, 200, PRIVATE);
+});
+api.get("/files/accept", (c) => c.json({ accept: ACCEPT, max_bytes: MAX_FILE_BYTES }, 200, { "cache-control": "public, max-age=3600" }));

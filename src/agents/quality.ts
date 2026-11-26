@@ -11,7 +11,7 @@ export type BriefState = "complete" | "partial" | "ambiguous" | "sparse" | "fail
  * only matched-entity facts become 'supported', unknown stays unknown. Then writes the brief (Fact-checker owns briefs).
  * No scores, ranks, probabilities, or unverified stats are produced.
  */
-const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile", directory: "Directory listing", paid: "Paid (press wire)", syndicated: "Syndicated", earned_reported: "Earned", earned_contributed: "Earned (contributed)", partner: "Partner", unknown: "Unlabelled" };
+const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile", directory: "Directory listing", paid: "Paid (press wire)", syndicated: "Syndicated", earned_reported: "Earned", earned_contributed: "Earned (contributed)", partner: "Partner", self_supplied: "From your file (your own claim)", unknown: "Unlabelled" };
 
 export async function qualityGateAndBrief(db: Db, scanId: string, ctx: { gaps: string[]; deskStates: Record<string, string>; ambiguous: boolean; subjectName: string | null }) {
   const role = ROLES.fact_checker; assertOwns(role, "evidence_items"); assertOwns(role, "briefs");

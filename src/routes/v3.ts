@@ -136,12 +136,13 @@ function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
 v3.get("/scans/:id", async (c) => {
   const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
   const id = a.scan.id;
-  const [events, ev, opps, briefs, v] = await Promise.all([
+  const [events, ev, opps, briefs, v, files] = await Promise.all([
     a.db.select<Any>("scan_events", `scan_id=eq.${id}&select=seq,kind,stage,message,data,created_at&order=seq.asc&limit=300`),
     a.db.select<EvRow>("evidence_items", `scan_id=eq.${id}&select=id,kind,claim,supporting_passage,entity_match,created_at,published_at,desk_jobs(desk_id),sources(url,domain,title,origin_class)&order=created_at.asc&limit=400`),
     a.db.select<Any>("opportunities", `scan_id=eq.${id}&select=id,name,url,created_at&order=created_at.asc&limit=20`),
     a.db.select<Any>("briefs", `scan_id=eq.${id}&select=content,created_at&order=version.desc&limit=1`), // also while a rescore runs, so a firm brief stays reachable
     accessFor(c, a),
+    a.db.select<Any>("scan_files", `scan_id=eq.${id}&select=name,state,family&order=created_at.asc&limit=5`).catch(() => [] as Any[]),
   ]);
   const st = a.scan.state;
   const stage = stageOf(st, events);
@@ -151,10 +152,12 @@ v3.get("/scans/:id", async (c) => {
     // A photo card's own credit line ("Photo: <their name> on linkedin") only repeats the card: keep it for licensed credits only.
     what: isPhoto && String(x.what ?? "").toLowerCase().includes(String(x.name ?? "").toLowerCase()) ? "" : clip(x.what, 140), url: x.url, domain: host(x.url), source: clip(x.source, 40),
     sources: (Array.isArray(x.sources) && x.sources.length ? x.sources : [x.source ?? host(x.url)]).filter(Boolean).slice(0, 6).map((h: unknown) => clip(h, 40)), members: Number(x.members) || 1,
-    image: typeof x.image === "string" && /^https:\/\//.test(x.image) ? x.image : null }));
+    image: typeof x.image === "string" && /^https:\/\//.test(x.image) ? x.image : null,
+    ...(candEv?.data?.stop === "promote" ? { evidence: clip(x.evidence, 200), kind: clip(x.kind, 30) } : {}) }));
   const heroUpload = candEv?.data?.hero_upload ? true : false;
   // Which stop this is: identity (pick every match that is you) or photo (pick every photo of you). seq lets the client never re-show an answered stop.
-  const stop = candEv ? { id: candEv.seq, kind: isPhoto ? "photo" : "identity", multi: true } : null;
+  // promote: "What should we promote?" after a file scan (options from the Document Desk, multi-select plus "Something else").
+  const stop = candEv ? { id: candEv.seq, kind: candEv.data?.stop === "promote" ? "promote" : isPhoto ? "photo" : "identity", multi: true, ...(candEv.data?.stop === "promote" ? { other: true, file_type: candEv.data?.file_type ?? null } : {}) } : null;
   const t = opps.find((o) => o.url && o.name);
   const done = stage === "done";
   const teaser = t ? (done ? { name: t.name, url: t.url, domain: host(t.url) } : { len: Math.min(60, String(t.name).length) }) : null;
@@ -163,6 +166,7 @@ v3.get("/scans/:id", async (c) => {
   return c.json({
     scan: { id, state: st, input: a.scan.input_raw, created_at: a.scan.created_at, started_at: started, completed_at: a.scan.completed_at, reason: DONE.has(st) && !done ? a.scan.state_reason : null },
     stage, candidates, stop, hero_upload: heroUpload, teaser, viewer: { signed_in: v.signedIn, claimed: v.claimed },
+    files: files.map((f: Any) => ({ name: clip(f.name, 120), state: f.state, kind: f.family })),
     feed: buildFeed(a.scan, events, ev, opps, t?.url ?? null),
     found: ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched").length,
     brief,

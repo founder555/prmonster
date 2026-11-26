@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Env } from "../../env";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, systemPrompt, type ToolName } from "./catalog";
 import { LlmMeter, usageOf } from "../../lib/meter";
+import { FILE_TYPES, SUBJECT_KINDS } from "./document";
 import { clock, dateBlock, todayLine } from "../../lib/datecheck";
 import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc, type RuntimeDeps, type TaskRow, type ToolCtx } from "./runtime";
 
@@ -43,6 +44,10 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
     name: z.string().optional().describe("the name the subject is publicly known by"), alt_name: z.string().optional() }),
   check_images: z.object({}),
   drop_image: z.object({ candidate_id: z.string(), reason: z.string() }),
+  read_file: z.object({ file_id: z.string().optional(), from: z.number().int().min(0).optional() }),
+  record_file_fact: z.object({ file_id: z.string().optional(), type: z.enum(["identity", "person", "work", "metric", "validation", "timely", "presence"]), passage: z.string().describe("exact text copied from the file"), claim: z.string() }),
+  propose_subjects: z.object({ file_type: z.enum(FILE_TYPES), obvious: z.boolean(), reason: z.string(), ignored: z.array(z.string()).optional(),
+    options: z.array(z.object({ kind: z.enum(SUBJECT_KINDS), name: z.string(), line: z.string(), evidence: z.string().describe("exact quote from the file"), query: z.string(), urls: z.array(z.string()).optional(), names: z.array(z.string()).optional() })).min(1).max(5) }),
   finish: z.object({ summary: z.string() }),
 };
 

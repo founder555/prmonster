@@ -50,7 +50,7 @@ const EDITOR_SCHEMA = { type: "object", additionalProperties: false, required: [
 const SECTION_OF: Record<string, string> = { identity: "identity", presence: "presence", listing: "presence", coverage: "coverage", quote: "coverage", work: "work", metric: "work", validation: "work",
   person: "work", timely: "work", comparable: "comparables", journalist: "comparables" };
 const LABEL: Record<string, string> = { owned: "Owned", profile: "Owned profile", directory: "Directory listing", paid: "Paid (press wire)", syndicated: "Syndicated", earned_reported: "Earned",
-  earned_contributed: "Earned (contributed)", partner: "Partner or affiliated", unknown: "Unlabelled" };
+  earned_contributed: "Earned (contributed)", partner: "Partner or affiliated", self_supplied: "From your file (your own claim)", unknown: "Unlabelled" };
 
 /** Brief Editor + composer: writes the diagnosis from the firm's findings and saves brief v3 (legacy keys kept). */
 export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subject: string; profile: Profile; ambiguous: boolean; identity?: string | null }) {
