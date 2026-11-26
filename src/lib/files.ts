@@ -29,6 +29,8 @@ const MID: Record<string, string> = { pptx: "application/vnd.openxmlformats-offi
 const IMG: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", heic: "image/heic", heif: "image/heif", avif: "image/avif" };
 const AUD: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", flac: "audio/flac", aac: "audio/aac", opus: "audio/opus" };
 const TXT: Record<string, string> = { txt: "text/plain", md: "text/markdown", markdown: "text/markdown", json: "application/json" };
+/** The MIME type a parser is told, from the sniffed extension. */
+export const mimeFor = (ext: string) => TOMD[ext] ?? MID[ext] ?? IMG[ext] ?? AUD[ext] ?? TXT[ext] ?? "application/octet-stream";
 /** What the drop zone accepts (also the <input accept>). */
 export const ACCEPT = [...Object.keys(TOMD), ...Object.keys(MID), ...Object.keys(IMG), ...Object.keys(AUD), ...Object.keys(TXT)].map((e) => `.${e}`);
 const NEVER = new Set(["exe", "dll", "elf", "macho", "msi", "apk", "dmg", "iso", "jar", "class", "swf", "deb", "rpm", "cab", "lnk", "wasm", "bat", "cmd", "sh", "ps1", "vbs", "js", "mjs", "scr", "com"]);

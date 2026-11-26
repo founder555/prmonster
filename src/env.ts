@@ -22,6 +22,8 @@ export interface Env {
   PRODUCTHUNT_TOKEN?: string; PROFILES_PRODUCTHUNT_ENABLED?: string;    // developer token; non-commercial by default
   SPOTIFY_CLIENT_ID?: string; PROFILES_SPOTIFY_ENABLED?: string;        // registered app required
   GOOGLE_PLACES_API_KEY?: string; PROFILES_GOOGLE_PLACES_ENABLED?: string; // paid per request
+  // Reverse image search (photo-only scans): exact and near-identical copies, never face matching. Off until a key AND the flag are set.
+  REVERSE_IMAGE_ENABLED?: string; REVERSE_IMAGE_PROVIDER?: string; GOOGLE_VISION_API_KEY?: string; SERPAPI_API_KEY?: string; TINEYE_API_KEY?: string;
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
 }

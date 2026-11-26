@@ -12,6 +12,7 @@ import { newToken, newTraceId, sha256Hex } from "../lib/crypto";
 import { parseScanInput } from "../lib/input";
 import { MAX_FILE_BYTES, ACCEPT, extractFile, putUpload, safeName, sha256, sniffFile, type Sniffed } from "../lib/files";
 import { proposeFallback } from "../agents/firm/document";
+import { reverseImageSearch, reverseProvider } from "../lib/reverse";
 import { Daytona } from "../lib/daytona";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
@@ -573,3 +574,13 @@ api.post("/ops/read-file", async (c) => {
   return c.json({ sniff: sn, ok: x.ok, parser: x.parser, pages: x.pages, chars: x.text.length, warnings: x.warnings, error: x.error ?? null, image_kind: x.image_kind ?? null, llm_calls: x.llm_calls + (decide ? 1 : 0), ms, head: x.text.slice(0, 1200), decide }, 200, PRIVATE);
 });
 api.get("/files/accept", (c) => c.json({ accept: ACCEPT, max_bytes: MAX_FILE_BYTES }, 200, { "cache-control": "public, max-age=3600" }));
+
+/** Ops: reverse image search on a stored image (a scan's hero candidate or uploaded file). Reports not_configured until a provider key + flag exist. */
+api.post("/ops/reverse-image", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const body = await c.req.json<{ image_url?: string }>().catch(() => ({} as { image_url?: string }));
+  if (!body.image_url || !/^https:\/\//.test(body.image_url)) return c.json({ error: "image_url_required" }, 400, PRIVATE);
+  const r = await fetch(body.image_url); if (!r.ok) return c.json({ error: `image_${r.status}` }, 502, PRIVATE);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  return c.json({ provider: reverseProvider(c.env), result: await reverseImageSearch(c.env, buf, body.image_url) }, 200, PRIVATE);
+});

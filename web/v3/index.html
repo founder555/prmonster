@@ -71,7 +71,7 @@ img { display: block; max-width: 100%; }
 .idother { margin-top: 12px; }
 .idother .field { height: 56px; }
 .idother .field input { padding-left: 20px; }
-@media (max-width: 760px) { .is-promote .idc { grid-template-columns: minmax(0, 1fr); } .idother .field { height: auto; } }
+@media (max-width: 760px) { .is-promote .idc { grid-template-columns: minmax(0, 1fr); } .idother .field { height: auto; } .idc__q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
 
 .pebs { display: flex; flex: none; }
 .peb { width: 32px; height: 32px; flex: none; margin-right: -6px; }
@@ -746,10 +746,10 @@ img { display: block; max-width: 100%; }
   function renderPromote(d, stop) {
     var ex = $("#cands"); if (ex && ex.getAttribute("data-stop") === String(stop.id)) return;
     var picked = {}, n = d.candidates.length;
-    document.title = "What should we promote? \u00b7 PRmonster";
+    document.title = (n ? "What should we promote?" : "Who should we look for?") + " \u00b7 PRmonster";
     app.innerHTML = '<section class="lv idv" id="scr"><div id="steps">' + steps(d) + '</div><div class="idv__col">' +
-      '<h1 class="lt">What should we <b>promote</b><span class="k">?</span></h1>' +
-      '<p class="b lv__sub">Your file points to more than one story. Pick every one you want us to work on.</p>' +
+      (n ? '<h1 class="lt">What should we <b>promote</b><span class="k">?</span></h1><p class="b lv__sub">Your file points to more than one story. Pick every one you want us to work on.</p>'
+        : '<h1 class="lt">Who should we <b>look for</b><span class="k">?</span></h1><p class="b lv__sub">Your file doesn\u2019t name anyone. Tell us your name, or paste a link to a page about you.</p>') +
       '<ul class="idl is-promote" id="cands" data-stop="' + esc(stop.id) + '" role="group" aria-label="What your file could promote">' +
       d.candidates.map(function (c, i) {
         return '<li><button type="button" class="idc" aria-pressed="false" data-i="' + i + '"><span class="idc__tx"><span class="idc__n" data-fit>' + nb(c.name) + '</span>' +
@@ -768,6 +768,7 @@ img { display: block; max-width: 100%; }
       b.onclick = function () { var i = b.getAttribute("data-i"); if (picked[i]) delete picked[i]; else picked[i] = true; b.setAttribute("aria-pressed", String(!!picked[i]));
         if (i === "other") { $("#othf").hidden = !picked.other; if (picked.other) oth.focus(); } count(); };
     });
+    if (!n) { picked.other = true; $("#othf").hidden = false; $("#cands").hidden = true; oth.placeholder = "Your name or a link"; }
     oth.addEventListener("input", count);
     oth.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (!go.disabled) go.click(); } });
     go.onclick = function () {
@@ -972,7 +973,7 @@ img { display: block; max-width: 100%; }
       if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
       // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
       if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
-      if (d.stage === "waiting" && (d.candidates || []).length && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
+      if (d.stage === "waiting" && ((d.candidates || []).length || (d.stop && d.stop.kind === "promote")) && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);
       if (d.stage === "done" && d.found === 0) { renderNothing(d); return; }

@@ -19,7 +19,9 @@ import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-clus
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 import { detectCountry, type LocSource } from "../lib/locate";
-import { extractFile, getUpload } from "../lib/files";
+import { extractFile, getUpload, mimeFor } from "../lib/files";
+import { reverseImageSearch, signedUploadUrl } from "../lib/reverse";
+import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { loadProposal, proposeFallback, saveProposal, fileTexts, type SubjectOption } from "../agents/firm/document";
 import { storeImage } from "../agents/firm/profiles";
 import { imageSize } from "image-size";
@@ -271,16 +273,17 @@ export const firmScan = inngest.createFunction(
     // File scans (2026-11-26): read the file with proven parsers, then the Document Desk decides what it is and what it could
     // promote. One obvious subject: the scan moves on. Otherwise the customer picks at "What should we promote?".
     let fileCtx: { notes: string; anchors: string[]; confirmed: ConfirmedIdentity | null } | null = null;
+    let reverseCands: any[] | null = null;
     if (intake.files.length) {
       const read = await step.run("read-files", async () => {
-        const d = deps("exa:free_scan", scanId); const out: { id: string; name: string; ok: boolean; parser: string; chars: number; error: string | null }[] = [];
+        const d = deps("exa:free_scan", scanId); const out: { id: string; name: string; ok: boolean; parser: string; chars: number; error: string | null; image_kind?: string | null; path?: string }[] = [];
         const rows = await d.db.select<any>("scan_files", `scan_id=eq.${scanId}&select=id,name,ext,family,storage_path,size_bytes,state,text,parser&order=created_at.asc&limit=5`);
         for (const f of rows) {
-          if (f.state === "read") { out.push({ id: f.id, name: f.name, ok: true, parser: f.parser, chars: String(f.text ?? "").length, error: null }); continue; }
+          if (f.state === "read") { out.push({ id: f.id, name: f.name, ok: true, parser: f.parser, chars: String(f.text ?? "").length, error: null, path: f.storage_path }); continue; }
           await d.db.update("scan_files", `id=eq.${f.id}`, { state: "reading" });
           await scanEvent(d.db, scanId, "progress", "reading", `Reading ${f.name}`, { file_id: f.id });
           let x; let buf: Uint8Array | null = null;
-          try { buf = await getUpload(d.env, f.storage_path); x = await extractFile(d.env, d.llm, d.daytona, { name: f.name, ext: f.ext, mime: "", family: f.family }, buf); }
+          try { buf = await getUpload(d.env, f.storage_path); x = await extractFile(d.env, d.llm, d.daytona, { name: f.name, ext: f.ext, mime: mimeFor(f.ext), family: f.family }, buf); }
           catch (e) { x = { ok: false, text: "", parser: f.family, pages: null, warnings: [], error: String(e).slice(0, 200), llm_calls: 0 }; }
           await d.db.update("scan_files", `id=eq.${f.id}`, { state: x.ok ? "read" : "failed", parser: x.parser, pages: x.pages, extracted_chars: x.text.length, text: x.text, image_kind: x.image_kind ?? null,
             warnings: x.warnings, error: x.error ?? null, read_at: new Date().toISOString() });
@@ -292,13 +295,28 @@ export const firmScan = inngest.createFunction(
             } catch (e) { console.error("file_hero_failed", String(e).slice(0, 160)); }
           }
           await scanEvent(d.db, scanId, x.ok ? "progress" : "warning", "reading", x.ok ? `Read ${f.name}` : `Couldn't read ${f.name}`, { file_id: f.id, parser: x.parser, chars: x.text.length, pages: x.pages, warnings: x.warnings, error: x.error ?? null });
-          out.push({ id: f.id, name: f.name, ok: x.ok, parser: x.parser, chars: x.text.length, error: x.error ?? null });
+          out.push({ id: f.id, name: f.name, ok: x.ok, parser: x.parser, chars: x.text.length, error: x.error ?? null, image_kind: x.image_kind ?? null, path: f.storage_path });
         }
         if (!out.some((r) => r.ok) && intake.fileOnly) await setState(d.db, scanId, "failed", "We couldn't read that file. Try a PDF, or type your name or link.", { pause_reason: `file_unreadable:${out.map((r) => r.error).join(",").slice(0, 200)}` });
         return out;
       });
       if (!read.some((r) => r.ok) && intake.fileOnly) return { scanId, failed: "file_unreadable" };
-      if (read.some((r) => r.ok)) {
+      // A photo of them and nothing else: reverse image search (exact and near-identical copies only, never face matching)
+      // finds pages that show the same photo. They are only seeds: the customer confirms at "Which one is you?".
+      const photo = intake.fileOnly ? read.find((r) => r.ok && ["photo_of_person", "group_photo"].includes(String(r.image_kind))) : undefined;
+      if (photo) reverseCands = await step.run("reverse-image", async () => { const d = deps("exa:free_scan", scanId);
+        const [row] = await d.db.select<any>("scan_files", `id=eq.${photo.id}&select=storage_path`);
+        const buf = await getUpload(d.env, row.storage_path); const url = await signedUploadUrl(d.env, row.storage_path).catch(() => null);
+        const rr = await reverseImageSearch(d.env as any, buf, url);
+        await scanEvent(d.db, scanId, rr.status === "ok" ? "progress" : "warning", "reverse_image", rr.status === "ok" ? `Found ${rr.matches.length} pages that show your photo` : "Photo search is not switched on yet", { status: rr.status, provider: rr.provider, matches: rr.matches.length, detail: rr.detail ?? null, key_needed: rr.key_needed ?? null });
+        if (rr.status !== "ok" || !rr.matches.length || !d.exa) return null;
+        const pages: any[] = await d.exa.contents(`${scanId}:reverse-pages`, rr.matches.map((m) => m.page_url)).catch(() => []);
+        const hits = rr.matches.map((m) => { const pg = pages.find((x: any) => x.url === m.page_url); return { url: m.page_url, title: pg?.title ?? m.page_title, text: String(pg?.text ?? ""), image: m.image_url }; });
+        const r = await d.llm.json<any>({ alias: "json", schemaName: "identity", maxTokens: 1400, schema: IDENTITY_SCHEMA, messages: [{ role: "system", content: identityPrompt(false) },
+          { role: "user", content: `Input: a photo the customer uploaded of themselves (these pages show the same photo)\nOwned or confirmed page title: n/a\nOwned or confirmed page text:\n\n\nSearch results:\n${hits.map((h, i) => `[${i}] ${h.title} (${h.url}) ${h.text.replace(/\s+/g, " ").slice(0, 400)}`).join("\n")}` }] });
+        return describedCandidates(r.data.results ?? [], hits).filter((c: any) => !c.type || c.type === "person");
+      });
+      if (read.some((r) => r.ok) && !(reverseCands && reverseCands.length)) {
         const docTask = await step.run("document-task", async () => { const { db } = deps("exa:free_scan", scanId);
           await scanEvent(db, scanId, "progress", "document", "Document Desk: reading your file");
           return newTask(db, scanId, "document_desk", `Read the customer's file and decide what it is and what could be promoted.${intake.typed ? ` The customer also typed "${intake.typed}" with the file: that is what they want promoted; propose it as the obvious subject when the file is about it.` : ""}`, 0, "system", null, { subject_id: s.subjectId, typed: intake.typed }); });
@@ -310,21 +328,25 @@ export const firmScan = inngest.createFunction(
         let chosen: SubjectOption[] = []; let other: string | null = null; let why = "";
         if (doc && intake.typed) { chosen = [doc.options.find((o) => o.name.toLowerCase().includes(intake.typed!.toLowerCase()) || intake.typed!.toLowerCase().includes(o.name.toLowerCase())) ?? doc.options[0]]; why = "You told us what to promote; your file adds detail."; }
         else if (doc && doc.obvious) { chosen = [doc.options[0]]; why = doc.reason; }
-        else if (doc) {
+        else if (doc || intake.fileOnly) {
+          // No subject the file names (a photo with no caption, say): the stop asks for a name or a link in their own words.
           await step.run("await-promote", async () => { const { db } = deps("exa:free_scan", scanId);
-            await scanEvent(db, scanId, "finding", "identity_candidates", "What should we promote?", { stop: "promote", multi: true, other: true, file_type: doc.file_type,
-              candidates: doc.options.map((o) => ({ name: o.name, what: o.line, evidence: o.evidence, kind: o.kind, url: o.urls[0] ?? null, source: "your file" })) });
+            await scanEvent(db, scanId, "finding", "identity_candidates", "What should we promote?", { stop: "promote", multi: true, other: true, file_type: doc?.file_type ?? null,
+              candidates: (doc?.options ?? []).map((o) => ({ name: o.name, what: o.line, evidence: o.evidence, kind: o.kind, url: o.urls[0] ?? null, source: "your file" })) });
             await setState(db, scanId, "awaiting_information", "What should we promote? Pick one or more, or tell us."); });
           const reply = await step.waitForEvent("promote-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
           const rd: any = reply?.data ?? {};
-          chosen = (Array.isArray(rd.picks) ? rd.picks : []).map((i: number) => doc.options[i]).filter(Boolean);
+          chosen = (Array.isArray(rd.picks) ? rd.picks : []).map((i: number) => doc?.options[i]).filter(Boolean) as SubjectOption[];
           other = typeof rd.other === "string" && rd.other.trim() ? String(rd.other).slice(0, 200) : null;
-          if (!reply || (!chosen.length && !other)) { chosen = [doc.options[0]]; why = "No answer in 30 minutes, so we went with the first option."; }
+          if (!reply || (!chosen.length && !other)) {
+            if (!doc) { await step.run("promote-timeout", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "failed", "We need a name or a link to go with your file.", { pause_reason: "promote_unanswered" }); }); return { scanId, failed: "promote_unanswered" }; }
+            chosen = [doc.options[0]]; why = "No answer in 30 minutes, so we went with the first option."; }
           else why = "You picked it.";
           await step.run("promote-picked", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "running", "Thanks. Researching what you picked."); });
         }
         if (doc || other) {
-          const primary: SubjectOption = other && !chosen.length ? { kind: "person", name: other.replace(/^(my|our|the)\s+/i, "").slice(0, 90), line: "", evidence: "", query: other, urls: [], names: [] } : chosen[0];
+          const otherUrl = other && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(other.trim()) ? (/^https?:/.test(other.trim()) ? other.trim() : `https://${other.trim()}`) : null;
+          const primary: SubjectOption = other && !chosen.length ? { kind: "person", name: (otherUrl ? new URL(otherUrl).hostname.replace(/^www\./, "") : other.replace(/^(my|our|the)\s+/i, "")).slice(0, 90), line: "", evidence: "", query: other, urls: otherUrl ? [otherUrl] : [], names: [] } : chosen[0];
           const also = [...chosen.slice(1).map((o) => `${o.name} (${o.kind.replace(/_/g, " ")})`), ...(other && chosen.length ? [`in their words: "${other}"`] : [])];
           fileCtx = await step.run("promote-apply", async () => { const { db } = deps("exa:free_scan", scanId);
             const facts = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&found_by=eq.document_desk&select=section,claim&limit=12`);
@@ -345,7 +367,7 @@ export const firmScan = inngest.createFunction(
         }
       }
     }
-    const ident = await step.run("identity", async () => {
+    const ident = reverseCands && reverseCands.length ? { summary: `${reverseCands.length} pages show the photo you uploaded.`, gaps: ["Identity ambiguous: pages that show the same photo; the customer confirms which are them."], patch: { kind: "person" } as any, candidates: reverseCands, evidence: [] as string[] } : await step.run("identity", async () => {
       const d = deps("exa:free_scan", scanId);
       await scanEvent(d.db, scanId, "progress", "identity", "Identity Verifier: checking who this is");
       const out = await runDesk(FREE_SCAN_DESKS.identity, s, { db: d.db, exa: d.exa, llm: d.llm, attempt, traceId: intake.traceId });
@@ -384,7 +406,7 @@ export const firmScan = inngest.createFunction(
         const picks: number[] = Array.isArray(rd.picks) ? rd.picks.map(Number) : stop.options.map((o: any, i: number) => (o.urls.some((u: string) => urls.includes(u)) ? i : -1)).filter((i: number) => i >= 0);
         const picked = picks.map((i) => stop.options[i]).filter(Boolean);
         const aliases = [...new Set([...(rd.aliases ?? []), ...picked.flatMap((o: any) => o.aliases)].map((a: string) => String(a).trim()).filter(Boolean))].slice(0, 10);
-        s = { ...s, anchor: urls[0], anchors: urls, aliases: aliases.filter((a) => a !== s.name) };
+        s = { ...s, name: s.name ?? picked[0]?.name, anchor: urls[0], anchors: urls, aliases: aliases.filter((a) => a !== (s.name ?? picked[0]?.name)) };
         ambiguous = false;
         const confirmed: ConfirmedIdentity = { names: picked.map((o: any) => o.name), whats: picked.map((o: any) => o.what).filter(Boolean), urls, aliases, picks };
         await step.run("identity-picked", async () => { const { db } = deps("exa:free_scan", scanId);
