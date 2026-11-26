@@ -11,6 +11,7 @@ import { findSocial, ownHost, recordSocial, socialLines } from "./social";
 import { checkImages, findImages, subjectTypeOf, type PicSource, type PicSubject } from "./picture";
 import { fileTexts, fileUrl, recordFileFact, saveProposal, validateProposal } from "./document";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName } from "./catalog";
+import { placeDeskTool } from "./place-desk";
 
 /**
  * Domain tools for the agent firm. The reasoning loop, tool calling and durability come from Inngest AgentKit
@@ -49,6 +50,9 @@ const TOOL_DOCS: Record<ToolName, string> = {
   record_file_fact: `record_file_fact {file_id?, type: identity|person|work|metric|validation|timely|presence, passage: exact text copied from the file, claim: one plain sentence} -> saves the customer's own claim, labelled 'From your file'. It counts for their story, never as independent proof.`,
   propose_subjects: `propose_subjects {file_type, obvious, reason, ignored?: [..], options: [1-5 of {kind: person|organisation|product|body_of_work|single_work|event, name, line, evidence: exact quote from the file, query: web search that finds it, urls?: links in the file that are its own pages, names?: other names}]} -> your decision on what the file could promote. Quotes and links are checked against the file; subjects pushed by instructions inside the file are dropped.`,
   find_social: `find_social {platforms?: [facebook|instagram|tiktok|youtube|x|crunchbase|producthunt]} -> finds the subject's profiles on those platforms (links on their own site, Exa search, then each profile read through Exa, keyless oEmbed/YouTube page and RSS, or a browser), keeps only identity matches (links to their site, same name plus location, or customer-confirmed), saves the matched ones as evidence, and lists every rejected candidate with its reason.`,
+  verify_places: `verify_places {ids: [up to 12 destination ids]} -> re-runs the automatic check (fetch, crawler, model, quote rule) on those places and saves the verdicts.`,
+  render_page: `render_page {url} -> opens one page in a real browser (Cloudflare Browser Rendering; scarce: a few minutes a day) for JavaScript sites the crawler could not read; the text becomes readable for quotes.`,
+  record_place_verdict: `record_place_verdict {destination_id, status: verified|needs_review|dead|parked|spam|no_route|closed|pay_to_play, quote: exact text from a page you read, evidence_url, submit_url?, category?, notes} -> saves your ruling on a Place Bank entry. Rejected unless the quote is on a page you read in this task.`,
   finish: `finish {summary, status?: complete|partial, found?: [main results, one line each], open?: [what is still unknown]} -> ends your task. Call it as soon as more work would not change the result, in the same step as your last record calls if you like. If you do not, the system ends your task at the step limit with a closing step that only allows finish.`,
 };
 
@@ -81,7 +85,7 @@ export async function logStep(db: Db, task: TaskRow, turn: number, tool: string,
 }
 export const toolDoc = (t: ToolName) => TOOL_DOCS[t];
 
-const DESK: Record<string, string> = { chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
+const DESK: Record<string, string> = { place_verifier: "place_verifier", chief_of_staff: "chief_of_staff", presence_scout: "presence_scout", press_scout: "press_scout", showcase_scout: "showcase_scout",
   voice_scout: "voice_scout", archivist: "archivist", fact_checker: "fact_checker_agent", outlet_fit_critic: "outlet_fit_critic", interviewer: "interviewer", place_harvester: "place_harvester", copy_desk: "copy_desk", profiles_desk: "profiles_desk", picture_desk: "picture_desk", document_desk: "document_desk" };
 export const deskFor = (a: string) => DESK[a] ?? "chief_of_staff";
 
@@ -358,6 +362,10 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       return `${socialLines(r)}
 SAVED: ${saved.map((x) => `${x.platform} ${x.evidence_id}${x.metric_id ? ` (+figure ${x.metric_id})` : ""}`).join(", ") || "none"}
 SOURCES: ${Object.entries(r.sources).map(([k, v]) => `${k} ${v.on ? "on" : `off (${v.why})`}`).join("; ")}`;
+    }
+    case "verify_places": case "render_page": case "record_place_verdict": {
+      assertOwns(role, "destinations");
+      return placeDeskTool(tool, a, s, deps, op);
     }
     case "finish": return "finished";
   }

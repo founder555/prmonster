@@ -5,6 +5,8 @@ import { SEGMENTS } from "./catalog";
 import { computeScore, dedupeEvidence, type Score } from "./score";
 import { PLANS } from "../strategy";
 import { heroDecision, isSocialUrl } from "./profiles";
+import { mixOrder } from "./mix";
+import { getRuntimeEnv } from "../../inngest/client";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
@@ -21,19 +23,37 @@ export async function classifySubject(llm: Llm, input: string, name: string | nu
   return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
 }
 
-/** Place Bank match: every banked place whose segments or topics overlap the subject's, deduplicated by site. */
-export async function matchBank(db: Db, p: Profile) {
+/** Flags for the Place Bank match, read from the Worker's env when the caller does not pass them (both default off). */
+export interface MatchOpts { verified?: boolean; mix?: boolean }
+export function matchFlags(env?: Record<string, unknown> | null): MatchOpts {
+  let e: any = env; if (!e) { try { e = getRuntimeEnv(); } catch { e = null; } }
+  return { verified: e?.PLACE_VERIFY_ENABLED === "true", mix: e?.HARVEST_MIX_ENABLED === "true" };
+}
+
+/**
+ * Place Bank match: every banked place whose segments or topics overlap the subject's, deduplicated by site.
+ * PLACE_VERIFY_ENABLED: places the verifier ruled dead, parked, spam or without a route in never match, and harvested places
+ * count only once verified (counted). HARVEST_MIX_ENABLED: the list is ordered by mix.ts (verified first inside each category,
+ * a category share that fits the subject's kind). Both off: the order and filters are exactly as before.
+ */
+export async function matchBank(db: Db, p: Profile, opts: MatchOpts = matchFlags()) {
   const segs = `{${p.segments.map((s) => `"${s}"`).join(",")}}`;
   const tops = p.topics.length ? `{${p.topics.map((s) => `"${s.replace(/"/g, "")}"`).join(",")}}` : null;
   const or = [`segments.ov.${segs}`, ...(tops ? [`audience_topics.ov.${tops}`] : [])].join(",");
+  const extraCols = opts.verified || opts.mix ? ",place_type,verify_status,audience_match,deadline_at,segments" : "";
+  // The status gate runs here, not in the query: verify_status=not.in.(...) would also drop places not yet checked (null).
+  const where = `or=(${or})${opts.verified ? "&counted=is.true" : ""}`;
+  const GATING = new Set(["dead", "parked", "spam", "no_route"]);
   const rows = await db.select<{ id: string; name: string; official_url: string; domain: string | null; category: string | null; channel_type: string; submission_kind: string; how_to: string | null;
-    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number }>("destinations",
-    `or=(${or})&do_not_misroute=eq.false&freshness_state=neq.dead&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched&limit=3000`);
+    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number; place_type?: string | null; verify_status?: string | null; audience_match?: boolean | null; deadline_at?: string | null; segments?: string[] }>("destinations",
+    `${where}&do_not_misroute=eq.false&freshness_state=neq.dead&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched${extraCols}&limit=${opts.mix ? 6000 : 3000}`);
   const regionOk = (g: string[]) => !g?.length || g.includes("global") || g.some((x) => p.regions.some((r) => r.toLowerCase() === x.toLowerCase()));
-  const seen = new Set<string>(); const out: typeof rows = [];
-  for (const r of rows.sort((a, b) => (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
-    const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies)) continue; seen.add(k); out.push(r);
+  const seen = new Set<string>(); let out: typeof rows = [];
+  const verifiedFirst = (a: typeof rows[number], b: typeof rows[number]) => opts.verified ? (b.verify_status === "verified" ? 1 : 0) - (a.verify_status === "verified" ? 1 : 0) : 0;
+  for (const r of rows.sort((a, b) => verifiedFirst(a, b) || (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
+    const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies) || (opts.verified && GATING.has(r.verify_status ?? ""))) continue; seen.add(k); out.push(r);
   }
+  if (opts.mix) out = mixOrder(out, p);
   const byCategory: Record<string, number> = {}; for (const r of out) byCategory[r.category ?? r.channel_type] = (byCategory[r.category ?? r.channel_type] ?? 0) + 1;
   return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out };
 }

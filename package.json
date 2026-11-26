@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts && tsx test/exists.test.ts",
+    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts && tsx test/exists.test.ts && tsx test/places.test.ts",
     "postinstall": "patch-package"
   },
   "dependencies": {
@@ -25,9 +25,12 @@
     "image-size": "^2.1.0",
     "inngest": "^4.27.0",
     "jsonrepair": "^3.15.0",
+    "marked": "^18.3.0",
+    "normalize-url": "^10.0.0",
     "retext": "^9.0.0",
     "retext-simplify": "^8.0.0",
     "text-readability": "^1.1.1",
+    "tldts": "^7.6.0",
     "vfile": "^6.0.3",
     "write-good": "^1.0.8",
     "zod": "^4.6.7"

@@ -10,8 +10,11 @@ import { Hono } from "hono";
 import type { Env } from "../env";
 import { authorizeScan, accessFor, type Authorized } from "./api";
 import { briefView } from "./brief10";
+import { setRuntimeEnv } from "../inngest/client";
 
 export const v3 = new Hono<{ Bindings: Env }>();
+// Bindings for code shared with the Inngest functions (the Place Bank match reads its flags from them).
+v3.use("*", async (c, next) => { setRuntimeEnv(c.env); await next(); });
 const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
 const DONE = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
 type Any = Record<string, any>;

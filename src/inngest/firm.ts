@@ -19,6 +19,7 @@ import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, pictureScore, subj
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
+import { placeFunctions } from "./places";
 import { detectCountry, type LocSource } from "../lib/locate";
 import { extractFile, getUpload, mimeFor } from "../lib/files";
 import { reverseImageSearch, signedUploadUrl } from "../lib/reverse";
@@ -739,4 +740,4 @@ export const fitRefresh = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh];
+export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh, ...placeFunctions];

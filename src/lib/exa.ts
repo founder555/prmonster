@@ -1,7 +1,7 @@
 import { BudgetGuard, EXA_PRICES, ProviderRejected } from "./budget";
 
 export interface ExaResult { image?: string | null; extras?: { imageLinks?: string[] }; id?: string; url: string; title?: string | null; publishedDate?: string | null; author?: string | null; text?: string; highlights?: string[] }
-export interface ExaSearch { query: string; numResults?: number; type?: "auto" | "fast" | "deep"; category?: string; includeDomains?: string[]; excludeDomains?: string[]; startPublishedDate?: string; text?: boolean; highlights?: boolean }
+export interface ExaSearch { query: string; numResults?: number; /** results ceiling (default 10; Exa bills 1-25 results at one price) */ cap?: number; type?: "auto" | "fast" | "deep"; category?: string; includeDomains?: string[]; excludeDomains?: string[]; startPublishedDate?: string; text?: boolean; highlights?: boolean }
 
 /** Exa Search/Contents. Every call passes through the budget guard with a stable operation key. */
 export class Exa {
@@ -13,7 +13,7 @@ export class Exa {
     return r.json() as Promise<{ results: ExaResult[]; requestId?: string; costDollars?: { total?: number } }>;
   }
   search(opKey: string, s: ExaSearch): Promise<ExaResult[]> {
-    const n = Math.min(s.numResults ?? 8, 10);
+    const n = Math.min(s.numResults ?? 8, Math.min(25, s.cap ?? 10));
     const per = s.type === "deep" ? EXA_PRICES["search.deep"] : s.type === "fast" ? EXA_PRICES["search.fast"] : EXA_PRICES["search.auto"];
     const est = per + (s.text || s.highlights ? n * EXA_PRICES["contents.text_per_page"] * (s.text && s.highlights ? 2 : 1) : 0);
     return this.guard.spend(opKey, `search.${s.type ?? "auto"}`, est, async () => {
