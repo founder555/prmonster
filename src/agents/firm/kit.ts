@@ -55,7 +55,7 @@ export function firmModel(env: Env, alias: string) {
 /** Runs one agent task to completion inside the calling Inngest function. */
 export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, step: any) {
   const def = AGENTS[task.agent]; if (!def) throw new Error(`unknown_agent:${task.agent}`);
-  let country: string | null | undefined = task.scan_id ? undefined : null;
+  let country: string | null | undefined = task.scan_id ? undefined : null; let zone: string | null = null;
   const deskJobId: string = await step.run("open-task", () => openTask(task, deps, deskFor(def.id)));
   const tools = def.tools.map((name) => createTool({
     name, description: toolDoc(name), parameters: PARAMS[name],
@@ -81,8 +81,8 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     name: def.id, description: def.title, tools,
     system: async ({ network }) => {
       // The customer's own date and time zone (scan country); agents that write to the customer get the full date block.
-      if (country === undefined) { try { const [sc] = await deps.db.select<{ country: string | null }>("scans", `id=eq.${task.scan_id}&select=country`); country = sc?.country ?? null; } catch { country = null; } }
-      const clk = clock(new Date(), country);
+      if (country === undefined) { try { const [sc] = await deps.db.select<{ country: string | null; timezone: string | null }>("scans", `id=eq.${task.scan_id}&select=country,timezone`); country = sc?.country ?? null; zone = sc?.timezone ?? null; } catch { country = null; } }
+      const clk = clock(new Date(), country, zone);
       const dates = def.tools.includes("ask_customer") ? dateBlock(clk) : todayLine(clk);
       const board = await boardLines(deps.db, task.scan_id, 30);
       const it = network?.state.data.iter ?? 0;

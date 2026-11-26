@@ -1,5 +1,5 @@
 import * as chrono from "chrono-node";
-import ct from "countries-and-timezones";
+import { countryZone } from "./locate";
 
 /**
  * Dates in customer-facing questions (2026-11-26). Agents get the real date in the customer's time zone, and every
@@ -9,17 +9,18 @@ import ct from "countries-and-timezones";
  */
 export interface Clock { tz: string; today: string; weekday: string; long: string }
 
-/** The customer's time zone from the scan country (first zone listed for the country), else UTC. */
-export function tzFor(country?: string | null): string {
-  const c = country ? ct.getCountry(String(country).toUpperCase()) : null;
-  return c?.timezones?.[0] ?? "UTC";
+/** The customer's time zone: the scan's own zone (from where they are based, see locate.ts), else the country's zone when the
+ *  whole country keeps one offset, else UTC. Never a guess: a multi-zone country with no city stays UTC. */
+export function tzFor(country?: string | null, tz?: string | null): string {
+  if (tz) { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return tz; } catch { /* unknown zone */ } }
+  return (country ? countryZone(String(country)) : null) ?? "UTC";
 }
 const ymd = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const longDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${iso}T12:00:00Z`));
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-export function clock(now: Date = new Date(), country?: string | null): Clock {
-  const tz = tzFor(country); const today = ymd(now, tz);
+export function clock(now: Date = new Date(), country?: string | null, zone?: string | null): Clock {
+  const tz = tzFor(country, zone); const today = ymd(now, tz);
   const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long" }).format(now);
   return { tz, today, weekday, long: longDate(today) };
 }

@@ -141,8 +141,8 @@ export async function runCopyDesk(db: Db, llm: Llm, scanId: string, briefId: str
   if (!b?.content?.firm) return { skipped: "not_a_firm_brief" };
   const content = structuredClone(b.content);
   const pieces = collectPieces(content);
-  const [scanRow] = await db.select<{ country: string | null }>("scans", `id=eq.${scanId}&select=country`);
-  const clk = clock(new Date(), scanRow?.country);
+  const [scanRow] = await db.select<{ country: string | null; timezone: string | null }>("scans", `id=eq.${scanId}&select=country,timezone`);
+  const clk = clock(new Date(), scanRow?.country, scanRow?.timezone);
   // Questions and their reasons are checked against today: a rewrite that breaks a date is never kept.
   const dateIssues = (p: Piece, text: string) => (p.id.startsWith("q.") ? dateProblems(text, clk).map((x) => `adds a date problem: ${x}`) : []);
   const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: scanId, agent: "copy_desk", role: "copy_chief", goal: `Copy-edit brief v${b.version}: ${pieces.length} pieces of customer copy into newsroom style.`,

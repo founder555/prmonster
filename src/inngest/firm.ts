@@ -18,6 +18,7 @@ import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, pictureScore, subj
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
+import { detectCountry, type LocSource } from "../lib/locate";
 
 /**
  * The agent firm on Inngest. agentRun runs ONE agent task on AgentKit (durable inference and tool steps). firmScan is the
@@ -69,6 +70,29 @@ export async function loadConfirmedIdentity(db: Db, scanId: string): Promise<Con
   if (!picked.length) return null;
   return { names: picked.map((c) => String(c.name).split(/ [-|:] /)[0]), whats: picked.map((c) => String(c.what ?? "")), urls: picked.flatMap((c) => c.urls ?? [c.url]), aliases: [], picks: rows.map((r) => r.identity_index) };
 }
+
+/**
+ * Where the subject is based (locate.ts): explicit location statements on pages the customer confirmed, their own site and
+ * profiles that match them, and files they gave us. A country the customer stated is kept; a weak or split signal leaves the
+ * country unknown (agents then use UTC). Called after classification and again once the team has read their pages.
+ */
+export async function locateScan(db: Db, scanId: string, extra: LocSource[] = []) {
+  const [sc] = await db.select<{ country: string | null; timezone: string | null; country_source: string | null }>("scans", `id=eq.${scanId}&select=country,timezone,country_source`);
+  if (!sc || sc.country_source === "user") return { country: sc?.country ?? null, source: "user" };
+  const rows = await db.select<any>("evidence_items", `scan_id=eq.${scanId}&verification=neq.contradicted&entity_match=eq.matched&select=supporting_passage,identity_basis,sources(url,origin_class)&limit=400`).catch(() => []);
+  const own: LocSource[] = rows.filter((r: any) => r.sources?.url && ["owned", "profile", "directory", "self_supplied"].includes(r.sources.origin_class) && (r.sources.origin_class !== "profile" || r.identity_basis || !/linkedin|instagram|facebook|x\.com|twitter|tiktok/.test(r.sources.url)))
+    .map((r: any) => ({ url: r.sources.url, text: String(r.supporting_passage ?? "") }));
+  const files = await db.select<{ name: string; text: string | null }>("scan_files", `scan_id=eq.${scanId}&state=eq.read&select=name,text&limit=5`).catch(() => [] as { name: string; text: string | null }[]);
+  const loc = detectCountry([...extra, ...own, ...files.map((f) => ({ url: `file:///${scanId}/${encodeURIComponent(f.name)}`, text: String(f.text ?? "").slice(0, 20000) }))]);
+  if (!loc.country) return { country: sc.country, timezone: sc.timezone, source: sc.country_source, unchanged: true, scores: loc.scores };
+  if (loc.country !== sc.country || loc.tz !== sc.timezone) {
+    await db.update("scans", `id=eq.${scanId}`, { country: loc.country, timezone: loc.tz, country_source: "evidence", country_evidence: { ...loc.evidence, city: loc.city, scores: loc.scores } });
+    await scanEvent(db, scanId, "progress", "located", `Based in ${loc.city ? `${loc.city}, ` : ""}${loc.country}`, { country: loc.country, timezone: loc.tz, city: loc.city, evidence: loc.evidence, scores: loc.scores });
+  }
+  return { country: loc.country, timezone: loc.tz, city: loc.city, source: "evidence", evidence: loc.evidence, scores: loc.scores };
+}
+/** Identity notes ("claim | \"passage\" | url") as location sources. */
+const notesAsSources = (lines: string[]): LocSource[] => lines.map((l) => { const m = l.match(/\| "([\s\S]*)" \| (\S+)\s*$/); return m && /^https?:/.test(m[2]) ? { url: m[2], text: m[1] } : null; }).filter((x): x is LocSource => !!x);
 
 /** One agent task: think-act-observe turns until it finishes or hits its turn budget. */
 export const agentRun = inngest.createFunction(
@@ -308,6 +332,8 @@ export const firmScan = inngest.createFunction(
       if (s.subjectId) await d.db.update("subjects", `id=eq.${s.subjectId}`, { ...(s.name ? { display_name: s.name } : {}) });
       return p;
     });
+    // Where they are based decides every agent's "today" and time zone: only confirmed pages (their site, the pages they picked).
+    if (s.inputKind === "url" || notes.confirmed) await step.run("locate", async () => { const { db } = deps("exa:free_scan", scanId); return locateScan(db, scanId, notesAsSources(notes.evidence)); });
     const subject: any = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, anchors: s.anchors ?? [], aliases: s.aliases ?? [],
       identity_confirmed: s.inputKind === "url" || !!notes.confirmed, ...(notes.confirmed ? { confirmed_identity: confirmedLine(notes.confirmed) } : {}), subject_id: s.subjectId, themes: s.themes };
     const idNotes = `Identity notes:\n${notes.summary}\n${notes.evidence.join("\n")}`;
@@ -343,6 +369,8 @@ export const firmScan = inngest.createFunction(
     }
     await teamPhase(step, scanId, subject, profile, { rounds: 3, label: "",
       firstRoundExtra: `${idNotes}\nProfile: ${JSON.stringify(profile)}\nSpecialists available: ${SCOUTS.map((a) => `${a} (${AGENTS[a].title})`).join(", ")}. Each specialist gets ${8} turns.` });
+    // Once the team has read their pages, check where they are based again before the Interviewer writes dated questions.
+    if (subject.identity_confirmed) await step.run("locate-2", async () => { const { db } = deps("exa:free_scan", scanId); return locateScan(db, scanId); });
     await reviewPhase(step, scanId, subject, profile);
     const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Brief Editor writing your diagnosis");

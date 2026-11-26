@@ -12,7 +12,8 @@ import { newToken, newTraceId, sha256Hex } from "../lib/crypto";
 import { parseScanInput } from "../lib/input";
 import { EVENTS, inngest, setRuntimeEnv } from "../inngest/client";
 import { functions } from "../inngest/scan";
-import { firmFunctions } from "../inngest/firm";
+import { firmFunctions, locateScan } from "../inngest/firm";
+import { clock, todayLine } from "../lib/datecheck";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
@@ -21,6 +22,8 @@ import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { Exa } from "../lib/exa";
 import { imageSize } from "image-size";
+import ct from "countries-and-timezones";
+import { countryZone } from "../lib/locate";
 import { BudgetGuard } from "../lib/budget";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 
@@ -55,7 +58,11 @@ api.post("/scans", async (c) => {
   if (!(await turnstileOk(c, body.turnstile_token))) return c.json({ error: "challenge_failed" }, 403, PRIVATE);
   const input = parseScanInput(body.input);
   if ("error" in input) return c.json({ error: input.error }, 400, PRIVATE);
-  const country = (body.country ?? c.req.header("cf-ipcountry") ?? "").toUpperCase().slice(0, 2) || null;
+  // The visitor's IP country is kept apart and never decides dates (2026-11-26): a scan run through a server abroad is not the
+  // customer's country. Only an explicit country in the request counts; otherwise locate.ts reads it from confirmed pages.
+  const asked = String(body.country ?? "").toUpperCase().slice(0, 2);
+  const country = asked && ct.getCountry(asked) ? asked : null;
+  const ipCountry = (c.req.header("cf-ipcountry") ?? "").toUpperCase().slice(0, 2) || null;
   const idem = c.req.header("idempotency-key")?.slice(0, 100) || crypto.randomUUID();
   const token = newToken(); const traceId = newTraceId();
   const db = new Db(c.env);
@@ -71,7 +78,7 @@ api.post("/scans", async (c) => {
   if (!row.created) return c.json({ error: "duplicate_request", scan_id: row.scan_id, state: row.state }, 409, PRIVATE);
   // Engine: the agent firm runs a scan when it is the default, or when an operator asks for it explicitly.
   const firm = c.env.FIRM_DEFAULT === "true" || (body.engine === "firm" && (await debugOk(c)));
-  if (firm) await db.update("scans", `id=eq.${row.scan_id}`, { engine: "firm" });
+  await db.update("scans", `id=eq.${row.scan_id}`, { ...(firm ? { engine: "firm" } : {}), ip_country: ipCountry, ...(country ? { country_source: "user", timezone: countryZone(country) } : {}) });
   let dispatched = false;
   if (inngestReady(c.env)) {
     try { await inngest.send({ name: EVENTS.scanRequested, data: { scan_id: row.scan_id }, id: `scan-${row.scan_id}` }); dispatched = true;
@@ -486,3 +493,13 @@ api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   return inngestHandler(c);
 });
 
+
+/** Ops: where is this subject based? Re-reads explicit location statements on the scan's confirmed pages (locate.ts) and updates the scan. */
+api.post("/ops/locate/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [before] = await db.select<any>("scans", `id=eq.${id}&select=country,timezone,ip_country,country_source`);
+  const after = await locateScan(db, id);
+  return c.json({ before, after, today: todayLine(clock(new Date(), (after as any).country ?? null, (after as any).timezone ?? null)) }, 200, PRIVATE);
+});
