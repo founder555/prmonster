@@ -185,6 +185,9 @@ details[open] summary .lnk{color:var(--red-ink)}details p{margin-top:4px;animati
 /* Phones: the score block spans the column and the values share one width, so every bar ends at the same x (2026-11-26) */
 @media (max-width:760px){.c-sc{align-self:stretch;width:100%}.dims li{grid-template-columns:76px minmax(48px,1fr) 4.4em}}
 /* 320 px phones: the score number sits above the four bars so '15 of 25' keeps the gutter (2026-11-26) */
+/* Tabs fit one line on phones instead of clipping the last label (2026-11-26: "Evidenc" cut at 390 px) */
+@media (max-width:440px){.tabs{gap:16px}.tabs button{font-size:16px}}
+@media (max-width:360px){.tabs{gap:14px}.tabs button{font-size:14px}}
 @media (max-width:360px){.c-sc{align-self:stretch;width:100%}.sbx{grid-template-columns:minmax(0,1fr);row-gap:10px;width:100%}.sbx .dims{width:100%;justify-self:stretch}.sbx .sn{flex-direction:row;align-items:baseline;gap:10px;margin:0}}
 .nw{white-space:nowrap}.nwx .nw{white-space:normal}.nwz .nw{overflow-wrap:anywhere}.who .w{min-width:0;max-width:100%}
 </style>
