@@ -1,3 +1,4 @@
+import { checkQuestion } from "./questions";
 import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import type { Db } from "../../lib/db";
 import type { Exa, ExaResult } from "../../lib/exa";
@@ -36,7 +37,7 @@ const TOOL_DOCS: Record<ToolName, string> = {
   post: `post {kind: finding|question|request|objection|handoff|note, body, to?: agent id} -> message on the shared board.`,
   read_board: `read_board {} -> latest messages from all agents.`,
   delegate: `delegate {agent: presence_scout|press_scout|showcase_scout|voice_scout|archivist, goal: specific instructions for this subject} -> assigns work for this round.`,
-  ask_customer: `ask_customer {question, why, kind: text|choice|link|number, options?: [..], affects: [findability|proof|story|authority]} -> a question for the customer.`,
+  ask_customer: `ask_customer {question: one self-contained question (a number question names the number: "How many paying customers do you have today?"), why: one sentence on what the answer changes, example: a concrete example answer ("About 120 paying teams"), answer_type: text|number|url|file|yes_no|choice (file for any photo, screenshot or document; url for a link), unit?: what a number counts (customers, EUR, downloads), choices?: [2-6] for choice, check: the score check it can move (own_site|profiles|listings|third_party|work_pages|numbers|validation|recent|one_line|person|angles|timing|earned|quoted|beat_fit|places)} -> a question for the customer. Refused when vague ("Any numbers?") or missing why/example/check.`,
   verdict: `verdict {evidence_id, verdict: supported|contradicted|unrelated|affiliated, note} -> rules on a finding after you re-read it.`,
   rate_place: `rate_place {opportunity_id, keep: true|false, fit_score: 1-5, note: one line, how_to?: the most useful step in} -> rules on a proposed place.`,
   add_to_bank: `add_to_bank {places: [up to 15 of {name, url: the place's own submission or listing page, category, segments: [..], topics: [..], regions: ["global"|country|region], submission: free_listing|editorial_pitch|application|paid|community_post|unknown, how_to, cost?, passage?: exact text from that page proving the route is open}]} -> adds places to the shared Place Bank (deduplicated).`,
@@ -210,12 +211,12 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       // Every date in the question must agree with today (chrono-node, datecheck.ts): no past period written as upcoming, no future one as past.
       const [sc] = await db.select<{ country: string | null; timezone: string | null }>("scans", `id=eq.${task.scan_id}&select=country,timezone`);
       const clk = clock(new Date(), sc?.country, sc?.timezone);
-      const dprobs = dateProblems([a.question, a.why, ...(Array.isArray(a.options) ? a.options : [])].map((x) => String(x ?? "")).join("\n"), clk);
+      // Context rules (questions.ts): self-contained, names the number, why + example + check, input matches what is asked.
+      const cq = checkQuestion(a); if (!cq.ok) return cq.reason;
+      const dprobs = dateProblems([cq.q.question, cq.q.why, cq.q.example, ...cq.q.options].join("\n"), clk);
       if (dprobs.length) return `not asked: the dates do not add up. ${dprobs.join("; ")}. ${todayLine(clk)} Rewrite the question with dates that agree with today (past events before today, plans after it), or name no date.`;
-      const kind = ["text", "choice", "link", "number"].includes(a.kind) ? a.kind : "text";
-      const affects = (Array.isArray(a.affects) ? a.affects : []).filter((x: string) => ["findability", "proof", "story", "authority"].includes(x));
-      const [q] = await db.insert<{ id: string }>("customer_questions", { scan_id: task.scan_id, brief_version: task.context?.brief_version ?? 1, question: String(a.question ?? "").slice(0, 300),
-        why: String(a.why ?? "").slice(0, 300), kind, options: Array.isArray(a.options) ? a.options.slice(0, 6).map((x: unknown) => String(x).slice(0, 120)) : [], affects });
+      const [q] = await db.insert<{ id: string }>("customer_questions", { scan_id: task.scan_id, brief_version: task.context?.brief_version ?? 1, question: cq.q.question,
+        why: cq.q.why, kind: cq.q.kind, options: cq.q.options, affects: cq.q.affects, example: cq.q.example, answer_type: cq.q.answer_type, unit: cq.q.unit, check_id: cq.q.check_id });
       return `asked ${q.id}`;
     }
     case "verdict": {

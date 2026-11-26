@@ -8,6 +8,7 @@ import { FREE_SCAN_DESKS, PARALLEL_DESKS } from "../agents/desks";
 import { qualityGateAndBrief } from "../agents/quality";
 import { buildStrategy } from "../agents/strategy";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
+import { sendReadyEmail } from "../lib/notify";
 
 interface ScanRow { id: string; state: string; engine?: string; input_kind: "url" | "name" | "work"; input_normalized: string; input_raw: string; subject_id: string | null; trace_id: string; deadline_at: string }
 const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
@@ -134,6 +135,8 @@ export const freeScan = inngest.createFunction(
       await setState(db, scanId, final, brief.state === "complete" ? "Results ready" : `Results ready (${brief.state})`, { lease_owner: null, lease_until: null });
       await audit(db, { actor: "role:chief_of_staff", action: "scan.completed", entity: "scan", entity_id: scanId, scan_id: scanId, trace_id: traceId, detail: { state: final, counts: brief.counts } });
     });
+    await step.run("notify", async () => { const env = getRuntimeEnv();
+      try { return await sendReadyEmail(env, new Db(env), scanId); } catch (e) { console.error("notify_failed", String(e).slice(0, 200)); return { sent: false }; } });
     return { scanId, brief };
   },
 );

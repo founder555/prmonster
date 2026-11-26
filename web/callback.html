@@ -118,7 +118,27 @@ main { padding:24px 0 96px; }
     var g = $("#go"); g.textContent = "Get a fresh link"; g.href = "/account"; g.classList.remove("hide");
   }
 
-  var p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  var p = new URLSearchParams(location.hash.slice(1)), qs = new URLSearchParams(location.search); history.replaceState(null, "", location.pathname);
+  // From the "your brief is ready" email (2026-11-27): ?notify=<scan>&n=<nonce>. Signs in, claims the scan for that email, opens the brief.
+  var NID = /^[0-9a-f-]{36}$/.test(qs.get("notify") || "") ? qs.get("notify") : null, NN = /^[0-9a-f]{64}$/.test(qs.get("n") || "") ? qs.get("n") : null;
+  if (NID && NN && (p.get("error") || !p.get("access_token"))) {
+    fail("This link has <b>expired</b><span class=\"k\">.</span>", "Links in that email work once, for 15 minutes. We can send a fresh one to the same address.");
+    var g0 = $("#go"); g0.textContent = "Send me a fresh link"; g0.href = "#";
+    g0.onclick = function (ev) { ev.preventDefault(); if (g0.getAttribute("aria-disabled")) return; g0.setAttribute("aria-disabled", "true");
+      fetch("/api/v3/scans/" + NID + "/notify/resend", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: NN }) })
+        .then(function (r) { $("#m").textContent = r.ok ? "Sent. Open the newest email from PRmonster." : r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn\u2019t send it. Start from your scan page instead."; if (r.ok) g0.classList.add("hide"); else g0.removeAttribute("aria-disabled"); })
+        .catch(function () { $("#m").textContent = "We couldn\u2019t reach PRmonster. Try again."; g0.removeAttribute("aria-disabled"); }); };
+    return;
+  }
+  if (NID && NN) {
+    var s0 = await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }) }).catch(function () { return null; });
+    if (!s0 || !s0.ok) return fail("We couldn\u2019t <b>sign you in</b><span class=\"k\">.</span>", "The link may have been used already. Open your scan page and sign in from there.");
+    var cl = await fetch("/api/v3/scans/" + NID + "/notify/claim", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: NN }) }).catch(function () { return null; });
+    steps(3); $("#h").innerHTML = "Your brief is <b>ready</b><span class=\"k\">.</span>";
+    var dst = "/v3/brief/" + NID, gg = $("#go"); gg.href = dst; gg.textContent = "Open my brief"; gg.classList.remove("hide");
+    if (!cl || !cl.ok) { $("#m").textContent = cl && cl.status === 409 ? "This brief belongs to another account." : "We couldn\u2019t open it for this account."; $("#m").hidden = false; gg.classList.add("hide"); return; }
+    return setTimeout(function () { location.replace(dst); }, RM ? 0 : 700);
+  }
   if (p.get("error") || !p.get("access_token")) return fail("This link has <b>expired</b><span class=\"k\">.</span>", "Sign-in links work once and expire quickly. We'll send you a fresh one.");
 
   var c = null; try { c = JSON.parse(localStorage.getItem("pm_claim") || "null"); } catch (e) {}

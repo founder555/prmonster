@@ -4,6 +4,7 @@
  * live agent tables, the open customer questions and the Place Bank match. Nothing is invented; display text is
  * cleaned of em/en dashes. The tier is decided here: anon gets nothing, locked items are not sent in the clear.
  */
+import { questionView } from "../agents/firm/questions";
 import type { Db } from "../lib/db";
 import { matchBank, type Profile } from "../agents/firm/brief";
 import { judgeHero, probeImage } from "../lib/heroimg";
@@ -96,7 +97,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
     db.select<{ tool_input: Any }>("agent_steps", `scan_id=eq.${id}&tool=in.(read_pages,browse)&select=tool_input&limit=2000`),
     db.select<Any>("agent_messages", `scan_id=eq.${id}&kind=eq.objection&select=body&order=created_at.asc&limit=100`),
     db.select<Any>("evidence_items", `scan_id=eq.${id}&select=id,claim,supporting_passage,section,sources(url,domain,title,origin_class)&order=created_at.asc&limit=600`),
-    db.select<Any>("customer_questions", `scan_id=eq.${id}&state=eq.open&select=id,question,why,kind,options,affects&order=created_at.asc&limit=10`),
+    db.select<Any>("customer_questions", `scan_id=eq.${id}&state=eq.open&select=id,question,why,kind,options,affects,example,answer_type,unit,check_id&order=created_at.asc&limit=10`),
     db.select<{ id: string; answered_at: string | null }>("customer_questions", `scan_id=eq.${id}&state=eq.answered&select=id,answered_at&limit=20`),
   ]);
   // ---- team
@@ -155,7 +156,8 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   const stories = ((F.stories ?? []) as Any[]).map((s, i) => i === 0 || access === "paid"
     ? { title: s.title, angle: s.angle, why_now: s.why_now, fits: s.fits ?? [], sources: (s.evidence_ids ?? []).map((x: string) => evAll[x]).filter((x: Any) => x && x.passage).slice(0, 4) }
     : { locked: true, title: scramble(String(s.title ?? "")), fits: s.fits ?? [] });
-  const questions = qs.map((q) => { const ask = String(q.question).split(/(?<=[.?])\s+/).filter((s) => s.endsWith("?")); return { id: q.id, ask: ask[0] ?? q.question, why: q.why, kind: q.kind, options: q.options ?? [], affects: q.affects ?? [] }; });
+  // The whole question is shown (2026-11-27): cutting it to its last sentence dropped the context that said what was asked.
+  const questions = qs.map((q) => questionView(q as any));
 
   // ---- hero: content.firm.hero, else the site's og image, else the typographic card
   // A person never gets an unchecked image: firm.hero already follows the identity rule; the og fallback must pass judgeHero.

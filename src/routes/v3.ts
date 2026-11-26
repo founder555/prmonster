@@ -11,6 +11,11 @@ import type { Env } from "../env";
 import { authorizeScan, accessFor, type Authorized } from "./api";
 import { briefView } from "./brief10";
 import { setRuntimeEnv } from "../inngest/client";
+import { scanEta } from "../lib/eta";
+import { maskEmail, resendReadyEmail, sendReadyEmail } from "../lib/notify";
+import { currentUser, validEmail } from "../lib/auth";
+import { Db, audit } from "../lib/db";
+import { sha256Hex } from "../lib/crypto";
 
 export const v3 = new Hono<{ Bindings: Env }>();
 // Bindings for code shared with the Inngest functions (the Place Bank match reads its flags from them).
@@ -145,8 +150,10 @@ v3.get("/scans/:id", async (c) => {
     a.db.select<Any>("opportunities", `scan_id=eq.${id}&select=id,name,url,created_at&order=created_at.asc&limit=20`),
     a.db.select<Any>("briefs", `scan_id=eq.${id}&select=content,created_at&order=version.desc&limit=1`), // also while a rescore runs, so a firm brief stays reachable
     accessFor(c, a),
-    a.db.select<Any>("scan_files", `scan_id=eq.${id}&select=name,state,family&order=created_at.asc&limit=5`).catch(() => [] as Any[]),
+    a.db.select<Any>("scan_files", `scan_id=eq.${id}&question_id=is.null&select=name,state,family&order=created_at.asc&limit=5`).catch(() => [] as Any[]),
   ]);
+  // Pinned status (2026-11-27): a measured estimate from recent scans and whether an email is waiting for this brief.
+  const [eta, nrow] = await Promise.all([scanEta(a.db), a.db.select<Any>("scans", `id=eq.${id}&select=notify_email,notify_sent_at`).catch(() => [] as Any[])]);
   const st = a.scan.state;
   const stage = stageOf(st, events);
   const candEv = st === "awaiting_information" ? [...events].reverse().find((e) => e.stage === "identity_candidates") : null;
@@ -172,7 +179,8 @@ v3.get("/scans/:id", async (c) => {
     files: files.map((f: Any) => ({ name: clip(f.name, 120), state: f.state, kind: f.family })),
     feed: buildFeed(a.scan, events, ev, opps, t?.url ?? null),
     found: ev.filter((e) => (e.kind === "fact" || e.kind === "quote") && e.entity_match === "matched").length,
-    brief,
+    brief, eta, now: new Date().toISOString(),
+    notify: nrow[0]?.notify_email ? { email: maskEmail(nrow[0].notify_email), sent: !!nrow[0].notify_sent_at } : null,
   }, 200, PRIVATE);
 });
 
@@ -182,4 +190,43 @@ v3.get("/scans/:id/brief", async (c) => {
   const v = await accessFor(c, a);
   if (v.access === "anon") return c.json({ error: "locked", viewer: { signed_in: v.signedIn, claimed: v.claimed } }, 403, PRIVATE);
   return c.json(await briefView(a.db, a.scan, v.access), 200, PRIVATE);
+});
+
+/** "Email me when it's ready": stores one address on the scan (capability token or owner). If the brief is already done, sends now. */
+v3.post("/scans/:id/notify", async (c) => {
+  const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `notify:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const { email } = await c.req.json<{ email?: string }>().catch(() => ({ email: undefined }));
+  if (!validEmail(email)) return c.json({ error: "email_invalid" }, 400, PRIVATE);
+  const e = email.trim().toLowerCase();
+  // One email per scan: a second request before sending replaces the address; after sending it is refused.
+  const r = await a.db.update<Any>("scans", `id=eq.${a.scan.id}&notify_sent_at=is.null`, { notify_email: e, notify_requested_at: new Date().toISOString() });
+  if (!r.length) return c.json({ error: "already_sent" }, 409, PRIVATE);
+  const st = a.scan.state; let sent = false;
+  if (st === "succeeded" || st === "partial") sent = (await sendReadyEmail(c.env, a.db, a.scan.id, new URL(c.req.url).origin)).sent;
+  return c.json({ ok: true, email: maskEmail(e), sent }, 200, PRIVATE);
+});
+/** An expired link from the ready email: the nonce in its redirect proves it came from that email, so a fresh one goes to the same address. */
+v3.post("/scans/:id/notify/resend", async (c) => {
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `notify-resend:${id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const { n } = await c.req.json<{ n?: string }>().catch(() => ({ n: undefined }));
+  if (!n || !/^[0-9a-f]{64}$/.test(n)) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const r = await resendReadyEmail(c.env, new Db(c.env), id, n, new URL(c.req.url).origin);
+  return r.sent ? c.json({ ok: true }, 200, PRIVATE) : c.json({ error: r.reason }, r.reason === "not_found" ? 404 : 502, PRIVATE);
+});
+/** After the magic link from the ready email: the signed-in user whose email asked for it, holding the nonce, owns the scan. */
+v3.post("/scans/:id/notify/claim", async (c) => {
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
+  const { n } = await c.req.json<{ n?: string }>().catch(() => ({ n: undefined }));
+  if (!n || !/^[0-9a-f]{64}$/.test(n)) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const db = new Db(c.env);
+  const [s] = await db.select<Any>("scans", `id=eq.${id}&select=id,owner_user_id,notify_email,notify_claim_hash`);
+  if (!s || !s.notify_claim_hash || s.notify_claim_hash !== (await sha256Hex(n)) || String(s.notify_email ?? "").toLowerCase() !== u.email) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (s.owner_user_id && s.owner_user_id !== u.id) return c.json({ error: "claimed_by_other" }, 409, PRIVATE);
+  if (!s.owner_user_id) await db.update("scans", `id=eq.${id}&owner_user_id=is.null`, { owner_user_id: u.id, claimed_at: new Date().toISOString() });
+  await audit(db, { actor: `user:${u.id}`, action: "scan.claimed_via_notify", entity: "scan", entity_id: id, scan_id: id });
+  return c.json({ ok: true, brief_url: `/v3/brief/${id}` }, 200, PRIVATE);
 });

@@ -32,6 +32,8 @@ import ct from "countries-and-timezones";
 import { countryZone } from "../lib/locate";
 import { BudgetGuard } from "../lib/budget";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
+import { cleanAnswer, type AnswerType } from "../agents/firm/questions";
+import { loadRescore } from "./rescore";
 
 type C = Context<{ Bindings: Env }>;
 export const api = new Hono<{ Bindings: Env }>();
@@ -428,21 +430,60 @@ api.get("/scans/:id/team", async (c) => {
 /** Questions only the customer can answer. Answering reruns the relevant work and rescores the brief. */
 api.get("/scans/:id/questions", async (c) => {
   const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const qs = await a.db.select<any>("customer_questions", `scan_id=eq.${a.scan.id}&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=10`);
+  const qs = await a.db.select<any>("customer_questions", `scan_id=eq.${a.scan.id}&select=id,question,why,kind,options,affects,state,answer,example,answer_type,unit,check_id,answer_file_id&order=created_at.asc&limit=10`);
   return c.json({ questions: qs }, 200, PRIVATE);
 });
 api.post("/scans/:id/answers", async (c) => {
   const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
-  let body: { answers?: { id?: string; answer?: string }[] }; try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
-  const list = (body.answers ?? []).filter((x) => /^[0-9a-f-]{36}$/.test(String(x.id)) && String(x.answer ?? "").trim().length >= 1).slice(0, 6);
+  // JSON {answers:[{id, answer}]}, or multipart (2026-11-27): field 'answers' (that JSON) plus 'file:<question id>' uploads for
+  // questions that ask for proof or a photo. Files go through the scan upload pipeline: sniffed, 25 MB, private bucket.
+  let list: { id?: string; answer?: string }[] = []; const files = new Map<string, { buf: Uint8Array; name: string; sn: Sniffed; sha: string }>();
+  if ((c.req.header("content-type") ?? "").startsWith("multipart/form-data")) {
+    const len = Number(c.req.header("content-length") ?? 0); if (len > 2 * MAX_FILE_BYTES + 64 * 1024) return c.json({ error: "file_too_large", detail: "Files can be up to 25 MB each." }, 413, PRIVATE);
+    let form: Record<string, unknown>; try { form = await c.req.parseBody(); } catch { return c.json({ error: "multipart_invalid" }, 400, PRIVATE); }
+    try { list = JSON.parse(String(form["answers"] ?? "[]")).answers ?? JSON.parse(String(form["answers"] ?? "[]")); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
+    for (const [k, v] of Object.entries(form)) {
+      const qid = k.startsWith("file:") ? k.slice(5) : ""; if (!/^[0-9a-f-]{36}$/.test(qid) || !(v instanceof File) || files.size >= 2) continue;
+      const buf = new Uint8Array(await v.arrayBuffer()); const name = String(v.name || "file").replace(/[\u0000-\u001f<>]/g, "").slice(-200) || "file";
+      const sn = await sniffFile(buf, name, v.type);
+      if (!sn.ok) return c.json({ error: sn.error, detail: sn.detail, question_id: qid }, sn.error === "file_too_large" ? 413 : 415, PRIVATE);
+      files.set(qid, { buf, name, sn, sha: await sha256(buf) });
+    }
+  } else {
+    let body: { answers?: { id?: string; answer?: string }[] }; try { body = await c.req.json(); } catch { return c.json({ error: "json_required" }, 400, PRIVATE); }
+    list = body.answers ?? [];
+  }
+  if (!Array.isArray(list)) list = [];
+  for (const qid of files.keys()) if (!list.some((x) => x.id === qid)) list.push({ id: qid, answer: "" });
+  list = list.filter((x) => /^[0-9a-f-]{36}$/.test(String(x.id)) && (String(x.answer ?? "").trim().length >= 1 || files.has(String(x.id)))).slice(0, 6);
   if (!list.length) return c.json({ error: "no_answers" }, 400, PRIVATE);
+  const open = await a.db.select<{ id: string; answer_type: string | null; unit: string | null; kind: string }>("customer_questions", `scan_id=eq.${a.scan.id}&state=eq.open&select=id,answer_type,unit,kind`);
   let n = 0;
-  for (const x of list) { const r = await a.db.update<any>("customer_questions", `id=eq.${x.id}&scan_id=eq.${a.scan.id}&state=eq.open`,
-    { answer: String(x.answer).trim().slice(0, 1000), answered_at: new Date().toISOString(), state: "answered" }); n += r.length; }
+  for (const x of list) {
+    const q = open.find((o) => o.id === x.id); if (!q) continue;
+    let fileId: string | null = null; const f = files.get(q.id); let text = cleanAnswer((q.answer_type ?? (q.kind === "link" ? "url" : q.kind)) as AnswerType, String(x.answer ?? ""), q.unit);
+    if (f) {
+      try { fileId = crypto.randomUUID(); const path = `${a.scan.id}/answers/${fileId}-${safeName(f.name)}`;
+        await putUpload(c.env, path, f.buf, f.sn.mime);
+        await a.db.insert("scan_files", { id: fileId, scan_id: a.scan.id, question_id: q.id, name: f.name, ext: f.sn.ext, declared_mime: null, sniffed_mime: f.sn.sniffed, family: f.sn.family,
+          size_bytes: f.buf.byteLength, sha256: f.sha, storage_path: path, state: "uploaded" });
+      } catch (e) { console.error("answer_file_store_failed", String(e).slice(0, 200)); return c.json({ error: "file_store_failed", question_id: q.id }, 502, PRIVATE); }
+      text = [text, `File: ${f.name}`].filter(Boolean).join(" ");
+    }
+    const r = await a.db.update<any>("customer_questions", `id=eq.${q.id}&scan_id=eq.${a.scan.id}&state=eq.open`,
+      { answer: text.slice(0, 1000), answered_at: new Date().toISOString(), state: "answered", ...(fileId ? { answer_file_id: fileId } : {}) });
+    n += r.length;
+  }
   if (!n) return c.json({ error: "nothing_open" }, 409, PRIVATE);
   if (!inngestReady(c.env)) return c.json({ error: "durable_engine_not_connected" }, 503, PRIVATE);
   await inngest.send({ name: EVENTS.answersProvided, data: { scan_id: a.scan.id } });
-  return c.json({ ok: true, answered: n, rescoring: true }, 202, PRIVATE);
+  return c.json({ ok: true, answered: n, files: files.size, rescoring: true }, 202, PRIVATE);
+});
+/** What the rescore after answers is doing right now, from the rows it writes (rescore.ts). The brief page polls it. */
+api.get("/scans/:id/rescore", async (c) => {
+  const a = await authorizeScan(c, c.req.param("id")) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if ((await accessFor(c, a)).access === "anon") return c.json({ error: "save_required" }, 403, PRIVATE);
+  return c.json(await loadRescore(a.db, a.scan.id), 200, PRIVATE);
 });
 
 /** Operator: grow the Place Bank now, and read its size. */

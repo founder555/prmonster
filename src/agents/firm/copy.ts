@@ -1,3 +1,4 @@
+import { questionProblems } from "./questions";
 import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import { retext } from "retext";
 import retextSimplify from "retext-simplify";
@@ -144,7 +145,7 @@ export async function runCopyDesk(db: Db, llm: Llm, scanId: string, briefId: str
   const [scanRow] = await db.select<{ country: string | null; timezone: string | null }>("scans", `id=eq.${scanId}&select=country,timezone`);
   const clk = clock(new Date(), scanRow?.country, scanRow?.timezone);
   // Questions and their reasons are checked against today: a rewrite that breaks a date is never kept.
-  const dateIssues = (p: Piece, text: string) => (p.id.startsWith("q.") ? dateProblems(text, clk).map((x) => `adds a date problem: ${x}`) : []);
+  const dateIssues = (p: Piece, text: string) => (p.id.startsWith("q.") ? [...dateProblems(text, clk).map((x) => `adds a date problem: ${x}`), ...(/^q\.\d+\.question$/.test(p.id) ? questionProblems(text) : [])] : []);
   const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: scanId, agent: "copy_desk", role: "copy_chief", goal: `Copy-edit brief v${b.version}: ${pieces.length} pieces of customer copy into newsroom style.`,
     context: { brief_id: briefId }, round: 10, created_by: "system", max_turns: opts.maxPasses ?? 3 });
   const task: TaskRow = { id: t.id, scan_id: scanId, agent: "copy_desk", role: "copy_chief", goal: "copy edit", context: {}, round: 10, max_turns: opts.maxPasses ?? 3, created_by: "system" };

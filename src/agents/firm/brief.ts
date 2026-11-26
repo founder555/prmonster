@@ -109,7 +109,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
     if (dom && seenPlace.has(k) && p.category !== "journalist") return false; seenPlace.add(k); return true;
   }).map((p: any) => ({ ...p, how_to: p.how_to ? String(p.how_to).replace(firstPerson, "$1").trim() : p.how_to, fit_reason: p.fit_reason ? String(p.fit_reason).replace(firstPerson, "$1").trim() : p.fit_reason }));
   const bank = await matchBank(db, ctx.profile);
-  const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=neq.expired&select=id,question,why,kind,options,affects,state,answer&order=created_at.asc&limit=8`);
+  const questions = await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=neq.expired&select=id,question,why,kind,options,affects,state,answer,example,answer_type,unit,check_id&order=created_at.asc&limit=8`);
   const board = await db.select<any>("agent_messages", `scan_id=eq.${scanId}&kind=in.(objection,question,finding)&select=from_agent,kind,body&order=id.desc&limit=25`);
   const tasks = await db.select<any>("agent_tasks", `scan_id=eq.${scanId}&select=agent,state,turns,round,result&limit=100`);
   const steps = await db.select<{ id: number }>("agent_steps", `scan_id=eq.${scanId}&select=id&limit=5000`);
@@ -152,7 +152,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
     hero: heroPick.hero, hero_candidates: heroPick.candidates, hero_needs_confirmation: heroPick.needs_confirmation,
     score: { total: score.total, method: score.method, checks_run: score.checks_run, dimensions: score.dimensions,
       note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
-    questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer })),
+    questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer, example: q.example ?? null, answer_type: q.answer_type ?? null, unit: q.unit ?? null, check_id: q.check_id ?? null })),
     stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
     places: { matched_total: shownPlaces.length + bankExtra.length + bank.locked.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type), ...bank.locked.map((b) => b.category ?? b.channel_type)]),
       team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },

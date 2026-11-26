@@ -24,9 +24,10 @@ import { detectCountry, type LocSource } from "../lib/locate";
 import { extractFile, getUpload, mimeFor } from "../lib/files";
 import { reverseImageSearch, signedUploadUrl } from "../lib/reverse";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
-import { loadProposal, proposeFallback, saveProposal, fileTexts, type SubjectOption } from "../agents/firm/document";
+import { answerFileFacts, loadProposal, proposeFallback, saveProposal, fileTexts, type SubjectOption } from "../agents/firm/document";
 import { storeImage } from "../agents/firm/profiles";
 import { imageSize } from "image-size";
+import { sendReadyEmail } from "../lib/notify";
 
 /**
  * The agent firm on Inngest. agentRun runs ONE agent task on AgentKit (durable inference and tool steps). firmScan is the
@@ -513,6 +514,9 @@ export const firmScan = inngest.createFunction(
       await scanEvent(db, scanId, "result", "result", "Results ready", { brief_id: brief.briefId, brief_state: brief.state, score: brief.score, places: brief.places });
       await setState(db, scanId, brief.state === "complete" ? "succeeded" : "partial", "Results ready", { lease_owner: null, lease_until: null });
       await audit(db, { actor: "role:chief_of_staff", action: "scan.completed", entity: "scan", entity_id: scanId, scan_id: scanId, trace_id: intake.traceId, detail: { engine: "firm", score: brief.score, places: brief.places } }); });
+    // "Email me when it's ready": one email with a sign-in link that opens the brief (lib/notify.ts). Never fails the scan.
+    await step.run("notify", async () => { const { db, env } = deps("exa:free_scan", scanId);
+      try { return await sendReadyEmail(env, db, scanId); } catch (e) { console.error("notify_failed", String(e).slice(0, 200)); return { sent: false, reason: "error" }; } });
     return { scanId, brief };
   },
 );
@@ -541,11 +545,38 @@ export const firmRescore = inngest.createFunction(
       return { content: b?.content ?? null, answers: fresh.map((q: any) => `Q: ${q.question}\nA: ${q.answer}`).join("\n\n"), subjectId: scan?.subject_id, input: scan?.input_normalized, confirmed };
     });
     if (!ctx.content) return { missing: true };
+    // Files sent as answers (proof, a photo): read with the scan's own parsers, then the facts they state that bear on the
+    // question are filed as self-supplied (Story only, "From your file"). A photo of them is offered as the brief's picture.
+    const fileNotes = await step.run("answer-files", async () => {
+      const d = deps("exa:free_scan", scanId); const notes: string[] = [];
+      const rows = await d.db.select<any>("scan_files", `scan_id=eq.${scanId}&question_id=not.is.null&state=eq.uploaded&select=id,name,ext,family,storage_path,question_id&limit=6`).catch(() => [] as any[]);
+      for (const f of rows) {
+        await d.db.update("scan_files", `id=eq.${f.id}`, { state: "reading" });
+        let x; let buf: Uint8Array | null = null;
+        try { buf = await getUpload(d.env, f.storage_path); x = await extractFile(d.env, d.llm, d.daytona, { name: f.name, ext: f.ext, mime: mimeFor(f.ext), family: f.family }, buf); }
+        catch (e) { x = { ok: false, text: "", parser: f.family, pages: null, warnings: [], error: String(e).slice(0, 200), llm_calls: 0 }; }
+        await d.db.update("scan_files", `id=eq.${f.id}`, { state: x.ok ? "read" : "failed", parser: x.parser, pages: x.pages, extracted_chars: x.text.length, text: x.text, image_kind: x.image_kind ?? null,
+          warnings: x.warnings, error: x.error ?? null, read_at: new Date().toISOString() });
+        await scanEvent(d.db, scanId, x.ok ? "progress" : "warning", "reading", x.ok ? `Read ${f.name}` : `Couldn't read ${f.name}`, { file_id: f.id, question_id: f.question_id, parser: x.parser });
+        if (!x.ok) { notes.push(`The file ${f.name} could not be read.`); continue; }
+        const [q] = await d.db.select<any>("customer_questions", `id=eq.${f.question_id}&select=question`);
+        try { const r = await answerFileFacts(d.db, d.llm, scanId, ctx.subjectId ?? null, { id: f.id, name: f.name, text: x.text }, q?.question ?? "");
+          notes.push(`From the customer's file ${f.name} (their own claim, never independent proof): ${r.saved} facts filed.`); }
+        catch (e) { console.error("answer_file_facts_failed", String(e).slice(0, 200)); }
+        if (buf && f.family === "image" && ["jpg", "png", "webp"].includes(f.ext) && buf.byteLength <= 5 * 1024 * 1024 && ["photo_of_person", "group_photo", "artwork", "book_or_album_cover", "product_photo"].includes(String(x.image_kind))) {
+          try { const mime = f.ext === "png" ? "image/png" : f.ext === "webp" ? "image/webp" : "image/jpeg"; let dim: { width?: number; height?: number } = {}; try { dim = imageSize(buf); } catch { /* unknown */ }
+            const url = await storeImage(d.env, `${scanId}/answer-${f.id}.${f.ext}`, buf.slice().buffer as ArrayBuffer, mime);
+            await d.db.insert("hero_candidates", { scan_id: scanId, url, source_url: null, kind: "uploaded", match_basis: "user_uploaded", match_evidence: "From the file you gave us", confidence: 1, found_by: "customer", width: dim.width ?? null, height: dim.height ?? null }, { upsertOn: "scan_id,url", ignoreDuplicates: true });
+          } catch (e) { console.error("answer_hero_failed", String(e).slice(0, 160)); }
+        }
+      }
+      return notes;
+    });
     const profile: Profile = ctx.content.firm?.profile ?? { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: "" };
     const subject: any = { input: ctx.input, name: ctx.content.subject, subject_id: ctx.subjectId, ...(ctx.confirmed ? { anchor: ctx.confirmed.urls[0], anchors: ctx.confirmed.urls, aliases: ctx.confirmed.aliases, identity_confirmed: true, confirmed_identity: confirmedLine(ctx.confirmed) } : {}) };
     const label = `re${String((event as any).id ?? (event as any).ts ?? "x").replace(/[^a-z0-9]/gi, "").slice(-8)}-`;
     await teamPhase(step, scanId, subject, profile, { rounds: 1, label,
-      firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). Previous score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
+      firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). ${fileNotes.length ? `\n${fileNotes.join("\n")}` : ""}\nPrevious score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
     await reviewPhase(step, scanId, subject, profile, label);
     const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose"); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false, identity: subject.confirmed_identity ?? null }); });
     await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId, "compose");
