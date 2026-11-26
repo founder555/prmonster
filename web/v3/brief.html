@@ -439,10 +439,11 @@ function qinput(q) {
 function qcard(qs, cid) {
   var items = qs.map(function (q, i) {
     var t = q.answer_type || "text", chk = q.check ? q.check.label : "";
-    var why = q.why ? '<p class="qw s"><span class="w">Why we ask:</span> ' + esc(q.why) + (chk && q.why.toLowerCase().indexOf(chk.toLowerCase()) < 0 ? ' <span class="m">It counts toward \u201c' + esc(chk) + '\u201d.</span>' : "") + "</p>" : "";
+    // Why we ask stays a tooltip next to the question (Sam 2026-11-27 01:52: inline text made the card crowded).
+    var why = q.why ? ' <span class="s">' + tip("Why we ask", esc(q.why) + (chk && q.why.toLowerCase().indexOf(chk.toLowerCase()) < 0 ? " It counts toward \u201c" + esc(chk) + "\u201d." : ""), "why") + "</span>" : "";
     // Text is always allowed: a typed answer replaces the field for anyone who would rather write it.
     var alt = t !== "text" ? '<p class="qalt s"><button type="button" class="lnk qtx">' + (t === "file" ? "Describe it in words instead" : "Answer in words instead") + "</button></p>" : "";
-    return '<div class="qitem" data-i="' + i + '" data-id="' + esc(q.id) + '" data-type="' + esc(t) + '" data-aff="' + esc((q.affects || []).join(" ")) + '"' + (i ? " hidden" : "") + '><p class="qp">' + esc(q.ask) + "</p>" + why +
+    return '<div class="qitem" data-i="' + i + '" data-id="' + esc(q.id) + '" data-type="' + esc(t) + '" data-aff="' + esc((q.affects || []).join(" ")) + '"' + (i ? " hidden" : "") + '><p class="qp">' + esc(q.ask) + why + "</p>" +
       qinput(q) + (q.example && t !== "yes_no" && t !== "choice" ? '<p class="qe s">Example: ' + esc(q.example) + "</p>" : "") + alt + '<p class="qerr s" hidden></p></div>';
   }).join("");
   var bars = qs.map(function () { return "<i></i>"; }).join("");
