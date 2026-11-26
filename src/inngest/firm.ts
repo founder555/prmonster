@@ -14,6 +14,7 @@ import { classifySubject, composeBrief, type Profile } from "../agents/firm/brie
 import { computeScore } from "../agents/firm/score";
 import { runCopyDesk } from "../agents/firm/copy";
 import { heroDecision } from "../agents/firm/profiles";
+import { fitSweep, syncBriefPlaces } from "../agents/firm/fit";
 import { CONFIRMED, checkImages, findImages, DEFAULT_SOURCES, pictureScore, subjectTypeOf } from "../agents/firm/picture";
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
@@ -183,6 +184,9 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
     return [a, b];
   });
   await Promise.all([invoke(step, `${label}run-fact-checker`, fc), invoke(step, `${label}run-critic`, oc)]);
+  // Every place the critic left unrated gets a score and a reason from its page and the team's notes (fit.ts).
+  await step.run(`${label}fit-sweep`, async () => { const d = deps("exa:free_scan", scanId, "compose");
+    return fitSweep(d.db, d.llm, d.exa, scanId, subject?.name ?? "", profile).catch((e) => ({ error: String(e).slice(0, 200) })); });
   await interviewerPhase(step, scanId, subject, profile, label);
 }
 
@@ -704,4 +708,35 @@ export const firmRecompose = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose];
+/**
+ * Operator re-run of the Outlet-fit Critic on a finished scan (POST /api/ops/critic/:id): the critic agent (unless
+ * agent=0), then the fit sweep over every place still unrated, then the ratings are written onto the latest brief in place.
+ */
+export const fitRefresh = inngest.createFunction(
+  { id: "fit-refresh", name: "Critic re-run (ops)", retries: 1, concurrency: [{ limit: 2 }], timeouts: { finish: "40m" }, triggers: [{ event: "prmonster/fit.refresh" }] },
+  async ({ event, step }) => {
+    const scanId = String((event.data as any).scan_id); const withAgent = (event.data as any).agent !== false;
+    const ctx = await step.run("load", async () => { const { db } = deps("exa:free_scan", scanId);
+      const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=content&order=version.desc&limit=1`);
+      const [sc] = await db.select<any>("scans", `id=eq.${scanId}&select=input_normalized,subject_id`);
+      const team = (b?.content?.firm?.places?.team ?? []) as any[];
+      const ops = await db.select<any>("opportunities", `scan_id=eq.${scanId}&select=id,fit_score,readiness&limit=300`);
+      return { subject: { input: sc?.input_normalized, name: b?.content?.subject, subject_id: sc?.subject_id }, profile: b?.content?.firm?.profile as Profile,
+        before: { brief_places: team.length, brief_null: team.filter((p) => p.fit_score == null).length, open_places: ops.filter((o: any) => o.readiness !== "ineligible").length, open_null: ops.filter((o: any) => o.readiness !== "ineligible" && o.fit_score == null).length } }; });
+    if (!ctx.profile) return { error: "not_a_firm_brief" };
+    if (withAgent) {
+      const oc = await step.run("critic-task", async () => { const { db } = deps("exa:free_scan", scanId);
+        const pl = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,name,url,category,fit_reason,how_to,fees,deadline_at&limit=150`);
+        return newTask(db, scanId, "outlet_fit_critic", "Rate every proposed place for this subject. Keep only real fits.", 9, "system",
+          pl.map((p: any) => `${p.id} | ${p.category} | ${p.name} | ${p.url} | why: ${String(p.fit_reason ?? "").slice(0, 200)} | how: ${String(p.how_to ?? "").slice(0, 160)} | cost: ${p.fees ?? "?"} | deadline: ${p.deadline_at?.slice(0, 10) ?? "?"}`).join("\n"), { ...ctx.subject, profile: ctx.profile }); });
+      await invoke(step, "run-critic", oc);
+    }
+    const afterAgent = await step.run("after-agent", async () => { const { db } = deps("exa:free_scan", scanId);
+      const ops = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,fit_score&limit=300`); return { open_places: ops.length, open_null: ops.filter((o: any) => o.fit_score == null).length }; });
+    const sweep = await step.run("fit-sweep", async () => { const d = deps("exa:free_scan", scanId, "compose"); return fitSweep(d.db, d.llm, d.exa, scanId, ctx.subject.name ?? "", ctx.profile); });
+    const brief = await step.run("sync-brief", async () => { const { db } = deps("exa:free_scan", scanId); return syncBriefPlaces(db, scanId); });
+    return { before: ctx.before, after_agent: afterAgent, sweep, brief };
+  },
+);
+
+export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh];

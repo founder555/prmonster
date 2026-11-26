@@ -448,6 +448,18 @@ api.post("/ops/harvest", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const cells = Number(c.req.query("cells") ?? 2); const count = Number(c.req.query("count") ?? 100);
   const ids = (c.req.query("cell_ids") ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]+:[a-z_]+$/.test(x));
+  if (c.req.query("mode") === "agent") {
+    // Agent batch: one place_harvester task per cell (Exa search + contents through the exa:harvest pool), beside the Websets path.
+    const db = new Db(c.env); const n = Math.max(1, Math.min(4, cells || 1));
+    const rows = await db.select<{ id: string; segment: string; category: string }>("harvest_cells", ids.length ? `id=in.(${ids.map((x) => `"${x}"`).join(",")})&select=id,segment,category` : `select=id,segment,category&order=priority.asc,places_found.asc&limit=${n}`);
+    const tasks: string[] = [];
+    for (const cell of rows.slice(0, n)) {
+      const [t] = await db.insert<{ id: string }>("agent_tasks", { scan_id: null, agent: "place_harvester", role: "matcher", round: 1, created_by: "system", max_turns: 10, cell_id: cell.id,
+        goal: `Harvest every place in category "${cell.category}" that accepts submissions from "${cell.segment}" subjects, worldwide and by region.`, context: { subject: { segment: cell.segment, category: cell.category }, extra: null } });
+      await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } }); tasks.push(t.id);
+    }
+    return c.json({ ok: true, mode: "agent", cells: rows.slice(0, n).map((r) => r.id), tasks }, 202, PRIVATE);
+  }
   await inngest.send({ name: EVENTS.harvestRequested, data: { cells, count, ...(ids.length ? { cell_ids: ids } : {}) } });
   return c.json({ ok: true, cells, count, cell_ids: ids }, 202, PRIVATE);
 });
@@ -486,6 +498,14 @@ api.post("/ops/profiles/:id", async (c) => {
     goal: `Find ${b.content.subject} (${profile.one_line}) on every public platform. Segments: ${(profile.segments ?? []).join(", ")}. Regions: ${(profile.regions ?? []).join(", ")}.`, context: { subject, extra: null } });
   await inngest.send({ name: EVENTS.agentRun, data: { task_id: t.id } });
   return c.json({ ok: true, task_id: t.id, hero }, 202, PRIVATE);
+});
+
+/** Operator: re-run the Outlet-fit Critic (agent + fit sweep) on a finished firm scan; ratings land on the latest brief in place. ?agent=0 skips the agent. */
+api.post("/ops/critic/:id", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  await inngest.send({ name: "prmonster/fit.refresh", data: { scan_id: id, agent: c.req.query("agent") !== "0" } });
+  return c.json({ ok: true, scan_id: id }, 202, PRIVATE);
 });
 
 /** Operator: re-run the Picture desk on a finished firm scan; the hero is re-derived on the latest brief in place (no text change). */

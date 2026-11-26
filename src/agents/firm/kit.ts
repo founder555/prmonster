@@ -13,6 +13,8 @@ import { boardLines, closeTask, deskFor, executeTool, logStep, openTask, toolDoc
  * history and durable inference steps; our tools wrap the domain rules in runtime.ts.
  */
 export interface FirmState { pages: ToolCtx["pages"]; done: boolean; summary: string | null; calls: number; iter: number;
+  /** finish's structured result, the closing pass (router-forced finish), and how the task ended. */
+  result: FinishResult | null; closing: string | null; tally: Record<string, number>;
   /** StaRouter inferences gated so far, tokens not yet written, and why the meter stopped us (if it did). */
   infer: number; pend: { p: number; c: number }; tokens: { p: number; c: number }; windDown: boolean; capped: string | null }
 
@@ -48,13 +50,43 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
   record_file_fact: z.object({ file_id: z.string().optional(), type: z.enum(["identity", "person", "work", "metric", "validation", "timely", "presence"]), passage: z.string().describe("exact text copied from the file"), claim: z.string() }),
   propose_subjects: z.object({ file_type: z.enum(FILE_TYPES), obvious: z.boolean(), reason: z.string(), ignored: z.array(z.string()).optional(),
     options: z.array(z.object({ kind: z.enum(SUBJECT_KINDS), name: z.string(), line: z.string(), evidence: z.string().describe("exact quote from the file"), query: z.string(), urls: z.array(z.string()).optional(), names: z.array(z.string()).optional() })).min(1).max(5) }),
-  finish: z.object({ summary: z.string() }),
+  finish: z.object({ summary: z.string().describe("what you found and what is still unknown, in a few sentences"),
+    status: z.enum(["complete", "partial"]).optional().describe("partial if work you were asked to do is left undone"),
+    found: z.array(z.string()).max(12).optional().describe("the main results, one short line each (ids or names where you have them)"),
+    open: z.array(z.string()).max(8).optional().describe("what is still unknown or left to do") }),
 };
+
+export interface FinishResult { summary: string; status: "complete" | "partial"; found: string[]; open: string[]; ended_by: "finish" | "closing_step" | "step_limit" | "model_cap" }
+/** finish arguments as stored in agent_tasks.result (and returned by the task). */
+export function finishResult(args: any, endedBy: FinishResult["ended_by"]): FinishResult {
+  const list = (x: unknown, n: number) => (Array.isArray(x) ? x : []).map((v) => String(v ?? "").trim().slice(0, 300)).filter(Boolean).slice(0, n);
+  return { summary: String(args?.summary ?? "").slice(0, 2000), status: args?.status === "partial" || endedBy !== "finish" ? "partial" : "complete", found: list(args?.found, 12), open: list(args?.open, 8), ended_by: endedBy };
+}
+/** The structured partial result when a task ends without finish (closing step refused or the model cap stopped it). */
+export function partialResult(tally: Record<string, number>, lastText: string | null, endedBy: "step_limit" | "model_cap", maxTurns: number): FinishResult {
+  const did = Object.entries(tally).filter(([t]) => t !== "finish").map(([t, n]) => `${n} ${t}`).join(", ");
+  const head = endedBy === "model_cap" ? "Stopped at the model-call limit before calling finish." : `Stopped at the step limit (${maxTurns} steps) before calling finish.`;
+  return { summary: `${head}${did ? ` Did: ${did}.` : ""}${lastText ? ` Last note: ${lastText.slice(0, 600)}` : ""} What was recorded is on the board.`, status: "partial",
+    found: Object.entries(tally).filter(([t]) => /^(record_|propose_|rate_place|verdict|add_to_bank|ask_customer|delegate)/.test(t)).map(([t, n]) => `${n} x ${t}`), open: ["task ended before the agent summarised it"], ended_by: endedBy };
+}
+/**
+ * The network's router (AgentKit's code router). The working agent runs while it calls tools and has steps left; once its
+ * budget is spent, or it answers in plain text without a tool call, the router hands one closing step to the same agent
+ * restricted to finish (tool_choice finish), so every task ends with a structured result. Nothing runs after that.
+ */
+export function routeNext(d: Pick<FirmState, "done" | "closing">, callCount: number, maxTurns: number, last: { toolCalls?: unknown[] } | undefined): "work" | "close" | "stop" {
+  if (d.done || d.closing) return "stop";
+  if (callCount >= maxTurns) return "close";
+  if (callCount > 0 && last && !(last.toolCalls?.length)) return "close";
+  return "work";
+}
 
 /** StaRouter is the only LLM layer; AgentKit talks to it through its OpenAI-compatible adapter. */
 export function firmModel(env: Env, alias: string) {
   return openai({ model: alias, apiKey: env.STAROUTER_API_KEY, baseUrl: (env.STAROUTER_BASE_URL || "https://starouter.lovable.app/api/public/v1").replace(/\/?$/, "/"),
-    defaultParameters: { max_completion_tokens: 3000 } as any });
+    // AgentKit's OpenAI adapter sends parallel_tool_calls:false; routes that honour it allowed one tool per step, so the
+    // critic and the interviewer spent their whole budget one call at a time and never reached finish. Defaults merge last.
+    defaultParameters: { max_completion_tokens: 3000, parallel_tool_calls: true } as any });
 }
 
 /** Runs one agent task to completion inside the calling Inngest function. */
@@ -67,7 +99,8 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
     handler: async (args: any, { network, step: st }: Tool.Options<FirmState>) => {
       const state = network!.state.data;
       state.calls++;
-      if (name === "finish") { state.done = true; state.summary = String(args.summary ?? "").slice(0, 2000); }
+      state.tally[name] = (state.tally[name] ?? 0) + 1;
+      if (name === "finish") { state.done = true; state.result = finishResult(args, state.closing ? "closing_step" : "finish"); state.summary = state.result.summary; }
       // Side effects run once inside a durable step; page text comes back so the state can be rebuilt on replay.
       const r = await (st ?? step).run(`${name}-${state.calls}`, async () => {
         const ctx: ToolCtx = { pages: { ...state.pages }, deskJobId, turn: state.iter, calls: state.calls };
@@ -82,22 +115,22 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
       return r.out;
     },
   }));
-  const agent = createAgent<FirmState>({
-    name: def.id, description: def.title, tools,
-    system: async ({ network }) => {
+  const system = async ({ network }: { network?: any }) => {
       // The customer's own date and time zone (scan country); agents that write to the customer get the full date block.
       if (country === undefined) { try { const [sc] = await deps.db.select<{ country: string | null; timezone: string | null }>("scans", `id=eq.${task.scan_id}&select=country,timezone`); country = sc?.country ?? null; zone = sc?.timezone ?? null; } catch { country = null; } }
       const clk = clock(new Date(), country, zone);
       const dates = def.tools.includes("ask_customer") ? dateBlock(clk) : todayLine(clk);
       const board = await boardLines(deps.db, task.scan_id, 30);
       const it = network?.state.data.iter ?? 0;
-      return `${systemPrompt(def)}\n\n${dates}\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\nStep ${it + 1} of ${task.max_turns}.${it + 1 >= task.max_turns || network?.state.data.windDown ? " This is your LAST step: record what matters and call finish." : ""}`;
-    },
-    model: firmModel(env, def.alias),
-    // AgentKit sends inference through step.ai.infer (the Inngest executor makes the HTTP call), so the count and cap
-    // live here: a memoized gate step before every inference, and token usage read from the raw response after it.
-    lifecycle: {
-      onStart: async ({ network, prompt, history: h }) => {
+      return `${systemPrompt(def)}\n\n${dates}\nSUBJECT: ${JSON.stringify(task.context?.subject ?? {})}\nYOUR TASK (round ${task.round}, from ${task.created_by}): ${task.goal}\n${task.context?.extra ? `CONTEXT:\n${String(task.context.extra).slice(0, 9000)}\n` : ""}BOARD (latest):\n${board}\n${stepLine(it, task.max_turns, !!network?.state.data.windDown, network?.state.data.closing ?? null)}`;
+  };
+  const stepLine = (it: number, max: number, windDown: boolean, closing: string | null) => closing
+    ? `CLOSING STEP: ${closing === "step_limit" ? "your step budget is used up" : "you answered without calling a tool"}. Call finish now and nothing else: summary, status (partial if work you were asked to do is left), found (the main results, one line each), open (what is still unknown).`
+    : `Step ${it + 1} of ${max} (${max - it - 1} left after this one). You may call several tools in one step, including finish together with your last record calls.${it + 1 >= max || windDown ? " This is your LAST working step: record what matters and call finish in this same step." : ""}`;
+  // AgentKit sends inference through step.ai.infer (the Inngest executor makes the HTTP call), so the count and cap
+  // live here: a memoized gate step before every inference, and token usage read from the raw response after it.
+  const lifecycle: any = {
+      onStart: async ({ network, prompt, history: h }: any) => {
         const history = h ?? [];
         const st = network!.state.data; st.infer++;
         const pend = st.pend; st.pend = { p: 0, c: 0 };
@@ -113,25 +146,39 @@ export async function runAgentTask(task: TaskRow, deps: RuntimeDeps, env: Env, s
         const p2 = prompt.map((m: any, i: number) => (i === 0 && m.type === "text" && m.role === "system" && typeof m.content === "string" ? { ...m, content: m.content + note } : m));
         return { prompt: p2 as any, history, stop: false };
       },
-      onResponse: async ({ network, result }) => {
+      onResponse: async ({ network, result }: any) => {
         const st = network!.state.data; const u = usageOf(result.raw);
         st.pend = { p: st.pend.p + u.prompt, c: st.pend.c + u.completion }; st.tokens = { p: st.tokens.p + u.prompt, c: st.tokens.c + u.completion };
         return result;
       },
-    },
-  });
+    };
+  const agent = createAgent<FirmState>({ name: def.id, description: def.title, tools, system, model: firmModel(env, def.alias), lifecycle });
+  // The closing step: the same agent, prompt and history, but only finish and tool_choice forcing it (AgentKit routing).
+  const closer = createAgent<FirmState>({ name: `${def.id}_close`, description: `${def.title} (closing)`, tools: tools.filter((t) => t.name === "finish"), tool_choice: "finish", system,
+    model: firmModel(env, def.alias), lifecycle });
   const meter = new LlmMeter(deps.db, task.scan_id, task.scan_id ? "agent" : "other");
-  const state = createState<FirmState>({ pages: {}, done: false, summary: null, calls: 0, iter: 0, infer: 0, pend: { p: 0, c: 0 }, tokens: { p: 0, c: 0 }, windDown: false, capped: null });
+  const state = createState<FirmState>({ pages: {}, done: false, summary: null, calls: 0, iter: 0, infer: 0, pend: { p: 0, c: 0 }, tokens: { p: 0, c: 0 }, windDown: false, capped: null,
+    result: null, closing: null, tally: {} });
   const network = createNetwork<FirmState>({
-    name: `${def.id}-${task.id.slice(0, 8)}`, agents: [agent], defaultModel: firmModel(env, def.alias), maxIter: task.max_turns, defaultState: state,
-    router: ({ network: n, callCount }) => { n.state.data.iter = callCount; return n.state.data.done || callCount >= task.max_turns ? undefined : agent; },
+    name: `${def.id}-${task.id.slice(0, 8)}`, agents: [agent, closer], defaultModel: firmModel(env, def.alias), maxIter: task.max_turns + 1, defaultState: state,
+    router: ({ network: n, callCount, lastResult }) => {
+      const d = n.state.data; d.iter = callCount;
+      const next = routeNext(d, callCount, task.max_turns, lastResult);
+      if (next === "close") { d.closing = callCount >= task.max_turns ? "step_limit" : "no_tool_call"; return closer; }
+      return next === "work" ? agent : undefined;
+    },
   });
   // network.run() works on its own NetworkRun copy of the state: read the summary, turns and token counts from that run.
   const run: any = await network.run(`Begin: ${task.goal}`);
   const st = (run?.state ?? network.state) as typeof network.state;
-  const data = st.data; data.iter = Math.max(data.iter, (st as any).results?.length ?? 0);
-  const summary = data.summary ?? "Stopped at the step limit before calling finish.";
+  const data = st.data; const results: any[] = (st as any).results ?? [];
+  // Turns = model steps the network actually ran (the router's call count, or the results it kept).
+  data.iter = Math.max(data.iter, results.length);
+  const lastText = [...results].reverse().flatMap((r) => [...(r.output ?? [])].reverse()).find((m: any) => m.type === "text" && m.role === "assistant" && typeof m.content === "string" && m.content.trim())?.content ?? null;
+  const result: FinishResult = data.result ?? partialResult(data.tally, lastText, data.capped ? "model_cap" : "step_limit", task.max_turns);
+  if (data.capped && data.summary && !data.result) result.summary = data.summary;
   const pend = data.pend; data.pend = { p: 0, c: 0 };
-  await step.run("close-task", async () => { await meter.tokens(pend.p, pend.c); return closeTask(task, deps.db, deskJobId, summary, data.iter, data.calls); });
-  return { summary, turns: data.iter, calls: data.calls, llm_calls: data.infer - (data.capped ? 1 : 0), prompt_tokens: data.tokens.p, completion_tokens: data.tokens.c, capped: data.capped };
+  const turns = data.iter;
+  await step.run("close-task", async () => { await meter.tokens(pend.p, pend.c); return closeTask(task, deps.db, deskJobId, result, turns, data.calls); });
+  return { summary: result.summary, status: result.status, ended_by: result.ended_by, turns, calls: data.calls, llm_calls: data.infer - (data.capped ? 1 : 0), prompt_tokens: data.tokens.p, completion_tokens: data.tokens.c, capped: data.capped };
 }

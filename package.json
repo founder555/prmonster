@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts"
+    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts"
   },
   "dependencies": {
     "@daytonaio/sdk": "^0.234.0",
