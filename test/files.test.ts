@@ -31,4 +31,11 @@ assert.ok(d.ignored.some((x) => x.startsWith("Totally Invented Corp")));
 // Links must be written in the file.
 const d2 = validateProposal({ file_type: "cv_resume", obvious: true, reason: "a CV", options: [{ kind: "person", name: "Samuel Adu-Berekorang", line: "", evidence: "", query: "", urls: ["stauniverse.tech", "https://evil.example.com"], names: [] }] }, [{ text: "Samuel Adu-Berekorang | stauniverse.tech | aloya.cy" }]);
 assert.deepEqual(d2.options[0].urls, ["https://stauniverse.tech"]); assert.equal(d2.obvious, true);
+// A photo with no name written in it: the description is never a subject.
+const ph = validateProposal({ file_type: "photo", obvious: true, reason: "x", options: [{ kind: "single_work", name: "A black-and-white photograph of a young man wearing glasses", line: "", evidence: "", query: "", urls: [], names: [] }] },
+  [{ text: "[Image: photo of person] A black-and-white photograph of a young man wearing glasses, smiling." }]);
+assert.equal(ph.options.length, 0);
+const sig = validateProposal({ file_type: "artwork", obvious: false, reason: "x", options: [{ kind: "person", name: "H. Saarinen-Moyo", line: "", evidence: "", query: "", urls: [], names: [] }] },
+  [{ text: "[Image: artwork] An abstract painting.\nText in the image:\nH. Saarinen-Moyo 2026\nNames written in it: H. Saarinen-Moyo" }]);
+assert.equal(sig.options.length, 1);
 console.log("files tests passed");

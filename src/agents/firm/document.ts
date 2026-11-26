@@ -39,6 +39,9 @@ function around(text: string, passage: string) {
 /** Validates the desk's proposal against the file text: quotes must be in the file, links must be written in it, injected subjects are dropped. */
 export function validateProposal(raw: any, files: { text: string | null }[]): DocumentRead {
   const all = files.map((f) => String(f.text ?? "")).join("\n\n"); const nall = norm(all);
+  // Images and scans arrive as "[Image: kind] description" plus what is written in them. A subject must be WRITTEN in the
+  // file: the vision model's description ("a photograph of a young man") is never a name to search for.
+  const written = norm(files.map((f) => { const t = String(f.text ?? ""); return /^\s*(--- Page \d+ ---\s*)?\[Image: /.test(t) ? t.split("\n").filter((l) => !/^\s*(--- Page \d+ ---\s*)?\[Image: /.test(l)).join("\n") : t; }).join("\n\n"));
   const ignored: string[] = []; const options: SubjectOption[] = [];
   const hosts = new Set((all.match(/\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s)\]"'<>]*)?/gi) ?? []).map((u) => u.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[.,;]+$/, "")));
   for (const o of Array.isArray(raw?.options) ? raw.options.slice(0, 6) : []) {
@@ -47,7 +50,7 @@ export function validateProposal(raw: any, files: { text: string | null }[]): Do
     const ctx = evidence ? around(all, evidence) : "";
     if (INJECTION.test(evidence) || INJECTION.test(ctx) || INJECTION.test(name)) { ignored.push(`${name}: pushed by an instruction written inside the file`); continue; }
     // The subject must be named in the file (or in what the vision model read off an image), and the quote must be literal.
-    if (!nall.includes(norm(name).split(" ").slice(0, 3).join(" ")) && !nall.includes(norm(name))) { ignored.push(`${name}: not named in the file`); continue; }
+    if (!written.includes(norm(name).split(" ").slice(0, 3).join(" ")) && !written.includes(norm(name))) { ignored.push(`${name}: not named in the file`); continue; }
     const urls = (Array.isArray(o?.urls) ? o.urls : []).map((u: unknown) => String(u).trim()).filter((u: string) => { const k = u.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""); return k.length > 3 && [...hosts].some((h) => h === k || h.startsWith(k) || k.startsWith(h.split("/")[0]) && h.split("/")[0] === k.split("/")[0]); })
       .map((u: string) => (/^https?:\/\//.test(u) ? u : `https://${u}`)).filter((u: string) => !/\.example(\/|$)/i.test(new URL(u).hostname) || true).slice(0, 6);
     options.push({ kind: SUBJECT_KINDS.includes(o?.kind) ? o.kind : "person", name, line: String(o?.line ?? "").replace(/\s+/g, " ").trim().slice(0, 140),
