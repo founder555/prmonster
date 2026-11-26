@@ -498,10 +498,12 @@ api.post("/ops/profiles/:id", async (c) => {
     const daytona = c.env.DAYTONA_API_KEY ? new Daytona(c.env.DAYTONA_API_KEY) : null;
     const own = ownHost(host, anchors);
     const plats = (c.req.query("platforms") ?? "").split(",").filter(Boolean) as Platform[];
-    const r = await findSocial(c.env, exa, daytona, { ...subject, host: own, siteUrl: own ? `https://${own}` : null }, { opKey: `ops-social:${id}:${Date.now()}`, platforms: plats.length ? plats : undefined, maxBrowser: Number(c.req.query("max_browser") ?? 6) });
+    // ?own_site=1 with ?dry=1 tries the "Linked from your site" rule before its flag is on (nothing is saved on a dry run).
+    const env = c.req.query("own_site") === "1" && c.req.query("dry") ? { ...c.env, PROFILES_OWN_SITE_LINK_ENABLED: "true" } as typeof c.env : c.env;
+    const r = await findSocial(env, exa, daytona, { ...subject, host: own, siteUrl: own ? `https://${own}` : null }, { opKey: `ops-social:${id}:${Date.now()}`, platforms: plats.length ? plats : undefined, maxBrowser: Number(c.req.query("max_browser") ?? 6) });
     const saved = c.req.query("dry") ? [] : await recordSocial(db, r, { scanId: id, subjectId: scan.subject_id ?? null, deskJobId: null, foundBy: "profiles_desk", today: new Date().toISOString().slice(0, 10) });
     return c.json({ ok: true, subject: { name: subject.name, host: own, anchors, aliases: subject.aliases, locations }, lines: socialLines(r).split("\n"), saved,
-      hits: r.hits.map(({ text, ...h }) => h), sources: r.sources, exa_calls: r.exa_calls, browser_reads: r.browser_reads, notes: r.notes }, 200, PRIVATE);
+      hits: r.hits.map(({ text, ...h }) => h), sources: r.sources, own_site_link: r.own_site_link, exa_calls: r.exa_calls, browser_reads: r.browser_reads, notes: r.notes }, 200, PRIVATE);
   }
   const exaImg = async (u: string) => { const k = c.env.EXA_API_KEY; if (!k) return [] as string[]; const r = await fetch("https://api.exa.ai/contents", { method: "POST", headers: { "x-api-key": k, "content-type": "application/json" }, body: JSON.stringify({ urls: [u], extras: { imageLinks: 10 } }) }); const d: any = await r.json(); const x = d.results?.[0]; return [x?.image, ...(x?.extras?.imageLinks ?? [])].filter(Boolean) as string[]; };
   const hero = host ? await siteHeroCandidates(db, c.env, id, `https://${host}`, exaImg).catch((e) => ({ error: String(e).slice(0, 200) })) : null;

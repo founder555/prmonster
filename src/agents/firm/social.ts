@@ -3,6 +3,7 @@ import type { Env } from "../../env";
 import type { Exa } from "../../lib/exa";
 import type { Daytona } from "../../lib/daytona";
 import { identityMatch, type SubjectRef } from "./profiles";
+import { checkExists, ownSiteEligible, ownSiteLinkOn, siteLinkProfile, OWN_SITE_LINK_LABEL, type Existence } from "./exists";
 
 /**
  * Social profiles for the Profiles desk: Facebook, Instagram, TikTok, YouTube, X, Crunchbase, Product Hunt.
@@ -94,7 +95,7 @@ export function pageMeta(html: string) {
   return { title: title.trim(), meta };
 }
 
-export interface Read { url: string; title: string | null; text: string; via: Source; date: string | null; blocked?: string | null }
+export interface Read { url: string; title: string | null; text: string; via: Source; date: string | null; blocked?: string | null; status?: number | null; finalUrl?: string | null; meta?: Record<string, string> }
 const UA = { "user-agent": "PRmonster/1.0 (research; founder@stauniverse.tech)" };
 async function get(url: string, ms = 12_000, accept = "text/html,application/json", extra: Record<string, string> = {}) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
@@ -164,8 +165,11 @@ export class CfBrowser {
       const text = String(await page.evaluate(`(document.body ? document.body.innerText : "").slice(0, 12000)`));
       const links = (await page.evaluate(`Array.from(document.querySelectorAll("a[href]")).slice(0, 150).map((a) => a.href)`)) as string[];
       const metaDesc = String(await page.evaluate(`(document.querySelector('meta[property="og:description"],meta[name="description"]') || {}).content || ""`));
+      // Page metadata (og:title, og:url, canonical, app links): what the existence check reads behind a login wall.
+      const meta = (await page.evaluate(`(() => { const m = {}; for (const e of document.querySelectorAll("meta[property],meta[name]")) { const k = (e.getAttribute("property") || e.getAttribute("name") || "").toLowerCase(); if (k && !m[k] && /^(og:|twitter:title|al:|description)/.test(k)) m[k] = e.getAttribute("content") || ""; } const c = document.querySelector('link[rel="canonical"]'); if (c) m.canonical = c.href; return m; })()`).catch(() => ({}))) as Record<string, string>;
       const full = `${metaDesc ? `description: ${metaDesc}\n` : ""}${text}\nLINKS: ${links.filter((l) => !/^javascript:/.test(l)).join(" ")}`;
-      return { url, title, text: full, via: "cf_browser", date: new Date().toISOString().slice(0, 10), blocked: blockedText(text, title) ?? ((resp?.status() ?? 200) >= 400 ? `http_${resp?.status()}` : null) };
+      return { url, title, text: full, via: "cf_browser", date: new Date().toISOString().slice(0, 10), blocked: blockedText(text, title) ?? ((resp?.status() ?? 200) >= 400 ? `http_${resp?.status()}` : null),
+        status: resp?.status() ?? null, finalUrl: page.url(), meta };
     } finally { await page.close().catch(() => null); }
   }
   async close() { if (this.browser) await this.browser.close().catch(() => null); this.browser = null; }
@@ -190,9 +194,11 @@ export async function daytonaRead(d: Daytona, url: string, probe = false): Promi
   return { url: b.final_url ?? url, title: b.title ?? null, text, via: "daytona", date: new Date().toISOString().slice(0, 10), blocked: blockedText(b.text, b.title) ?? ((b.status ?? 200) >= 400 ? `http_${b.status}` : null) };
 }
 
-export interface SocialHit { platform: Platform; url: string; handle: string; found_via: string[]; read_via: Source | null; tried: { via: Source; result: string }[]; basis: ReturnType<typeof identityMatch>;
+export type SocialBasis = ReturnType<typeof identityMatch> | "own_site_link";
+export interface SocialHit { platform: Platform; url: string; handle: string; found_via: string[]; read_via: Source | null; tried: { via: Source; result: string }[]; basis: SocialBasis;
+  /** "Linked from your site" when the match rests on the subject's own site linking the profile (identity only). */ label?: string | null; existence?: Existence | null;
   verdict: "matched" | "rejected" | "unread"; reason: string; sample?: string | null; passage: string | null; followers: { n: number; label: string; text: string } | null; title: string | null; date: string | null; text?: string }
-export interface SocialReport { subject: string | null; host: string | null; sources: Record<Source, { on: boolean; why: string }>; candidates: number; hits: SocialHit[]; exa_calls: number; browser_reads: number; notes: string[] }
+export interface SocialReport { subject: string | null; host: string | null; sources: Record<Source, { on: boolean; why: string }>; own_site_link: { on: boolean; why: string }; candidates: number; hits: SocialHit[]; exa_calls: number; browser_reads: number; notes: string[] }
 
 /** Whether a candidate's handle or title carries the subject's name (a cheap filter before any read; never a match by itself). */
 export function nameLike(subj: { name?: string | null; aliases?: string[] }, handle: string, title?: string | null) {
@@ -244,19 +250,24 @@ export function followersOf(text: string): { n: number; label: string; text: str
  */
 export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | null, subj: SubjectRef & { siteUrl?: string | null }, opts: { opKey: string; platforms?: Platform[]; maxBrowser?: number } = { opKey: "social" }): Promise<SocialReport> {
   const on = sourcesOn(env); const platforms = opts.platforms ?? SOCIAL_PLATFORMS; const notes: string[] = [];
+  const ownSiteOn = ownSiteLinkOn(env);
   const cands = new Map<string, { platform: Platform; handle: string; via: Set<string>; pre?: Read }>();
   const add = (url: string, via: string, pre?: Read) => { const r = profileRoot(url); if (!r || !platforms.includes(r.platform)) return; const c = cands.get(r.root) ?? { platform: r.platform, handle: r.handle, via: new Set<string>() }; c.via.add(via); if (pre && !c.pre && profileRoot(pre.url)?.root === r.root && pre.url.replace(/\/$/, "") === r.root.replace(/\/$/, "")) c.pre = pre; cands.set(r.root, c); };
   let exaCalls = 0;
   const videos: string[] = [];
+  // Accounts the subject's own site links, normalized (handle checked, tracking stripped, share links and homepages ignored).
+  const siteLinks = new Map<Platform, Set<string>>(); const siteRejects = new Map<string, string>();
+  const addSite = (l: string) => { if (isVideo(l)) { videos.push(l); return; } const s = siteLinkProfile(l); if ("reject" in s) { if (profileRoot(l) || /(instagram|facebook|tiktok|youtube|twitter|x)\.com/.test(l)) siteRejects.set(l.slice(0, 120), s.reject); return; }
+    if (!platforms.includes(s.platform)) return; const set = siteLinks.get(s.platform) ?? new Set<string>(); set.add(s.root); siteLinks.set(s.platform, set); add(s.root, "own_site_link"); };
   // 1a. Links on the subject's own site, read directly (page metadata, keyless): their own claim, still verified on the profile.
-  if (subj.siteUrl) for (const l of await pageLinks(subj.siteUrl, notes).catch(() => [] as string[])) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); }
+  if (subj.siteUrl) for (const l of await pageLinks(subj.siteUrl, notes).catch(() => [] as string[])) addSite(l);
   if (on.exa.on && exa) {
     // ...and through Exa (sites that render their links with JavaScript).
     if (subj.siteUrl) {
       try { exaCalls++; const [r] = await exa.contents(`${opts.opKey}:site-links`, [subj.siteUrl], { links: 80 }) as any[];
         const links: string[] = [...(r?.extras?.links ?? []), ...String(r?.text ?? "").match(/https?:\/\/[^\s)"'<>\]]+/g) ?? []];
         notes.push(`own site via Exa: ${links.length} links, ${links.filter((l) => profileRoot(l)).length} on these platforms`);
-        for (const l of links) { add(l, "own_site_link"); if (isVideo(l)) videos.push(l); } }
+        for (const l of links) addSite(l); }
       catch (e) { notes.push(`own-site links: ${String(e).slice(0, 100)}`); }
     }
     // 1b. Platform-filtered search, grouped so every platform family gets checked.
@@ -298,7 +309,8 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
       continue;
     }
     const pages: Read[] = [...(c.pre ? [c.pre] : []), ...(reads.get(root) ?? [])];
-    const attempt = (r: Read | null, via: Source) => { if (!r) { tried.push({ via, result: "no answer" }); return null; } const bl = r.blocked ?? blockedText(r.text, r.title); tried.push({ via, result: bl ?? "read" }); if (!bl) pages.push(r); return bl ? null : r; };
+    const seen: Read[] = [...pages];
+    const attempt = (r: Read | null, via: Source) => { if (!r) { tried.push({ via, result: "no answer" }); return null; } seen.push(r); const bl = r.blocked ?? blockedText(r.text, r.title); tried.push({ via, result: bl ?? "read" }); if (!bl) pages.push(r); return bl ? null : r; };
     const hadCopy = pages.length > 0;
     for (const p of [...pages]) { const bl = blockedText(p.text, p.title); tried.push({ via: "exa", result: bl ?? "read" }); if (bl) pages.splice(pages.indexOf(p), 1); }
     if (!hadCopy && on.exa.on) tried.push({ via: "exa", result: "no copy" });
@@ -313,15 +325,34 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
     if (!v && on.browserbase.on && browserReads < maxBrowser) { browserReads++; try { attempt(await browserbaseRead(env, root), "browserbase"); } catch (e) { tried.push({ via: "browserbase", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     const best = v?.p ?? pages.sort((a, b) => b.text.length - a.text.length)[0] ?? null;
     const fromSite = c.via.has("own_site_link");
+    // "Linked from your site" (Sam, 2026-11-26): the subject's own site links this account and the page provably exists.
+    let existence: Existence | null = null; let siteNote = "";
+    if (!v && fromSite && ownSiteOn && subj.host) {
+      const el = ownSiteEligible(c.platform, root, siteLinks, nameLike(subj, c.handle, best?.title ?? null));
+      if (!el.ok) siteNote = `; linked from ${subj.host} but not counted: ${el.why}`;
+      else {
+        existence = await checkExists(c.platform, c.handle, root, { prior: seen, fetchOn: true,
+          cfRead: cf && browserReads < maxBrowser && !seen.some((r) => r.via === "cf_browser") ? async (u) => { browserReads++; return cf.read(u); } : undefined });
+        if (existence.exists) {
+          const passage = `Linked from ${subj.host}: ${root}. Page exists (${existence.signal}): ${existence.evidence ?? existence.reason}`;
+          hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: best?.via ?? null, tried, basis: "own_site_link", label: OWN_SITE_LINK_LABEL, existence,
+            verdict: "matched", reason: `${OWN_SITE_LINK_LABEL} (${subj.host}; ${el.why}); the page exists: ${existence.reason}`, passage, followers: null, title: best?.title ?? null, date: null, text: undefined,
+            sample: best ? best.text.replace(/\s+/g, " ").slice(0, 400) : null });
+          continue;
+        }
+        siteNote = `; linked from ${subj.host} but the page's existence is not proven (${existence.reason})`;
+      }
+    }
     const reason = v ? (v.b === "links_to_site" ? `the page links to ${subj.host}` : v.b === "name_and_location" ? "the page shows the same name and location" : "the customer confirmed this page")
-      : !best ? `could not read the profile (${tried.map((t) => `${t.via}: ${t.result}`).join(", ") || "no source on"})${fromSite ? "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`
-      : `no identity match on the page as read (no link to ${subj.host ?? "the subject's site"}, no name plus location)${fromSite ? "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`;
-    hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: best?.via ?? null, tried, basis: v?.b ?? null, verdict: v ? "matched" : best ? "rejected" : "unread", reason,
+      : !best ? `could not read the profile (${tried.map((t) => `${t.via}: ${t.result}`).join(", ") || "no source on"})${fromSite ? siteNote || "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`
+      : `no identity match on the page as read (no link to ${subj.host ?? "the subject's site"}, no name plus location)${fromSite ? siteNote || "; the subject's own site links to it, but the rule needs the profile itself to match" : ""}`;
+    hits.push({ platform: c.platform, url: root, handle: c.handle, found_via: [...c.via], read_via: best?.via ?? null, tried, basis: v?.b ?? null, existence, verdict: v ? "matched" : best ? "rejected" : "unread", reason,
       passage: v ? matchPassage(v.p.text, subj, v.b) : null, followers: v ? followersOf(v.p.text) : null, title: best?.title ?? null, date: best?.date ?? null, text: v ? v.p.text : undefined,
       sample: best ? best.text.replace(/\s+/g, " ").slice(0, 400) : null });
   }
   } finally { await cf?.close(); }
-  return { subject: subj.name ?? null, host: subj.host ?? null, sources: on, candidates: list.length, hits, exa_calls: exaCalls, browser_reads: browserReads, notes };
+  if (siteRejects.size) notes.push(`own-site links ignored: ${[...siteRejects].slice(0, 8).map(([l, why]) => `${l} (${why})`).join("; ")}`);
+  return { subject: subj.name ?? null, host: subj.host ?? null, sources: on, own_site_link: { on: ownSiteOn, why: ownSiteOn ? "on" : "flag PROFILES_OWN_SITE_LINK_ENABLED off" }, candidates: list.length, hits, exa_calls: exaCalls, browser_reads: browserReads, notes };
 }
 
 /** Own site for the identity rule: the subject's host, else a personal domain among the pages the customer confirmed. */
@@ -342,9 +373,11 @@ export async function recordSocial(db: import("../../lib/db").Db, r: SocialRepor
     const have = await db.select<{ id: string }>("evidence_items", `scan_id=eq.${ctx.scanId}&source_id=eq.${src.id}&section=eq.presence&select=id&limit=1`);
     if (have.length) { saved.push({ platform: h.platform, url: h.url, evidence_id: have[0].id, metric_id: null, basis: `${h.basis} (already saved)` }); continue; }
     const base = { scan_id: ctx.scanId, subject_id: ctx.subjectId, desk_job_id: ctx.deskJobId, source_id: src.id, kind: "fact", origin: "source", entity_match: "matched", verification: "supported", retrieved_via: "agent", found_by: ctx.foundBy, identity_basis: h.basis };
-    const [ev] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${h.platform} profile ${h.handle}`.slice(0, 300), supporting_passage: h.passage.slice(0, 2000), published_at: null, section: "presence" });
+    const own = h.basis === "own_site_link";
+    const [ev] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${h.platform} profile ${h.handle}${own ? ` (${OWN_SITE_LINK_LABEL})` : ""}`.slice(0, 300), supporting_passage: h.passage.slice(0, 2000), published_at: null, section: "presence" });
     let metric: string | null = null;
-    if (h.followers) { const asOf = (h.date && !Number.isNaN(Date.parse(h.date)) ? h.date : ctx.today).slice(0, 10);
+    // Own-site-link evidence proves identity only: no follower figure, nothing the page did not show.
+    if (h.followers && !own) { const asOf = (h.date && !Number.isNaN(Date.parse(h.date)) ? h.date : ctx.today).slice(0, 10);
       const [m] = await db.insert<{ id: string }>("evidence_items", { ...base, claim: `${h.followers.n.toLocaleString("en-US")} ${h.followers.label} on ${h.platform}, as of ${asOf}`, supporting_passage: h.followers.text, published_at: new Date(asOf).toISOString(), section: "metric" }); metric = m.id; }
     saved.push({ platform: h.platform, url: h.url, evidence_id: ev.id, metric_id: metric, basis: h.basis });
   }
@@ -354,5 +387,5 @@ export async function recordSocial(db: import("../../lib/db").Db, r: SocialRepor
 export function socialLines(r: SocialReport) {
   const by = new Map<string, SocialHit[]>(); for (const h of r.hits) by.set(h.platform, [...(by.get(h.platform) ?? []), h]);
   return SOCIAL_PLATFORMS.map((p) => { const hs = by.get(p) ?? []; if (!hs.length) return `${p}: no candidate found`;
-    return `${p}: ${hs.map((h) => `${h.verdict.toUpperCase()} ${h.url} (found via ${h.found_via.join("+")}; read via ${h.read_via ?? "none"}; ${h.reason}${h.followers ? `; ${h.followers.text}` : ""})`).join(" | ")}`; }).join("\n");
+    return `${p}: ${hs.map((h) => `${h.verdict.toUpperCase()}${h.label ? ` [${h.label}]` : ""} ${h.url} (found via ${h.found_via.join("+")}; read via ${h.read_via ?? "none"}; ${h.reason}${h.followers ? `; ${h.followers.text}` : ""})`).join(" | ")}`; }).join("\n");
 }
