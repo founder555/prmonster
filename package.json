@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts && tsx test/exists.test.ts && tsx test/places.test.ts && tsx test/audience.test.ts && tsx test/questions.test.ts",
+    "test": "node --experimental-strip-types test/unit.test.ts && tsx test/identity.test.ts && tsx test/identity-person.test.ts && tsx test/datecheck.test.ts && tsx test/locate.test.ts && tsx test/files.test.ts && tsx test/reverse.test.ts && tsx test/kit.test.ts && tsx test/fit.test.ts && tsx test/social.test.ts && tsx test/exists.test.ts && tsx test/places.test.ts && tsx test/audience.test.ts && tsx test/questions.test.ts && tsx test/billing.test.ts",
     "postinstall": "patch-package"
   },
   "dependencies": {
@@ -30,6 +30,7 @@
     "normalize-url": "^10.0.0",
     "retext": "^9.0.0",
     "retext-simplify": "^8.0.0",
+    "stripe": "^23.2.0",
     "text-readability": "^1.1.1",
     "tldts": "^7.6.0",
     "vfile": "^6.0.3",

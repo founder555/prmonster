@@ -303,16 +303,66 @@ function wirePage(B) {
   tabs.forEach(function (t, i) { t.addEventListener('click', function () { sel(t); }); t.addEventListener('keydown', function (e) { var j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null; if (j == null) return; e.preventDefault(); sel(tabs[(j + tabs.length) % tabs.length], true); }); });
   wireQuestions(B);
   if (B.rescoring && !(B.questions || []).length) rescoreProgress($('#qk-pg'), $('#qk-h'), $('#qk-st'), B.score.total);
-  // plans: the existing subscribe behaviour (waitlist until payments open)
+  // plans: Stripe Checkout when billing is on (GET /api/billing/me), else the existing waitlist
   var buy = $('#buy'), f = $('#buyf'), msg = $('#buym');
   $$('input[name=plan]').forEach(function (r) { r.addEventListener('change', function () { buy.textContent = 'Subscribe for $' + r.getAttribute('data-price') + '/mo'; }); });
-  f.addEventListener('submit', function (e) { e.preventDefault(); if (buy.disabled) return; var r = $('input[name=plan]:checked'), plan = /pro/i.test(r.value) ? 'pro' : 'starter'; buy.disabled = true;
+  f.addEventListener('submit', function (e) { e.preventDefault(); if (buy.disabled) return; var r = $('input[name=plan]:checked'), plan = /pro/i.test(r.value) ? 'pro' : 'starter';
+    if (BILL && BILL.enabled) return checkout(plan);
+    buy.disabled = true;
     fetch('/api/waitlist', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: plan, scan_id: SID }) })
       .then(function (x) { return x.json().then(function (j) { return { ok: x.ok, j: j }; }); })
       .then(function (x) { if (!x.ok) { buy.disabled = false; msg.textContent = x.j && x.j.error === 'email_invalid' ? 'Sign in first, so we know where to reach you.' : 'That did not go through. Try again.'; return; }
         buy.textContent = 'You\u2019re on the list'; msg.textContent = 'Payments open shortly. We will email ' + (ME || 'you') + ' the moment your ' + r.value + ' plan can start. Your brief stays saved.'; })
       .catch(function () { buy.disabled = false; msg.textContent = 'We could not reach PRmonster. Try again.'; }); });
+  billingState();
   if ($('#places')) places(B);
+}
+
+// ---------- billing (Stripe Checkout + Customer Portal; off unless the server says enabled)
+var BILL = null, PLAN_NAME = { starter: 'Starter', pro: 'Pro' };
+function checkout(plan) {
+  var buy = $('#buy'), msg = $('#buym'), label = buy.textContent; buy.disabled = true;
+  fetch('/api/billing/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: plan, scan_id: SID }) })
+    .then(function (x) { return x.json().then(function (j) { return { s: x.status, j: j }; }); })
+    .then(function (x) {
+      if (x.s === 200 && x.j.url) { location.href = x.j.url; return; }
+      buy.disabled = false; buy.textContent = label;
+      if (x.s === 401) return signInToBuy(plan);
+      if (x.s === 409) { msg.innerHTML = 'Your plan is already active. <a class="lnk" href="/account">Manage billing</a>'; return; }
+      msg.textContent = 'That did not go through. Try again.'; })
+    .catch(function () { buy.disabled = false; buy.textContent = label; msg.textContent = 'We could not reach PRmonster. Try again.'; });
+}
+/** Signed out: the existing one-tap email link; the brief opens again after it and checkout continues. */
+function signInToBuy(plan) {
+  var f = $('#buyf'), msg = $('#buym'), em = $('#buyem');
+  try { localStorage.setItem('pm_buy', JSON.stringify({ id: SID, plan: plan, at: Date.now() })); } catch (e) {}
+  if (!em) { var l = document.createElement('label'); l.className = 'qin'; l.innerHTML = '<input type="email" id="buyem" autocomplete="email" aria-label="Email address" placeholder="you@yourdomain.com">'; f.insertBefore(l, $('#buy')); em = $('#buyem');
+    $('#buy').textContent = 'Email me a link'; msg.textContent = 'Sign in first, so we know where to reach you.'; em.focus(); return; }
+  var v = em.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { msg.textContent = 'That email does not look right.'; em.focus(); return; }
+  try { localStorage.setItem('pm_claim', JSON.stringify({ id: SID, t: TK, v: 3 })); } catch (e) {}
+  $('#buy').disabled = true;
+  fetch('/api/auth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: v }) })
+    .then(function (r) { $('#buy').disabled = false; msg.textContent = r.ok ? 'Check your inbox. The link signs you in here.' : r.status === 429 ? 'Too many emails right now. Try again in a few minutes.' : 'We could not send the email. Try again.'; })
+    .catch(function () { $('#buy').disabled = false; msg.textContent = 'We could not reach PRmonster. Try again.'; });
+}
+function showActive(st) {
+  var f = $('#buyf'); if (!f) return; var name = PLAN_NAME[st.plan] || 'Your';
+  f.innerHTML = '<p class="s"><b>' + name + ' plan active</b></p><p class="s m">Your firm runs this for you now. Nothing goes out without your approval.</p><p class="s"><a class="lnk" href="/account">Manage billing</a></p>';
+}
+function billingState() {
+  var paid = /(^|[?&])paid=1(&|$)/.test(location.search); if (paid) history.replaceState(null, '', location.pathname);
+  var tries = 0;
+  (function poll() {
+    fetch('/api/billing/me', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      BILL = j; if (!j || !j.enabled) return;
+      if (j.active) return showActive(j);
+      if (paid && j.signed_in && tries++ < 15) { $('#buym').textContent = 'Confirming your payment with Stripe.'; return setTimeout(poll, 2000); }
+      if (paid) { $('#buym').textContent = 'Payment received. Your plan shows here within a minute.'; return; }
+      var pb = null; try { pb = JSON.parse(localStorage.getItem('pm_buy') || 'null'); } catch (e) {}
+      if (pb && pb.id === SID && j.signed_in && Date.now() - pb.at < 3600e3) { try { localStorage.removeItem('pm_buy'); } catch (e) {}
+        var r = $('input[name=plan][value="' + PLAN_NAME[pb.plan] + '"]'); if (r) { r.checked = true; r.dispatchEvent(new Event('change')); } checkout(pb.plan); }
+    }).catch(function () {});
+  })();
 }
 
 // window.onRescore from v10: the score re-runs visibly while the team checks; affected dimensions pulse.

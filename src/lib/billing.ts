@@ -1,0 +1,224 @@
+/**
+ * Billing on Stripe (hosted Checkout, mode subscription, and the Customer Portal). No card forms of our own.
+ * Prices are found by lookup_key, never by hardcoded price ids. Everything here is behind BILLING_ENABLED="true"
+ * plus a STRIPE_SECRET_KEY; when either is missing the routes report billing off and the pages keep their waitlist.
+ *
+ * The Stripe client and the subscription store are passed in, so the unit tests run against a local mock of the
+ * Stripe API and an in-memory store, with no key.
+ */
+import Stripe from "stripe";
+import type { Env } from "../env";
+import { Db, DbError } from "./db";
+
+export type Plan = "starter" | "pro";
+export const PLANS: Record<Plan, { lookup_key: string; product_id: string; name: string; unit_amount: number }> = {
+  starter: { lookup_key: "prmonster_starter_monthly", product_id: "prmonster_starter", name: "PRmonster Starter", unit_amount: 2500 },
+  pro: { lookup_key: "prmonster_pro_monthly", product_id: "prmonster_pro", name: "PRmonster Pro", unit_amount: 10000 },
+};
+export const isPlan = (p: unknown): p is Plan => p === "starter" || p === "pro";
+export const planForLookupKey = (k: string | null | undefined): Plan | null =>
+  (Object.keys(PLANS) as Plan[]).find((p) => PLANS[p].lookup_key === k) ?? null;
+
+/** Webhook events this Worker handles. Subscribe the Stripe endpoint to exactly these. */
+export const WEBHOOK_EVENTS = [
+  "checkout.session.completed",
+  "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
+  "invoice.paid", "invoice.payment_failed",
+] as const;
+
+export const billingEnabled = (env: Pick<Env, "BILLING_ENABLED" | "STRIPE_SECRET_KEY">) => env.BILLING_ENABLED === "true" && !!env.STRIPE_SECRET_KEY;
+
+/** Workers-compatible client: fetch for HTTP. `opts` points it at a mock in tests. */
+export function stripeClient(key: string, opts: { host?: string; port?: number; protocol?: "http" | "https" } = {}) {
+  return new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: "prmonster" }, ...opts });
+}
+const crypto = () => Stripe.createSubtleCryptoProvider();
+
+export interface SubRow {
+  user_id: string; stripe_customer_id: string | null; stripe_subscription_id: string | null; plan: Plan | null; status: string;
+  current_period_end: string | null; cancel_at_period_end: boolean; updated_at?: string;
+}
+/** What billing needs from the database. DbStore is the Supabase one; tests use an in-memory one. */
+export interface BillingStore {
+  byUser(userId: string): Promise<SubRow | null>;
+  byCustomer(customerId: string): Promise<SubRow | null>;
+  upsert(row: Partial<SubRow> & { user_id: string }): Promise<void>;
+  /** True when this event id is new (and is now recorded); false when it was already handled. */
+  claimEvent(id: string, type: string): Promise<boolean>;
+  finishEvent(id: string, ok: boolean): Promise<void>;
+}
+
+export class DbStore implements BillingStore {
+  constructor(private db: Db) {}
+  async byUser(id: string) { return (await this.db.select<SubRow>("subscriptions", `user_id=eq.${id}&select=*`))[0] ?? null; }
+  async byCustomer(id: string) { return (await this.db.select<SubRow>("subscriptions", `stripe_customer_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null; }
+  async upsert(row: Partial<SubRow> & { user_id: string }) { await this.db.insert("subscriptions", { ...row, updated_at: new Date().toISOString() }, { upsertOn: "user_id" }); }
+  async claimEvent(id: string, type: string) {
+    try { await this.db.insert("billing_events", { id, type }); return true; }
+    catch (e) { if (e instanceof DbError && e.code === "23505") return false; throw e; }
+  }
+  async finishEvent(id: string, ok: boolean) {
+    // A failed event is released so Stripe's retry processes it again.
+    if (ok) await this.db.update("billing_events", `id=eq.${encodeURIComponent(id)}`, { processed_at: new Date().toISOString() });
+    else await this.db.delete("billing_events", `id=eq.${encodeURIComponent(id)}`);
+  }
+}
+
+// ---------- prices (idempotent setup, run by the operator endpoint or tools/stripe-setup.ts)
+export interface SetupReport { prices: Record<Plan, { id: string; created: boolean; amount_ok: boolean }>; portal: { id: string; created: boolean } }
+export async function ensurePrices(stripe: Stripe): Promise<SetupReport> {
+  const keys = (Object.keys(PLANS) as Plan[]).map((p) => PLANS[p].lookup_key);
+  const found = await stripe.prices.list({ lookup_keys: keys, active: true, limit: 10 });
+  const out = {} as SetupReport["prices"];
+  for (const plan of Object.keys(PLANS) as Plan[]) {
+    const P = PLANS[plan];
+    const have = found.data.find((x) => x.lookup_key === P.lookup_key);
+    if (have) { out[plan] = { id: have.id, created: false, amount_ok: have.unit_amount === P.unit_amount && have.currency === "usd" && have.recurring?.interval === "month" }; continue; }
+    let product: Stripe.Product;
+    try { product = await stripe.products.retrieve(P.product_id); }
+    catch (e) { if ((e as { statusCode?: number }).statusCode !== 404) throw e;
+      product = await stripe.products.create({ id: P.product_id, name: P.name, metadata: { app: "prmonster", plan } }, { idempotencyKey: `pm-product-${P.product_id}` }); }
+    const price = await stripe.prices.create({ product: product.id, currency: "usd", unit_amount: P.unit_amount, recurring: { interval: "month" }, lookup_key: P.lookup_key,
+      nickname: `${P.name} monthly`, metadata: { app: "prmonster", plan } }, { idempotencyKey: `pm-price-${P.lookup_key}-${P.unit_amount}` });
+    out[plan] = { id: price.id, created: true, amount_ok: true };
+  }
+  // The Customer Portal needs a configuration; create a default one if the account has none.
+  const cfgs = await stripe.billingPortal.configurations.list({ is_default: true, limit: 1 });
+  let portal = { id: cfgs.data[0]?.id ?? "", created: false };
+  if (!portal.id) {
+    const c = await stripe.billingPortal.configurations.create({
+      business_profile: { headline: "PRmonster billing" },
+      features: {
+        customer_update: { enabled: true, allowed_updates: ["email", "address", "tax_id"] },
+        invoice_history: { enabled: true },
+        payment_method_update: { enabled: true },
+        subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "unused", "other"] } },
+      },
+    }, { idempotencyKey: "pm-portal-config-v1" });
+    portal = { id: c.id, created: true };
+  }
+  return { prices: out, portal };
+}
+
+const priceCache = new Map<Plan, { id: string; at: number }>();
+export async function priceFor(stripe: Stripe, plan: Plan): Promise<string | null> {
+  const c = priceCache.get(plan); if (c && Date.now() - c.at < 10 * 60_000) return c.id;
+  const r = await stripe.prices.list({ lookup_keys: [PLANS[plan].lookup_key], active: true, limit: 1 });
+  const id = r.data[0]?.id ?? null; if (id) priceCache.set(plan, { id, at: Date.now() });
+  return id;
+}
+export const _clearPriceCache = () => priceCache.clear();
+
+// ---------- customers + checkout + portal
+export async function ensureCustomer(stripe: Stripe, store: BillingStore, user: { id: string; email: string }): Promise<string> {
+  const row = await store.byUser(user.id);
+  if (row?.stripe_customer_id) return row.stripe_customer_id;
+  // Reuse a customer made for this user earlier (e.g. the row write failed), matched on metadata, not on email alone.
+  const list = await stripe.customers.list({ email: user.email, limit: 10 });
+  const mine = list.data.find((x) => !("deleted" in x && x.deleted) && x.metadata?.user_id === user.id);
+  const id = mine?.id ?? (await stripe.customers.create({ email: user.email, metadata: { user_id: user.id, app: "prmonster" } }, { idempotencyKey: `pm-customer-${user.id}` })).id;
+  await store.upsert({ user_id: user.id, stripe_customer_id: id, ...(row ? {} : { status: "none", cancel_at_period_end: false }) });
+  return id;
+}
+
+export const LIVE = new Set(["active", "trialing", "past_due"]);
+export interface CheckoutArgs { user: { id: string; email: string }; plan: Plan; origin: string; returnPath: string }
+export type CheckoutResult = { ok: true; url: string } | { ok: false; error: "price_missing" | "already_subscribed" };
+export async function createCheckout(stripe: Stripe, store: BillingStore, a: CheckoutArgs): Promise<CheckoutResult> {
+  const row = await store.byUser(a.user.id);
+  if (row && row.stripe_subscription_id && LIVE.has(row.status)) return { ok: false, error: "already_subscribed" };
+  const price = await priceFor(stripe, a.plan); if (!price) return { ok: false, error: "price_missing" };
+  const customer = await ensureCustomer(stripe, store, a.user);
+  const back = a.origin + a.returnPath;
+  const s = await stripe.checkout.sessions.create({
+    mode: "subscription", customer, client_reference_id: a.user.id,
+    line_items: [{ price, quantity: 1 }], allow_promotion_codes: true,
+    subscription_data: { metadata: { user_id: a.user.id, plan: a.plan } },
+    metadata: { user_id: a.user.id, plan: a.plan },
+    success_url: back + (back.includes("?") ? "&" : "?") + "paid=1",
+    cancel_url: back,
+  });
+  return s.url ? { ok: true, url: s.url } : { ok: false, error: "price_missing" };
+}
+export async function createPortal(stripe: Stripe, store: BillingStore, userId: string, returnUrl: string): Promise<string | null> {
+  const row = await store.byUser(userId); if (!row?.stripe_customer_id) return null;
+  const s = await stripe.billingPortal.sessions.create({ customer: row.stripe_customer_id, return_url: returnUrl });
+  return s.url;
+}
+
+// ---------- webhook
+export async function verifyEvent(stripe: Stripe, body: string, sig: string, secret: string): Promise<Stripe.Event> {
+  return stripe.webhooks.constructEventAsync(body, sig, secret, undefined, crypto());
+}
+const idOf = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
+
+/** Subscription state in our row's shape. Period end lives on the item in current API versions. */
+export function rowFromSubscription(sub: Stripe.Subscription): Omit<SubRow, "user_id"> {
+  const item = sub.items?.data?.[0];
+  const end = item?.current_period_end ?? (sub as unknown as { current_period_end?: number }).current_period_end ?? null;
+  return {
+    stripe_customer_id: idOf(sub.customer), stripe_subscription_id: sub.id,
+    plan: planForLookupKey(item?.price?.lookup_key) ?? (isPlan(sub.metadata?.plan) ? sub.metadata.plan : null),
+    status: sub.status, current_period_end: end ? new Date(end * 1000).toISOString() : null, cancel_at_period_end: !!sub.cancel_at_period_end,
+  };
+}
+
+async function syncSubscription(stripe: Stripe, store: BillingStore, subId: string, hint: { userId?: string | null; snapshot?: Stripe.Subscription } = {}) {
+  // Read the current state instead of trusting event order; a deleted subscription keeps its final snapshot.
+  const sub = hint.snapshot ?? await stripe.subscriptions.retrieve(subId);
+  const row = rowFromSubscription(sub);
+  let userId: string | null = hint.userId ?? sub.metadata?.user_id ?? null;
+  if (!userId && row.stripe_customer_id) userId = (await store.byCustomer(row.stripe_customer_id))?.user_id ?? null;
+  if (!userId) return { skipped: "unknown_user" as const };
+  const cur = await store.byUser(userId);
+  // A user with a newer live subscription is not overwritten by an older one ending.
+  if (cur?.stripe_subscription_id && cur.stripe_subscription_id !== sub.id && LIVE.has(cur.status) && !LIVE.has(row.status)) return { skipped: "older_subscription" as const };
+  await store.upsert({ user_id: userId, ...row });
+  return { user_id: userId, status: row.status, plan: row.plan };
+}
+
+export type HandleResult = { duplicate: true } | { duplicate: false; handled: boolean; detail?: unknown };
+export async function handleEvent(stripe: Stripe, store: BillingStore, ev: Stripe.Event): Promise<HandleResult> {
+  if (!(WEBHOOK_EVENTS as readonly string[]).includes(ev.type)) return { duplicate: false, handled: false };
+  if (!(await store.claimEvent(ev.id, ev.type))) return { duplicate: true };
+  try {
+    let detail: unknown = null;
+    switch (ev.type) {
+      case "checkout.session.completed": {
+        const s = ev.data.object as Stripe.Checkout.Session;
+        if (s.mode !== "subscription") break;
+        const sid = idOf(s.subscription as string | Stripe.Subscription | null); if (!sid) break;
+        detail = await syncSubscription(stripe, store, sid, { userId: s.client_reference_id ?? s.metadata?.user_id ?? null });
+        break;
+      }
+      case "customer.subscription.created": case "customer.subscription.updated": {
+        detail = await syncSubscription(stripe, store, (ev.data.object as Stripe.Subscription).id);
+        break;
+      }
+      case "customer.subscription.deleted": {
+        const sub = ev.data.object as Stripe.Subscription;
+        detail = await syncSubscription(stripe, store, sub.id, { snapshot: sub });
+        break;
+      }
+      case "invoice.paid": case "invoice.payment_failed": {
+        const inv = ev.data.object as Stripe.Invoice;
+        const sid = idOf(inv.parent?.subscription_details?.subscription as string | Stripe.Subscription | null | undefined)
+          ?? idOf((inv as unknown as { subscription?: string | null }).subscription);
+        if (sid) detail = await syncSubscription(stripe, store, sid);
+        break;
+      }
+    }
+    await store.finishEvent(ev.id, true);
+    return { duplicate: false, handled: true, detail };
+  } catch (e) {
+    await store.finishEvent(ev.id, false).catch(() => {});
+    throw e;
+  }
+}
+
+/** What the pages show: the plan and whether it is running. */
+export function publicState(row: SubRow | null) {
+  const live = !!row?.stripe_subscription_id && LIVE.has(row.status);
+  return { plan: live ? row!.plan : null, status: row?.stripe_subscription_id ? row.status : "none", active: live && row!.status !== "past_due",
+    current_period_end: row?.current_period_end ?? null, cancel_at_period_end: !!row?.cancel_at_period_end, can_manage: !!row?.stripe_customer_id };
+}

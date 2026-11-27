@@ -28,6 +28,8 @@ export interface Env {
   PROFILES_EXA_SOCIAL?: string; PROFILES_OEMBED?: string; PROFILES_YOUTUBE_PAGE?: string; PROFILES_CF_BROWSER?: string; PROFILES_DAYTONA_BROWSE?: string;
   PROFILES_BROWSERBASE_ENABLED?: string; BROWSERBASE_API_KEY?: string;   // Browserbase Fetch API: off, no key approved
   PROFILES_OWN_SITE_LINK_ENABLED?: string; // "Linked from your site" identity basis (exists.ts); needs migration 20 applied first. Default off.
+  // Billing (Stripe Checkout + Customer Portal): off unless BILLING_ENABLED="true" (var) AND STRIPE_SECRET_KEY (secret) are set.
+  BILLING_ENABLED?: string; STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string;
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

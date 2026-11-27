@@ -11,7 +11,9 @@
     "PROFILES_EXA_SOCIAL": "true", "PROFILES_OEMBED": "true", "PROFILES_YOUTUBE_PAGE": "true", "PROFILES_CF_BROWSER": "true", "PROFILES_DAYTONA_BROWSE": "false", "PROFILES_BROWSERBASE_ENABLED": "false",
     // "Linked from your site" identity (needs migration 20261126000020 applied before turning on).
     "PROFILES_OWN_SITE_LINK_ENABLED": "true",
-    "PLACE_VERIFY_ENABLED": "true", "HARVEST_MIX_ENABLED": "true" },
+    "PLACE_VERIFY_ENABLED": "true", "HARVEST_MIX_ENABLED": "true",
+    // Stripe billing: off until Sam sets STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET and flips this.
+    "BILLING_ENABLED": "false" },
   "ratelimits": [{ "name": "SCAN_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "ai": { "binding": "AI" },
   "browser": { "binding": "BROWSER" },

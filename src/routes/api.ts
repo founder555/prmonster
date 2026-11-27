@@ -401,7 +401,7 @@ api.post("/scans/:id/claim", async (c) => {
 });
 
 /** Operator-only: DEBUG_TOKEN (constant-time) or an active hashed key in ops_keys, sent as x-debug-token. */
-async function debugOk(c: C) {
+export async function debugOk(c: C) {
   const got = c.req.header("x-debug-token") ?? ""; if (got.length < 24) return false;
   const want = c.env.DEBUG_TOKEN;
   if (want && got.length === want.length) { let d = 0; for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ got.charCodeAt(i); if (d === 0) return true; }
