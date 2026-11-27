@@ -1089,7 +1089,9 @@ img { display: block; max-width: 100%; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);
       if (d.stage === "done" && d.found === 0) { renderNothing(d); return; }
-      if ($(".meta") || (first && d.stage === "done" && d.brief)) { first = false; renderBrief(d); return; }
+      // A returning visitor who already gave an email for this scan gets the sealed brief with the inbox state, not the
+      // locked brief's sign-in sheet that would ask for the email again (2026-11-27 dedupe fix).
+      if ($(".meta") || (first && d.stage === "done" && d.brief && !(d.brief.locked && notifyOf(d) && !d.viewer.signed_in))) { first = false; renderBrief(d); return; }
       first = false;
       renderFeed(d);
       if (d.stage !== "done") poll = setTimeout(tick, 2000);
