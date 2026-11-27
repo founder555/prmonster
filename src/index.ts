@@ -7,6 +7,7 @@ import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
+import { submissions } from "./routes/submissions";
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
   await next();
@@ -15,6 +16,7 @@ app.use("*", async (c, next) => {
 });
 app.route("/api/v3", v3);
 app.route("/api/billing", billing);
+app.route("/api/submissions", submissions);
 app.route("/api", api);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
