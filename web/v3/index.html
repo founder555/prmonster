@@ -709,7 +709,9 @@ img { display: block; max-width: 100%; }
     document.documentElement.style.setProperty("--pinh", (pin.offsetHeight + 8) + "px");
   }
   function renderFeed(d) {
-    if (!$("#feed")) renderScanShell(d);
+    if (!$("#feed")) { renderScanShell(d);
+      // Returning to a finished scan with an email on file: skip the reading intro and show the sealed brief straight away.
+      if (d.stage === "done" && notifyOf(d) && !d.viewer.signed_in && $("#intro") && $("#grid")) { $("#intro").hidden = true; $("#grid").hidden = false; } }
     renderPin(d);
     var el = Date.now() - startedAt;
     $("#status").innerHTML = "<span>" + stageLine(d.stage) + '</span><span id="clock">' + ago(el) + "</span>";
