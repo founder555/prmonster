@@ -71,7 +71,7 @@ main { padding:24px 0 96px; }
 </head>
 <body>
 <div class="wrap">
-<header class="nav"><a href="/v3" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>
+<header class="nav"><a href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>
 <main aria-live="polite">
   <ol class="steps" id="st" aria-label="Progress"></ol>
   <section class="hd1"><h1 class="lt" id="h">Checking your <b>link</b><span class="k">.</span></h1><p class="sub" id="m" hidden></p></section>
@@ -135,7 +135,7 @@ main { padding:24px 0 96px; }
     if (!s0 || !s0.ok) return fail("We couldn\u2019t <b>sign you in</b><span class=\"k\">.</span>", "The link may have been used already. Open your scan page and sign in from there.");
     var cl = await fetch("/api/v3/scans/" + NID + "/notify/claim", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: NN }) }).catch(function () { return null; });
     steps(3); $("#h").innerHTML = "Your brief is <b>ready</b><span class=\"k\">.</span>";
-    var dst = "/v3/brief/" + NID, gg = $("#go"); gg.href = dst; gg.textContent = "Open my brief"; gg.classList.remove("hide");
+    var dst = "/brief/" + NID, gg = $("#go"); gg.href = dst; gg.textContent = "Open my brief"; gg.classList.remove("hide");
     if (!cl || !cl.ok) { $("#m").textContent = cl && cl.status === 409 ? "This brief belongs to another account." : "We couldn\u2019t open it for this account."; $("#m").hidden = false; gg.classList.add("hide"); return; }
     return setTimeout(function () { location.replace(dst); }, RM ? 0 : 700);
   }
@@ -169,7 +169,7 @@ main { padding:24px 0 96px; }
 
   await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
   localStorage.removeItem("pm_claim");
-  var dest = "/v3/scan/" + c.id + "#t=" + c.t, go = $("#go"); go.href = dest;
+  var dest = "/scan/" + c.id + "#t=" + c.t, go = $("#go"); go.href = dest;
   steps(3);
   $("#h").innerHTML = em ? "Confirmed. It\u2019s <b>yours</b> now<span class=\"k\">.</span>" : "It\u2019s <b>yours</b> now<span class=\"k\">.</span>";
   if (!body) { go.classList.remove("hide"); return setTimeout(function () { location.replace(dest); }, RM ? 0 : 900); }

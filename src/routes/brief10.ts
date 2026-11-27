@@ -1,6 +1,6 @@
 /**
  * Brief v10 view model (Sam approved 2026-11-25 16:52). Server port of work/ui/brief10/data.py: everything the
- * /v3/brief/:id screen shows, derived from the latest firm brief (content.schema_version 3, content.firm) plus the
+ * /brief/:id screen shows, derived from the latest firm brief (content.schema_version 3, content.firm) plus the
  * live agent tables, the open customer questions and the Place Bank match. Nothing is invented; display text is
  * cleaned of em/en dashes. The tier is decided here: anon gets nothing, locked items are not sent in the clear.
  */

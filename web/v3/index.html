@@ -438,7 +438,7 @@ img { display: block; max-width: 100%; }
 </head>
 <body>
 <header class="wrap nav">
-  <a class="nav__logo" href="/v3" data-go="home" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a>
+  <a class="nav__logo" href="/" data-go="home" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a>
   <nav class="nav__r" id="navr"></nav>
 </header>
 <main id="app" class="wrap" aria-live="polite"></main>
@@ -567,7 +567,7 @@ img { display: block; max-width: 100%; }
     pending.then(function (x) {
       if (x.ok && x.j.scan_id && x.j.token) {
         try { localStorage.setItem("pm3_t_" + x.j.scan_id, x.j.token); } catch (e) {}
-        history.pushState({}, "", "/v3/scan/" + x.j.scan_id + "#t=" + x.j.token); route(true); return;
+        history.pushState({}, "", "/scan/" + x.j.scan_id + "#t=" + x.j.token); route(true); return;
       }
       var m = x.j && x.j.detail && (x.status === 413 || x.status === 415) ? x.j.detail : x.status === 429 ? "Too many scans from here in the last minute. Give it a moment, then try again."
         : x.status === 503 ? "Scans are paused for a moment. Try again shortly."
@@ -583,7 +583,7 @@ img { display: block; max-width: 100%; }
   }
   function renderStartError(v, m) {
     app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + esc(m) + '</p></div><div class="next"><button class="btn" id="again">Try again</button></div></section>';
-    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", v); history.pushState({}, "", "/v3"); route(); };
+    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", v); history.pushState({}, "", "/"); route(); };
   }
 
   /* ---------- scan screens ---------- */
@@ -681,7 +681,7 @@ img { display: block; max-width: 100%; }
       // Signed out: the sign-in card's "Open my brief" is the call to action. On wide screens it sits beside this; on phones it is
       // further down, so the status carries a button that takes them to it.
       $("#pina").innerHTML = signed ? '<button class="btn" type="button" id="pingo">Open your brief</button>' : '<button class="btn jump" type="button" id="pingo">Open my brief</button>';
-      $("#pingo").onclick = function () { if (signed) { if ($("#open")) $("#open").click(); else { var tk = token(); location.href = "/v3/brief/" + scanId() + (tk ? "#t=" + tk : ""); } } else { var i = $("#si-in"); if (i) { i.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); i.focus(); } } };
+      $("#pingo").onclick = function () { if (signed) { if ($("#open")) $("#open").click(); else { var tk = token(); location.href = "/brief/" + scanId() + (tk ? "#t=" + tk : ""); } } else { var i = $("#si-in"); if (i) { i.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); i.focus(); } } };
     } else {
       $("#pinh").textContent = PIN_NOW[d.stage] || "Still working.";
       $("#pinm").innerHTML = pinMeta(d);
@@ -864,17 +864,17 @@ img { display: block; max-width: 100%; }
     stopPoll();
     var feedHtml = $("#feed") ? $("#feed").outerHTML : "";
     app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(d.scan.input) + '</h1><p class="b head__sub">' + (d.scan.state === "expired" ? "This scan ran out of time before it finished." : d.scan.state === "cancelled" ? "This scan was stopped." : "We hit a problem and stopped this scan.") + ' Nothing was charged.</p></div>' + feedHtml + '<div class="next"><button class="btn" id="again">Scan again</button></div></section>';
-    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", d.scan.input); history.pushState({}, "", "/v3"); route(); };
+    $("#again").onclick = function () { sessionStorage.setItem("pm3_retry", d.scan.input); history.pushState({}, "", "/"); route(); };
   }
   function renderGone() {
     stopPoll();
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one — it takes about a minute.</p></div><div class="next"><a class="btn" href="/v3" data-go="home">Start a scan</a></div></section>';
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one — it takes about a minute.</p></div><div class="next"><a class="btn" href="/" data-go="home">Start a scan</a></div></section>';
   }
 
   /* Scene 4: the press brief */
   function renderBrief(d) {
     stopPoll(); closeSheet(true);
-    var b = d.brief; if (b && b.firm && !b.locked) { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
+    var b = d.brief; if (b && b.firm && !b.locked) { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
     if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
     var h = b.headline || {}, sent = h.sentence || "";
     var low = (sent || "").toLowerCase(), sj = (h.subject || "").toLowerCase();
@@ -1051,7 +1051,7 @@ img { display: block; max-width: 100%; }
       S = d; if (!startedAt) startedAt = new Date(d.scan.started_at).getTime() || Date.now();
       if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
       // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
-      if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/v3/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
+      if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
       if (d.stage === "waiting" && ((d.candidates || []).length || (d.stop && d.stop.kind === "promote")) && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
       if (d.stage === "stopped") { renderStopped(d); return; }
       if ($("#cands")) renderScanShell(d);
@@ -1064,12 +1064,12 @@ img { display: block; max-width: 100%; }
   }
   function route(fromStart) {
     stopPoll(); S = null; startedAt = 0; sheetDismissed = false; drafting = false; first = !fromStart;
-    if (/^\/v3\/scan\//.test(location.pathname)) {
+    if (/^\/scan\//.test(location.pathname)) {
       if (!fromStart) app.innerHTML = '<section class="scr"><div class="working" style="margin-top:0"><span class="pulse"></span><p class="b">Opening your scan.</p></div></section>';
       loadMe().then(renderNav); tick();
     } else { renderHome(); loadMe().then(renderNav); }
   }
-  document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-go=home]"); if (a) { e.preventDefault(); history.pushState({}, "", "/v3"); swap(function () { route(); window.scrollTo(0, 0); }); } });
+  document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-go=home]"); if (a) { e.preventDefault(); history.pushState({}, "", "/"); swap(function () { route(); window.scrollTo(0, 0); }); } });
   window.addEventListener("popstate", function () { route(); });
   route();
 })();

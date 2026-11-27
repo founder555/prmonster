@@ -47,8 +47,8 @@ new = '''            var idem = (crypto.randomUUID ? crypto.randomUUID() : Strin
               .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
               .then(function (x) {
                 if (x.ok && x.j.scan_id && x.j.token) { msg.textContent = file ? "Reading " + file.name + ". Opening the scan\u2026" : "Your firm is on it. Opening the scan\u2026";
-                  // A file scan can stop to ask what to promote; only the /v3 scan screen shows that question.
-                  var go = file ? function () { location.href = "/v3" + "/scan/" + x.j.scan_id + "#t=" + x.j.token; } : function () { location.href = "/scan/" + x.j.scan_id + "#t=" + x.j.token; };
+                  // Every scan opens the scan screen at /scan/:id (main address since 2026-11-27); a file scan can stop there to ask what to promote.
+                  var go = function () { location.href = "/scan/" + x.j.scan_id + "#t=" + x.j.token; };
                   if (reduceMotion) { go(); return; }
                   document.documentElement.classList.add("x-leaving"); setTimeout(go, 520); return; }
                 status.classList.remove("is-running"); status.classList.add("is-done"); btn.disabled = false;

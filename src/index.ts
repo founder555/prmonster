@@ -4,7 +4,7 @@ import { api } from "./routes/api";
 import { v3 } from "./routes/v3";
 import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
-import { scanPage, accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
+import { accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
@@ -26,15 +26,17 @@ app.get("/a/:name", (c) => {
   let b = bin.get(n); if (!b) { b = Uint8Array.from(atob(a[1]), (ch) => ch.charCodeAt(0)); bin.set(n, b); }
   return new Response(b, { headers: { "content-type": a[0], "cache-control": "public, max-age=86400" } });
 });
-app.get("/scan/:id", (c) => { c.header("x-robots-tag", "noindex, nofollow"); c.header("cache-control", "no-store"); c.header("referrer-policy", "no-referrer"); return c.html(scanPage); });
-// First-3-minutes flow (docs/28-29): one page, client-routed between home and scan. Not linked from the live site until approved.
+// Main address (Sam 2026-11-27 02:58): / is the approved homepage, whose scan hand-off opens the first-3-minutes flow at /scan/:id.
+// The flow is one page, client-routed between home and scan. Older (non-firm) briefs keep rendering inside /scan/:id; firm briefs open /brief/:id.
+// The legacy scan page (web/scan.html) is retired; /v3 URLs from before the move redirect permanently (the #t= hash survives the redirect).
 const v3Html = (c: any) => c.html(v3Page, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" });
-// Sam 2026-11-24 18:25: the homepage is not to be redesigned. /v3 home is the existing approved homepage; only its scan hand-off goes into the /v3 flow.
-const v3Home = homepage.split('location.href = "/scan/"').join('location.href = "/v3/scan/"');
-const v3HomeHtml = (c: any) => c.html(v3Home, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" });
-app.get("/v3", v3HomeHtml); app.get("/v3/", v3HomeHtml); app.get("/v3/scan/:id", v3Html);
-// Step 4 for firm briefs (schema v3): the v10 Brief screen. Older briefs keep rendering inside /v3/scan/:id.
-app.get("/v3/brief/:id", (c) => c.html(v3BriefPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));
+app.get("/scan/:id", v3Html);
+// Step 4 for firm briefs (schema v3): the v10 Brief screen.
+app.get("/brief/:id", (c) => c.html(v3BriefPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));
+const moved = (to: (c: any) => string) => (c: any) => { const q = new URL(c.req.url).search; return c.redirect(to(c) + q, 301); };
+app.get("/v3", moved(() => "/")); app.get("/v3/", moved(() => "/"));
+app.get("/v3/scan/:id", moved((c) => "/scan/" + encodeURIComponent(c.req.param("id"))));
+app.get("/v3/brief/:id", moved((c) => "/brief/" + encodeURIComponent(c.req.param("id"))));
 const priv = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" };
 app.get("/auth/callback", (c) => c.html(callbackPage, 200, priv));
 app.get("/account", (c) => c.html(accountPage, 200, priv));

@@ -124,7 +124,7 @@ function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
   const readiness = have === 5 ? "All 5 things journalists look for are already public. You're ready to be pitched."
     : have >= 3 ? `You're closer than you think: ${have} of 5 things journalists look for are already public.`
     : `${have} of 5 things journalists look for are public so far. Your team can fix the rest.`;
-  // firm: a schema v3 agent-firm brief, which /v3/brief/:id renders (v10 design); older briefs stay on this screen.
+  // firm: a schema v3 agent-firm brief, which /brief/:id renders (v10 design); older briefs stay on this screen.
   const base = { subject, headline, readiness, strategy_state: g.state ?? null, firm: c.schema_version === 3 && !!c.firm };
   if (access === "anon") return { ...base, locked: true };
   // One link per site, so a row never repeats the same domain; each still points at the exact page.
@@ -184,7 +184,7 @@ v3.get("/scans/:id", async (c) => {
   }, 200, PRIVATE);
 });
 
-/** Brief v10 (step 4 for firm briefs): the full view model for /v3/brief/:id. Signed-in owners only; anon gets 403 locked. */
+/** Brief v10 (step 4 for firm briefs): the full view model for /brief/:id. Signed-in owners only; anon gets 403 locked. */
 v3.get("/scans/:id/brief", async (c) => {
   const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
   const v = await accessFor(c, a);
@@ -228,5 +228,5 @@ v3.post("/scans/:id/notify/claim", async (c) => {
   if (s.owner_user_id && s.owner_user_id !== u.id) return c.json({ error: "claimed_by_other" }, 409, PRIVATE);
   if (!s.owner_user_id) await db.update("scans", `id=eq.${id}&owner_user_id=is.null`, { owner_user_id: u.id, claimed_at: new Date().toISOString() });
   await audit(db, { actor: `user:${u.id}`, action: "scan.claimed_via_notify", entity: "scan", entity_id: id, scan_id: id });
-  return c.json({ ok: true, brief_url: `/v3/brief/${id}` }, 200, PRIVATE);
+  return c.json({ ok: true, brief_url: `/brief/${id}` }, 200, PRIVATE);
 });
