@@ -1,12 +1,15 @@
 import { lint, undash } from "./copy";
-import { BANNED_PHRASES } from "./copy-style";
+import { BANNED_PHRASES, COPY_STYLE, PITCH_CRAFT, PITCH_EXAMPLES } from "./copy-style";
+import { AGENTS } from "./catalog";
 
 /**
  * Pitch Desk (2026-11-27). The firm drafts a pitch or submission for one place the brief chose, for the customer to
  * approve. Domain logic only: which kind of place it is, what the draft must contain there, the source pack the writer
  * may use (approved voice lines, cited brief evidence, self_supplied file facts) and the fact guard. The writing loop is
- * an AgentKit agent (pitch-writer.ts); readability, plain-language and wordiness checks come from the Copy Desk linters
- * (retext-simplify, text-readability, write-good). Nothing here sends anything.
+ * an AgentKit agent (pitch-writer.ts); the Copy Desk agent (copy chief) then rewrites it for engagement, the hard checks
+ * run again, and one model call checks every sentence's meaning against its cited quotes (claim check). Readability,
+ * plain-language and wordiness notes come from the Copy Desk linters (retext-simplify, text-readability, write-good).
+ * Nothing here sends anything.
  */
 export const PLACE_TYPES = ["directory_listing", "saas_showcase", "journalist_email", "podcast_guest", "program_application"] as const;
 export type PlaceType = (typeof PLACE_TYPES)[number];
@@ -50,7 +53,7 @@ export function partsFor(type: PlaceType, questions?: string[]): PartSpec[] {
     ];
     case "journalist_email": return [
       { key: "subject_line", label: "Subject line", maxWords: 10, required: true, kind: "subject" },
-      { key: "body", label: "Email", maxWords: 160, minWords: 70, required: true, kind: "body" },
+      { key: "body", label: "Email", maxWords: 150, minWords: 60, required: true, kind: "body" },
     ];
     case "podcast_guest": return [
       { key: "subject_line", label: "Subject line", maxWords: 10, required: true, kind: "subject" },
@@ -62,11 +65,11 @@ export function partsFor(type: PlaceType, questions?: string[]): PartSpec[] {
 }
 
 export const TYPE_BRIEF: Record<PlaceType, string> = {
-  directory_listing: "A directory listing the customer will submit through the place's form. Neutral, factual, third person ('Aloya CY is...'). No pitch tone, no superlatives. Category uses the place's own wording when the brief gives it.",
-  saas_showcase: "A product showcase or launch post. Tagline is concrete (what it does, for whom). The maker's comment is first person from the founder: why they built it, what is live now, what feedback they want.",
-  journalist_email: "A short email to a reporter or news desk. First person from the founder. Lead with the news peg for this outlet's readers, then two or three facts, then one plain offer (a call, photos, a demo). No flattery, no 'I hope this finds you well', no attachments promised that the sources do not show.",
-  podcast_guest: "A guest request to a podcast or event host. First person from the founder. Who they are, two or three concrete topics they can speak about from the sources, why it suits this show's listeners, one plain ask.",
-  program_application: "Answers to an application form. First person plural ('we') for a company, first person ('I') for a person. Answer each question directly in its first sentence. When the sources do not answer a question, write one [placeholder] saying exactly what the customer must add.",
+  directory_listing: "A listing the customer submits through the place's form, read by people browsing the directory. Third person ('Aloya CY ...'). Category uses the place's own wording when the brief gives it.",
+  saas_showcase: "A product showcase or launch post. The maker's comment is first person from the founder.",
+  journalist_email: "A short email to a reporter or news desk, first person from the founder. Never promise attachments the sources do not show.",
+  podcast_guest: "A guest request to a podcast or event host, first person from the founder, built only on topics the sources support.",
+  program_application: "Answers to an application form. First person plural ('we') for a company, first person ('I') for a person. When the sources do not answer a question, write one [placeholder] saying exactly what the customer must add.",
 };
 
 /** One thing the writer may say: an approved voice line, a cited brief finding, or a fact from the customer's own file. */
@@ -139,6 +142,10 @@ const namesIn = (s: string) => {
   return out;
 };
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const monthsIn = (s: string) => (s.toLowerCase().match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g) ?? [])
+  .map((m) => MONTHS.find((x) => x.startsWith(m.slice(0, 3))) ?? m);
+
 export interface GuardCtx { pack: Source[]; place: Place; subjectNames: string[]; specs: PartSpec[] }
 /** Every reason a draft fails. hard problems drop a segment at salvage; soft ones (copy style) are sent back but never block. */
 export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
@@ -188,19 +195,20 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
       if (names.length) bad(`names not in the cited sources: ${names.join(", ")}`);
       const pron = (t.match(/\b(he|she|him|his|her|hers)\b/gi) ?? []).filter((w) => !new RegExp(`\\b${w}\\b`, "i").test(src));
       if (pron.length) bad(`gendered pronoun the sources do not use (${pron[0]}); use the person's name`);
-      const cw = contentWords(t); const sw = new Set(contentWords(src));
-      if (cw.length >= 4) { const miss = cw.filter((w) => !sw.has(w)); const cover = 1 - miss.length / cw.length;
-        if (cover < 0.6) bad(`claim says things its sources do not (only ${Math.round(cover * 100)}% of its words are in them; not found: ${[...new Set(miss)].slice(0, 6).join(", ")})`); }
+      const months = monthsIn(t).filter((m) => !monthsIn(src).includes(m));
+      if (months.length) bad(`dates not in the cited sources: ${months.join(", ")}`);
+      // Meaning (paraphrase allowed) is judged by the model claim check (claimCheckPrompt), not by word overlap.
     });
     const text = partText(p);
     const n = (text.match(/[A-Za-z0-9'’]+/g) ?? []).length;
     if (n > spec.maxWords) out.push({ part: spec.key, seg: -1, reason: `${spec.label} has ${n} words; at most ${spec.maxWords}`, hard: false });
     if (spec.minWords && n < spec.minWords) out.push({ part: spec.key, seg: -1, reason: `${spec.label} has ${n} words; at least ${spec.minWords}`, hard: false });
-    if (/[\u2012-\u2015]|\s-{1,2}\s/.test(text)) out.push({ part: spec.key, seg: -1, reason: "uses a dash; use a full stop, comma or colon", hard: false });
+    if (/[\u2012-\u2015]|\s-{1,2}\s/.test(text)) out.push({ part: spec.key, seg: dashSeg(p), reason: "uses a dash; use a full stop, comma or colon", hard: true });
     if (spec.kind !== "short") for (const issue of lint(undash(text), spec.kind === "subject" ? "pitch_subject" : "pitch_body")) out.push({ part: spec.key, seg: -1, reason: `copy desk: ${issue}`, hard: false });
   }
   return out;
 }
+const dashSeg = (p: { segments: Segment[] }) => Math.max(0, p.segments.findIndex((s) => /[\u2012-\u2015]|\s-{1,2}\s/.test(String(s.text ?? ""))));
 export const isBreak = (s: { text: string }) => /^\s*(\\n|\n)+\s*$/.test(String(s.text ?? ""));
 export const partText = (p: { segments: Segment[] }) => p.segments.map((s) => (isBreak(s) ? "\n\n" : String(s.text ?? "").trim())).filter(Boolean).join(" ")
   .replace(/ ?\n\n ?/g, "\n\n").replace(/(\n\n)+/g, "\n\n").trim();
@@ -265,6 +273,9 @@ export function writerPrompt(place: Place, subject: { name: string; lead?: strin
   return `You are the Pitch Desk at PRmonster, a PR firm. You draft text the customer will read and approve before anything is sent. You never send anything.
 ${today}
 WHAT TO WRITE: ${TYPE_BRIEF[place.type]}
+HOW THE OTHER SIDE WRITES: ${PITCH_CRAFT[place.type]}
+TONE: the approved voice lines (V refs) are how the customer sounds. Match their rhythm and plainness.
+${PITCH_EXAMPLES}
 PLACE: ${place.name}${place.url ? ` (${place.url})` : ""}
 WHY IT FITS (our research): ${place.fit_reason ?? "not stated"}
 HOW TO GET IN: ${place.access ?? "not stated"}
@@ -275,16 +286,84 @@ PARTS (call submit_draft with exactly these keys):
 ${parts}
 
 HOW TO BUILD EACH PART: a list of segments, each a sentence or a short phrase.
-- kind "claim": any statement of fact about the customer (what they do, where, who, when, numbers, links, what is live). It MUST list the refs (V1, E2...) it comes from, and say only what those sources say: same numbers, same names, same links, mostly the same words. Prefer the approved voice lines' own wording.
+- kind "claim": any statement of fact about the customer (what they do, where, who, when, numbers, links, what is live). It MUST list the refs (V1, E2...) it comes from. Write it in your own engaging words: paraphrase freely, but its meaning must be supported by those sources, and every number, name, link, email and date must appear in them exactly. Framing the sources do not support (a "first", "only", "popular", "growing", a problem or audience they never name) is not allowed.
 - kind "connective": a greeting, a question, an offer ("I'd be glad to..."), or a sign-off with no facts in it; a sentence that tells the reader something about the customer ("We help riders...", "We want to grow...") is a claim, never connective (no numbers, no names other than the place, the customer and its lead, no links), under 14 content words.
 - kind "placeholder": one [bracketed note] where the text needs a fact the sources lack, e.g. [one measured result: riders per month]. Never invent the fact.
 - Never call a person "he" or "she" unless a source does; use their name.
 - Never write a number, result, customer, partner, award, quote, date or link that is not in the cited sources. Never promise or imply coverage, acceptance, rankings or results.
-- House style: plain words, short sentences (most under 20 words), active voice, no em or en dashes and no spaced hyphens, no exclamation marks, no hype words (innovative, cutting-edge, seamless, revolutionary, leverage, unlock, empower).
+- House style: plain words, short sentences (most under 20 words), active voice, strong verbs, no em or en dashes and no spaced hyphens, no exclamation marks, no hype words (innovative, cutting-edge, seamless, revolutionary, leverage, unlock, empower). Do not repeat the same fact twice in one draft.
 - For an email: start the body with a connective greeting segment and end with a connective sign-off that uses ${subject.lead ? `${subject.lead}'s name` : "the customer's name"}. Use a segment with text "\\n" between paragraphs.
 
 SOURCES (the only facts you may use):
 ${lines}
 
 If submit_draft returns problems, fix exactly those and call submit_draft again with the whole draft.`;
+}
+
+
+// ---------------- Copy Desk pass and claim check (2026-11-27) ----------------
+export const DRAFT_SCHEMA = { type: "object", additionalProperties: false, required: ["parts"], properties: { parts: { type: "array", items: { type: "object", additionalProperties: false, required: ["key", "segments"],
+  properties: { key: { type: "string" }, segments: { type: "array", items: { type: "object", additionalProperties: false, required: ["text", "kind", "sources"],
+    properties: { text: { type: "string" }, kind: { type: "string", enum: ["claim", "connective", "placeholder"] }, sources: { type: "array", items: { type: "string" } } } } } } } } } } as const;
+
+const packLines = (pack: Source[]) => pack.map((s) => `${s.ref}: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
+
+/** The Copy Desk agent (AGENTS.copy_desk, journalist copy chief) rewrites a guarded draft for engagement, keeping refs and facts. */
+export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[]) {
+  const a = AGENTS.copy_desk;
+  const parts = specs.map((s) => `- ${s.key}: ${s.label} (${s.minWords ? `${s.minWords} to ` : "up to "}${s.maxWords} words)`).join("\n");
+  const system = `You are the ${a.title} at PRmonster. ${a.mission}
+Here you edit a ${place.type.replace(/_/g, " ")} for ${place.name} before the customer (${subject.name}${subject.lead ? `, ${subject.lead}` : ""}) approves it. Make it read like the best copy the person on the other side sees: a reader should want to keep going after the first line. Open with what the reader gets or what is new (in a long description: what the product does for its users), never with a definition of the company and never with a minor or future detail. Cut any fact that is said twice.
+${PITCH_CRAFT[place.type]}
+
+${PITCH_EXAMPLES}
+
+${COPY_STYLE}
+
+PITCH RULES ON TOP OF THE STYLE GUIDE
+- Return the same parts (same keys), each as segments. You may merge, split, reorder or cut segments.
+- Each claim segment keeps refs from the given SOURCES whose text supports it. Paraphrase is fine; its meaning must stay supported. Every number, name, link, email and date must appear in a cited source exactly.
+- Never add a fact, a "first" or "only", an outcome, a number of users, a partner, an audience or a problem the sources do not state. Keep [placeholders] exactly as they are.
+- A connective segment (greeting, bridge, question, offer, sign-off) states no fact about the customer. Paragraph breaks are segments with text "\\n".
+- No em or en dashes, no spaced hyphens, no exclamation marks, no guarantee or promise of coverage, acceptance or results.`;
+  const user = `PARTS:\n${parts}\n\nSOURCES:\n${packLines(pack)}\n\nDRAFT TO EDIT (JSON):\n${JSON.stringify(d)}`;
+  return { system, user };
+}
+
+export const CLAIM_SCHEMA = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false,
+  required: ["part", "seg", "verdict", "problem", "fix"], properties: { part: { type: "string" }, seg: { type: "integer" }, verdict: { type: "string", enum: ["supported", "unsupported"] },
+    problem: { type: "string" }, fix: { type: "string" } } } } } } as const;
+export interface ClaimVerdict { part: string; seg: number; verdict: "supported" | "unsupported"; problem: string; fix: string }
+
+/** One call checks every sentence of the draft: each claim's meaning must be supported by its cited quotes; connectives may state no fact. */
+export function claimCheckPrompt(d: DraftIn, pack: Source[], place: Place) {
+  const byRef = new Map(pack.map((s) => [s.ref, s]));
+  const items = d.parts.flatMap((p) => p.segments.map((s, i) => ({ s, i, key: p.key })).filter(({ s }) => !isBreak(s) && s.kind !== "placeholder").map(({ s, i, key }) => ({
+    part: key, seg: i, kind: s.kind, text: s.text, cited: s.kind === "claim" ? s.sources.map((r) => ({ ref: r, quote: byRef.get(r)?.text.replace(/\s+/g, " ").slice(0, 500) ?? "(no such source)" })) : [] })));
+  const system = `You are the fact-checker at a PR firm. For each sentence of a draft (a ${place.type.replace(/_/g, " ")} to ${place.name}) decide if what it SAYS is supported.
+- A claim is supported when its cited quotes support its meaning. Paraphrase, shorter wording and plain restatement are fine. Ordinary inference is fine ("live at app.aloya.cy" supports "you can try it today in the browser").
+- A claim is unsupported when it adds anything the quotes do not say: a new fact, a "first" or "only", an outcome, a scale ("thousands", "popular", "growing"), a problem or audience the quotes never name, a promise, a motive, or a time ("this week", "now launching") the quotes do not give, or a dropped hedge (the quote says "starts with", "on the way" or "beta" and the sentence states it as done).
+- A connective (greeting, question, offer, sign-off) is supported unless it slips in a fact about the customer.
+For each unsupported sentence give the problem in a few words, and a fix: the same sentence rewritten so the quotes fully support it, keeping its job in the draft and the house style (plain, no dashes, no exclamation marks). If no supported version keeps its job, fix is "". For supported sentences problem and fix are "". Return every item once.`;
+  return { system, user: JSON.stringify(items), count: items.length };
+}
+
+/** Applies the claim check: unsupported lines are rewritten with the fix (when it passes the hard checks) or dropped. */
+export function applyClaimCheck(d: DraftIn, verdicts: ClaimVerdict[], g: GuardCtx) {
+  const flagged: { part: string; text: string; problem: string; action: "rewritten" | "dropped"; fix?: string }[] = [];
+  const parts = d.parts.map((p) => ({ key: p.key, segments: p.segments.map((s, i) => {
+    const v = verdicts.find((x) => x.part === p.key && x.seg === i);
+    if (!v || v.verdict !== "unsupported") return s;
+    const fix = String(v.fix ?? "").trim();
+    if (fix) {
+      const trial = { ...s, text: fix };
+      const probe: DraftIn = { parts: [{ key: p.key, segments: [trial] }] };
+      const spec = g.specs.find((x) => x.key === p.key);
+      const hard = spec ? guardDraft(probe, { ...g, specs: [{ ...spec, required: false }] }).filter((x) => x.hard && x.seg === 0) : [];
+      if (!hard.length) { flagged.push({ part: p.key, text: s.text, problem: v.problem, action: "rewritten", fix }); return trial; }
+    }
+    flagged.push({ part: p.key, text: s.text, problem: v.problem, action: "dropped" });
+    return null;
+  }).filter(Boolean) as Segment[] }));
+  return { draft: { parts }, flagged };
 }

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import crypto from "node:crypto";
-import { guardDraft, partsFor, placeFromBrief, placeType, render, salvage, sourcePack, type DraftIn, type Place } from "../src/agents/firm/pitch-desk.ts";
+import { applyClaimCheck, claimCheckPrompt, copyDeskPrompt, guardDraft, partsFor, placeFromBrief, placeType, render, salvage, sourcePack, writerPrompt, type DraftIn, type Place } from "../src/agents/firm/pitch-desk.ts";
 import { runPitchWriter } from "../src/agents/firm/pitch-writer.ts";
 import { leadFrom, saveDraft, writerInputFrom } from "../src/agents/firm/pitch-service.ts";
 import { pitchApi } from "../src/routes/pitches.ts";
@@ -75,7 +75,10 @@ assert.match(one(seg("The rider app is live and free for everyone.")), /claim wi
 assert.match(one(seg("The rider app has 10,000 riders and is free for everyone.", "claim", ["V2"])), /numbers not in the cited sources.*10000/);
 assert.match(one(seg("The rider app is live at app.aloya.cy, free for everyone.", "claim", ["E9"])), /do not exist: E9/);
 assert.match(one(seg("Samuel Adu-Berekorang leads Aloya CY with Uber from Nicosia.", "claim", ["E1"])), /names not in the cited sources: Uber/);
-assert.match(one(seg("Aloya CY partners with every taxi union and the transport ministry for nationwide ticketing.", "claim", ["V1"])), /says things its sources do not/);
+// Paraphrase is no longer refused by word overlap: meaning is the claim check's job (model call, tested below).
+assert.equal(one(seg("You can try the rider app today in your browser, and it costs nothing.", "claim", ["V2"])), "", "a supported paraphrase passes the hard checks");
+assert.match(one(seg("The rider app went live in March.", "claim", ["V2"])), /dates not in the cited sources: march/);
+assert.match(one(seg("Write to hello@aloya.cy for a demo.", "claim", ["V2"])), /links or emails not in the cited sources/);
 assert.match(one(seg("Coverage is guaranteed for your readers.", "connective")), /guarantee/);
 assert.match(one(seg("The rider app is live at app.aloya.cy, free for everyone, and will be featured.", "claim", ["V2"])), /guarantee/);
 assert.match(one(seg("We help 500 riders.", "connective")), /connective line may not carry numbers/);
@@ -84,9 +87,26 @@ assert.match(one(seg("He leads Aloya CY from Nicosia.", "claim", ["E1"])), /gend
 assert.match(one(seg("the riders' numbers", "placeholder")), /placeholder must be one \[bracketed note\]/);
 assert.ok(guardDraft({ parts: [] }, g).some((p) => p.hard && /missing part/.test(p.reason)));
 assert.ok(guardDraft(body([...good.parts[1].segments, seg("Riders love it \u2014 truly.", "claim", ["V1"])]), g).some((p) => /dash/.test(p.reason)), "dash flagged");
-assert.match(one(seg("Samuel Adu-Berekorang founded Aloya CY, a StaUniverse product in Nicosia.", "claim", ["E4"])), /names not in the cited sources: Samuel|says things its sources do not/, "a fact only in our summary is rejected");
+// A fact only in our summary ("founded") has no number, name or link to catch: the claim check judges its meaning; the pack never carries the summary.
+assert.equal(one(seg("Samuel Adu-Berekorang founded Aloya CY, a StaUniverse product in Nicosia.", "claim", ["E4"])), "");
+assert.match(one(seg("Aloya CY works with Uber in Nicosia.", "claim", ["E4"])), /names not in the cited sources: Uber/);
 // A self_supplied file fact may be cited (it is the customer's own claim).
 assert.deepEqual(one(seg("We run 3 pilots with bus operators.", "claim", ["E3"])), "");
+
+// ---------- claim check (model verdicts applied) + prompts ----------
+const ccDraft = body([seg("Hello Cyprus Mail,", "connective"), seg("Aloya CY is the most popular transit app in Cyprus.", "claim", ["V1"]), seg("Every bus, bike and scooter in Cyprus, in one app.", "claim", ["V1"]), seg("Riders across Cyprus love it.", "claim", ["V2"])]);
+const cc = applyClaimCheck(ccDraft, [
+  { part: "body", seg: 1, verdict: "unsupported", problem: "adds 'most popular'", fix: "Aloya CY puts every bus, bike and scooter in Cyprus in one app." },
+  { part: "body", seg: 2, verdict: "supported", problem: "", fix: "" },
+  { part: "body", seg: 3, verdict: "unsupported", problem: "adds a scale and sentiment", fix: "" },
+], g);
+assert.deepEqual(cc.flagged.map((f) => f.action), ["rewritten", "dropped"]);
+assert.equal(cc.draft.parts[1].segments.length, 3); assert.match(cc.draft.parts[1].segments[1].text, /puts every bus/);
+const cc2 = applyClaimCheck(ccDraft, [{ part: "body", seg: 1, verdict: "unsupported", problem: "invented metric", fix: "Aloya CY has 9,000 riders." }], g);
+assert.equal(cc2.flagged[0].action, "dropped", "a fix that fails the hard checks is not used");
+const cp = claimCheckPrompt(ccDraft, pack, place); assert.equal(cp.count, 5, "every non-break, non-placeholder segment incl. the subject line"); assert.match(cp.user, /Every bus, bike and scooter/);
+const cd = copyDeskPrompt(place, { name: "Aloya CY" }, ccDraft, specs, pack); assert.match(cd.system, /Copy Desk/); assert.match(cd.system, /NEWSROOM COPY STYLE/); assert.match(cd.system, /Robotic:/);
+const wp = writerPrompt(place, { name: "Aloya CY", voice: "we" }, pack, specs, "Today."); assert.match(wp, /news peg/); assert.match(wp, /paraphrase freely/); assert.match(wp, /Good: /);
 
 // ---------- salvage + render ----------
 const mixed = body([...good.parts[1].segments, seg("Aloya CY has 40,000 monthly riders.", "claim", ["V2"])]);
@@ -101,8 +121,12 @@ assert.equal(salvage(body([seg("Hi,", "connective"), seg("No source here at all.
 
 // ---------- writer loop on AgentKit against a mocked StaRouter ----------
 const bodies: any[] = []; let script: (b: any, n: number) => any = () => ({});
+// The Copy Desk and claim-check calls are JSON-schema calls (not tool calls); answered here unless a test overrides them.
+let copyReply: (b: any) => any = (b) => JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):\n")[1]);
+let claimReply: (b: any) => any = () => ({ items: [] });
+const jsonMsg = (b: any) => { const n = b.response_format?.json_schema?.name; return n === "pitch_copy_desk" ? { content: JSON.stringify(copyReply(b)) } : n === "pitch_claim_check" ? { content: JSON.stringify(claimReply(b)) } : null; };
 const server = http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { const parsed = JSON.parse(b); bodies.push(parsed);
-  const msg = script(parsed, bodies.length);
+  const msg = jsonMsg(parsed) ?? script(parsed, bodies.length);
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ id: "x", object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", ...msg }, finish_reason: "tool_calls" }], usage: { prompt_tokens: 100, completion_tokens: 50 } })); }); });
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -115,25 +139,36 @@ const step = { run: async (_id: string, fn: () => any) => fn() };
 const input = writerInputFrom(content, voice, place, null, "Today is 27 November 2026.");
 assert.equal(input.subject.voice, "we"); assert.equal(input.subject.lead, "Samuel Adu-Berekorang");
 
-// 1. invented metric first, fixed on the second call.
+// 1. invented metric first, fixed on the second call; then the Copy Desk rewrite and the claim check.
 script = (_b, n) => n === 1 ? call(mixed) : call(good);
+copyReply = (b) => { const d = JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):\n")[1]);
+  d.parts[1].segments[2] = seg("You can ride with it today at app.aloya.cy, free for everyone.", "claim", ["V2"]);
+  d.parts[0].segments = [seg("Aloya CY app hits 50,000 riders", "claim", ["V1"])]; // invented number: the subject keeps the writer's version
+  return d; };
+claimReply = (b) => ({ items: JSON.parse(b.messages[1].content).filter((x: any) => /AURA CY/.test(x.text)).map((x: any) => ({ part: x.part, seg: x.seg, verdict: "unsupported", problem: "test flag", fix: "" })) });
 let r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(bodies.length, 3, "three model calls: hard problems, then style notes once, then accepted with style warnings");
+assert.equal(bodies.length, 4, "two writer calls (hard problem, then accepted; style never costs a writer turn), Copy Desk, claim check");
 assert.deepEqual(bodies[0].tool_choice, { type: "function", function: { name: "submit_draft" } }, "submit_draft forced");
 assert.match(JSON.stringify(bodies[1].messages), /numbers not in the cited sources/, "guard problems go back to the model");
 assert.match(bodies[0].messages[0].content, /V1 \[approved voice line/); assert.match(bodies[0].messages[0].content, /Never call a person/);
-assert.ok(r.ok); assert.equal(r.guard.passed, true); assert.equal(r.llm_calls, 3); assert.equal(gates, 3, "every inference passes llm_gate"); assert.ok(r.guard.warnings.length, "style warnings kept");
-assert.ok(!/40,000/.test(r.rendered!.body));
+assert.equal(bodies[2].response_format.json_schema.name, "pitch_copy_desk"); assert.match(bodies[2].messages[0].content, /Copy Desk/);
+assert.equal(bodies[3].response_format.json_schema.name, "pitch_claim_check"); assert.equal(bodies[3].model, "smart");
+assert.ok(r.ok); assert.equal(r.llm_calls, 4); assert.equal(gates, 4, "every inference passes llm_gate");
+assert.ok(!/40,000|50,000/.test(r.rendered!.body + r.rendered!.subject_line));
+assert.match(r.rendered!.body, /You can ride with it today/, "Copy Desk rewrite kept"); assert.deepEqual(r.guard.copy_desk?.kept_writer, ["subject_line"], "part failing the hard checks keeps the writer's version");
+assert.ok(!/AURA CY/.test(r.rendered!.body), "unsupported line dropped by the claim check"); assert.equal(r.guard.claim_check?.flagged[0].action, "dropped"); assert.equal(r.guard.passed, false);
+assert.match(r.writer!.body, /The rider app is live/, "writer draft kept as before");
+copyReply = (b) => JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):\n")[1]); claimReply = () => ({ items: [] });
 
 // 2. never fixes it: after PITCH_MAX_TURNS calls the bad segment is dropped, the rest kept.
 bodies.length = 0; script = () => call(mixed);
 r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(bodies.length, 3); assert.ok(r.ok); assert.equal(r.guard.passed, false); assert.equal(r.guard.dropped.length, 1);
+assert.equal(bodies.length, 5, "3 writer calls, then Copy Desk and claim check on the salvaged draft"); assert.ok(r.ok); assert.equal(r.guard.passed, false); assert.equal(r.guard.dropped.length, 1);
 
 // 3. nothing sourced: rejected.
 bodies.length = 0; script = () => call(body([seg("Hi,", "connective"), seg("We are the best transit app in Europe.", "claim", [])]));
 r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(r.ok, false); assert.equal(r.reason, "guard_rejected");
+assert.equal(r.ok, false); assert.equal(r.reason, "guard_rejected"); assert.equal(bodies.length, 3, "no polish calls for a rejected draft");
 
 // 4. the meter refuses: no model call, no draft.
 bodies.length = 0; const closedDb: any = { rpc: async () => [{ ok: false, reason: "daily_cap" }] };
