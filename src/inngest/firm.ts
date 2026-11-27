@@ -1,3 +1,4 @@
+import { pitchFunctions } from "./pitch";
 import { BudgetDenied, BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
 import { Exa } from "../lib/exa";
@@ -771,4 +772,4 @@ export const fitRefresh = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh, ...placeFunctions];
+export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh, ...placeFunctions, ...pitchFunctions];

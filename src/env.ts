@@ -30,6 +30,7 @@ export interface Env {
   PROFILES_OWN_SITE_LINK_ENABLED?: string; // "Linked from your site" identity basis (exists.ts); needs migration 20 applied first. Default off.
   // Billing (Stripe Checkout + Customer Portal): off unless BILLING_ENABLED="true" (var) AND STRIPE_SECRET_KEY (secret) are set.
   BILLING_ENABLED?: string; STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string;
+  PITCH_DESK_ENABLED?: string;        // Pitch Desk (drafts for approval; never sends). Default off; needs migration 25.
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
