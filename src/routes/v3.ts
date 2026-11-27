@@ -12,7 +12,7 @@ import { authorizeScan, accessFor, type Authorized } from "./api";
 import { briefView } from "./brief10";
 import { setRuntimeEnv } from "../inngest/client";
 import { scanEta } from "../lib/eta";
-import { maskEmail, resendReadyEmail, sendReadyEmail } from "../lib/notify";
+import { hashMatches, maskEmail, resendReadyEmail, sendAgain, sendReadyEmail } from "../lib/notify";
 import { currentUser, validEmail } from "../lib/auth";
 import { Db, audit } from "../lib/db";
 import { sha256Hex } from "../lib/crypto";
@@ -207,6 +207,15 @@ v3.post("/scans/:id/notify", async (c) => {
   if (st === "succeeded" || st === "partial") sent = (await sendReadyEmail(c.env, a.db, a.scan.id, new URL(c.req.url).origin)).sent;
   return c.json({ ok: true, email: maskEmail(e), sent }, 200, PRIVATE);
 });
+/** "Send it again" from the sealed brief: a fresh link to the address already on this scan. Never takes or returns an address. */
+v3.post("/scans/:id/notify/again", async (c) => {
+  const a = (await authorizeScan(c, c.req.param("id"))) as Authorized | null; if (!a) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `notify-again:${a.scan.id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
+  const r = await sendAgain(c.env, a.db, a.scan.id, new URL(c.req.url).origin);
+  if (r.sent) return c.json({ ok: true }, 200, PRIVATE);
+  const code = r.reason === "rate_limited" ? 429 : r.reason === "not_requested" ? 404 : r.reason === "not_ready" || r.reason === "already_sent" ? 409 : 502;
+  return c.json({ error: r.reason }, code, PRIVATE);
+});
 /** An expired link from the ready email: the nonce in its redirect proves it came from that email, so a fresh one goes to the same address. */
 v3.post("/scans/:id/notify/resend", async (c) => {
   const id = c.req.param("id"); if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ error: "not_found" }, 404, PRIVATE);
@@ -224,7 +233,7 @@ v3.post("/scans/:id/notify/claim", async (c) => {
   if (!n || !/^[0-9a-f]{64}$/.test(n)) return c.json({ error: "not_found" }, 404, PRIVATE);
   const db = new Db(c.env);
   const [s] = await db.select<Any>("scans", `id=eq.${id}&select=id,owner_user_id,notify_email,notify_claim_hash`);
-  if (!s || !s.notify_claim_hash || s.notify_claim_hash !== (await sha256Hex(n)) || String(s.notify_email ?? "").toLowerCase() !== u.email) return c.json({ error: "not_found" }, 404, PRIVATE);
+  if (!s || !hashMatches(s.notify_claim_hash, await sha256Hex(n)) || String(s.notify_email ?? "").toLowerCase() !== u.email) return c.json({ error: "not_found" }, 404, PRIVATE);
   if (s.owner_user_id && s.owner_user_id !== u.id) return c.json({ error: "claimed_by_other" }, 409, PRIVATE);
   if (!s.owner_user_id) await db.update("scans", `id=eq.${id}&owner_user_id=is.null`, { owner_user_id: u.id, claimed_at: new Date().toISOString() });
   await audit(db, { actor: `user:${u.id}`, action: "scan.claimed_via_notify", entity: "scan", entity_id: id, scan_id: id });

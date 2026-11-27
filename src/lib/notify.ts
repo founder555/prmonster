@@ -46,6 +46,18 @@ export function readyEmail(link: string, subject: string, fresh = false) {
 const redirectFor = (origin: string, scanId: string, nonce: string) => `${origin}/auth/callback?notify=${scanId}&n=${nonce}`;
 
 /**
+ * notify_claim_hash holds the hashes of the live nonces, newest last, space separated (2026-11-27 dedupe fix). A send from the
+ * scan page ("Send it again") adds a nonce instead of replacing it, so the link in an earlier email still claims the scan.
+ * A single hash (rows written before this change) is a list of one.
+ */
+export const KEEP_HASHES = 3;
+export const claimHashes = (v: string | null | undefined) => String(v ?? "").split(/\s+/).filter((h) => /^[0-9a-f]{64}$/.test(h));
+export const hashMatches = (v: string | null | undefined, h: string) => claimHashes(v).includes(h);
+export const addClaimHash = (v: string | null | undefined, h: string) => [...claimHashes(v).filter((x) => x !== h), h].slice(-KEEP_HASHES).join(" ");
+/** Seconds between sends of the same scan's link from the scan page. */
+export const AGAIN_COOLDOWN_S = 60;
+
+/**
  * Sends the "ready" email for one scan if someone asked for it and it has not gone yet. Safe to call more than once: the row
  * is claimed with notify_sent_at before sending and Resend gets an idempotency key per scan.
  */
@@ -68,9 +80,32 @@ export async function sendReadyEmail(env: Env, db: Db, scanId: string, origin = 
 /** A fresh link for an expired one: the nonce from the first email proves the request came from that email. */
 export async function resendReadyEmail(env: Env, db: Db, scanId: string, nonce: string, origin = PUBLIC_ORIGIN) {
   const [s] = await db.select<{ notify_email: string | null; notify_claim_hash: string | null; input_raw: string }>("scans", `id=eq.${scanId}&select=notify_email,notify_claim_hash,input_raw`);
-  if (!s?.notify_email || !s.notify_claim_hash || s.notify_claim_hash !== (await sha256Hex(nonce))) return { sent: false, reason: "not_found" };
+  if (!s?.notify_email || !hashMatches(s.notify_claim_hash, await sha256Hex(nonce))) return { sent: false, reason: "not_found" };
   const link = await mintMagicLink(env, s.notify_email, redirectFor(origin, scanId, nonce));
   if (!link) return { sent: false, reason: "link_failed" };
   const m = await sendMail(env, { to: s.notify_email, ...readyEmail(link, s.input_raw, true), tag: "brief_ready_fresh" });
+  return m.ok ? { sent: true } : { sent: false, reason: m.error };
+}
+
+/**
+ * "Send it again" on the scan page (2026-11-27 dedupe fix): the visitor already gave an email for this scan, so the sealed brief
+ * never asks for one again. The caller proved access to the scan (capability token or owner); the link only ever goes to the
+ * stored address, which the page never sees unmasked. Not sent yet: this is the first send. Sent: a fresh link with a new nonce,
+ * at most once per AGAIN_COOLDOWN_S per scan (claimed atomically on notify_sent_at, so two taps send once).
+ */
+export async function sendAgain(env: Env, db: Db, scanId: string, origin = PUBLIC_ORIGIN, now = Date.now()): Promise<{ sent: boolean; reason?: string }> {
+  const [s] = await db.select<{ notify_email: string | null; notify_sent_at: string | null; notify_claim_hash: string | null; input_raw: string; state: string }>("scans", `id=eq.${scanId}&select=notify_email,notify_sent_at,notify_claim_hash,input_raw,state`);
+  if (!s?.notify_email) return { sent: false, reason: "not_requested" };
+  if (!["succeeded", "partial"].includes(s.state)) return { sent: false, reason: "not_ready" };
+  if (!s.notify_sent_at) return sendReadyEmail(env, db, scanId, origin);
+  if (now - Date.parse(s.notify_sent_at) < AGAIN_COOLDOWN_S * 1000) return { sent: false, reason: "rate_limited" };
+  const nonce = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const won = await db.update<{ id: string }>("scans", `id=eq.${scanId}&notify_sent_at=eq.${encodeURIComponent(s.notify_sent_at)}`,
+    { notify_sent_at: new Date(now).toISOString(), notify_claim_hash: addClaimHash(s.notify_claim_hash, await sha256Hex(nonce)) });
+  if (!won.length) return { sent: false, reason: "rate_limited" };
+  const [b] = await db.select<{ content: any }>("briefs", `scan_id=eq.${scanId}&select=content->subject&order=version.desc&limit=1`).catch(() => [] as any[]);
+  const subject = String((b as any)?.subject ?? s.input_raw).slice(0, 120);
+  const link = await mintMagicLink(env, s.notify_email, redirectFor(origin, scanId, nonce));
+  const m = link ? await sendMail(env, { to: s.notify_email, ...readyEmail(link, subject, true), tag: "brief_ready_again", idempotencyKey: `brief-again-${scanId}-${nonce.slice(0, 16)}` }) : { ok: false as const, error: "link_failed" };
   return m.ok ? { sent: true } : { sent: false, reason: m.error };
 }

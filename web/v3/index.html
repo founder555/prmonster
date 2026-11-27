@@ -388,6 +388,7 @@ img { display: block; max-width: 100%; }
 .sb__lock .box__msg { margin: 0; }
 .sb__lock h2 { font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 300; margin: 0; }
 .sb__lock h2 b { font-weight: 600; }
+.sb__alt { display: flex; flex-wrap: wrap; column-gap: 20px; margin: 4px 0 0; }
 .sb__sweep { position: absolute; left: 0; right: 0; top: 56px; height: 1px; background: var(--red); opacity: 0; pointer-events: none; animation: sbsw 2.6s linear infinite; }
 @keyframes sbsw { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: .7; } 80% { opacity: .7; } 100% { opacity: 0; transform: translateY(240px); } }
 @media (prefers-reduced-motion: reduce) { .sb__sweep { display: none; } .sb__lk .sb__v { transition: none; } }
@@ -673,11 +674,16 @@ img { display: block; max-width: 100%; }
   function renderPin(d) {
     var pin = $("#pin"); if (!pin) return;
     var done = d.stage === "done", signed = !!(me && me.email) || (d.viewer && d.viewer.signed_in);
-    var sent = pinSent || (d.notify ? d.notify.email : null);
+    var sent = pinSent || (d.notify ? d.notify.email : null), nt = notifyOf(d);
     pin.classList.toggle("done", done);
-    if (done) {
+    if (done && !signed && nt) {
+      // The email for this scan is already on file (2026-11-27 dedupe fix): never ask for it again, point at the inbox.
       $("#pinh").textContent = "Your brief is ready.";
-      $("#pinm").textContent = signed ? "Every line links to where we found it." : (sent ? "We also emailed " + sent + " a link that opens it. " : "") + "Enter your email to open it here.";
+      $("#pinm").textContent = nt.sent ? "We emailed " + nt.email + " a link that opens it." : "Your link is on its way to " + nt.email + ".";
+      $("#pina").innerHTML = "";
+    } else if (done) {
+      $("#pinh").textContent = "Your brief is ready.";
+      $("#pinm").textContent = signed ? "Every line links to where we found it." : "Enter your email to open it here.";
       // Signed out: the sign-in card's "Open my brief" is the call to action. On wide screens it sits beside this; on phones it is
       // further down, so the status carries a button that takes them to it.
       $("#pina").innerHTML = signed ? '<button class="btn" type="button" id="pingo">Open your brief</button>' : '<button class="btn jump" type="button" id="pingo">Open my brief</button>';
@@ -952,7 +958,25 @@ img { display: block; max-width: 100%; }
       }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
     };
   }
-  var gateSent = false;
+  var gateSent = false, gateOther = false;
+  /* "Email me when it's ready" already holds an address for this scan (2026-11-27 dedupe fix). The server returns it masked
+     (d.notify), or the pin just saved it (pinSent). Either way the sealed brief must not ask for an email a second time. */
+  function notifyOf(d) { if (gateOther) return null; if (d && d.notify && d.notify.email) return d.notify; return pinSent ? { email: pinSent, sent: false } : null; }
+  function notifyLock(d) {
+    var nt = notifyOf(d), g = $("#gate"); if (!nt || !g) return false;
+    var k = nt.email + "|" + (nt.sent ? 1 : 0); if (g.getAttribute("data-nt") === k) return true;
+    g.setAttribute("data-nt", k);
+    var sw = $(".sb__sweep"); if (sw) sw.remove();
+    g.innerHTML = '<h2>Check your <b>inbox</b><span class="k">.</span></h2><p class="s m" style="margin-top:12px">' + (nt.sent ? "We sent a link to " + esc(nt.email) + ". It opens your brief." : "Your link is on its way to " + esc(nt.email) + ".") + '</p>' +
+      '<p class="s m box__msg" role="status" id="nt-msg"></p><p class="sb__alt"><button class="tlink" type="button" id="nt-again">Send it again</button><button class="tlink" type="button" id="si-re">Use a different email</button></p>';
+    $("#si-re").onclick = function () { gateOther = true; renderGate(); if (S) renderPin(S); };
+    $("#nt-again").onclick = function () { var b = this, m = $("#nt-msg"); b.disabled = true; var t = token();
+      fetch("/api/v3/scans/" + scanId() + "/notify/again", { method: "POST", credentials: "same-origin", headers: Object.assign({ "content-type": "application/json" }, t ? { "x-scan-token": t } : {}), body: "{}" })
+        .then(function (r) { m.textContent = r.ok ? "Sent. Open the newest email from PRmonster." : r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn\u2019t send that. Try again."; setTimeout(function () { b.disabled = false; }, r.ok ? 60000 : 3000); })
+        .catch(function () { m.textContent = "We couldn\u2019t reach PRmonster. Try again."; b.disabled = false; }); };
+    waitForSignIn();
+    return true;
+  }
   function sbData(d) {
     var f = (d && d.feed) || [], own = null, men = {}, opn = [], ready = d && d.brief && d.brief.readiness;
     f.forEach(function (e) {
@@ -975,7 +999,7 @@ img { display: block; max-width: 100%; }
   function sbHead(d) { return "<span><b>Press brief</b> \u00b7 " + nb((d.brief && d.brief.subject) || short(d.scan.input)) + "</span><span>" + (d.found || 0) + " pages read</span>"; }
   function updateGate(d) {
     if (!$("#sb")) return;
-    var k = JSON.stringify([d.found, (d.feed || []).length, d.stage]);
+    var k = JSON.stringify([d.found, (d.feed || []).length, d.stage, d.notify ? d.notify.email + (d.notify.sent ? 1 : 0) : ""]);
     if ($("#sb").getAttribute("data-k") === k) return;
     $("#sb").setAttribute("data-k", k);
     $("#sbhd").innerHTML = sbHead(d); $("#sbrows").innerHTML = sbRows(d);
@@ -983,7 +1007,7 @@ img { display: block; max-width: 100%; }
   }
   // One call to action per screen (2026-11-27): while the scan runs, the pinned status's "Email me when it's ready" is it,
   // so the sign-in form waits; it comes back the moment the brief is ready.
-  function gateMode(d) { var f = $("#si"), w = $("#sbwait"); if (!f || gateSent) return; var run = d.stage !== "done";
+  function gateMode(d) { if (gateSent) return; if (d.stage === "done" && notifyLock(d)) return; var f = $("#si"), w = $("#sbwait"); if (!f) return; var run = d.stage !== "done";
     f.hidden = run; var fi = $("#gate .fine"); if (fi) fi.hidden = run;
     if (run && !w) { w = document.createElement("p"); w.id = "sbwait"; w.className = "s sb__wait"; w.textContent = "Your brief opens here when it\u2019s ready."; $("#gate").insertBefore(w, f); }
     if (w) w.hidden = !run; }
@@ -992,7 +1016,7 @@ img { display: block; max-width: 100%; }
     var d = dd || S;
     gb.innerHTML = '<article class="sb" id="sb"><div class="sb__hd" id="sbhd">' + sbHead(d) + '</div><div id="sbrows">' + sbRows(d) + '</div>' + (reduce ? "" : '<span class="sb__sweep" aria-hidden="true"></span>') +
       '<div class="sb__lock" id="gate"><form id="si" novalidate><label class="sr" for="si-in">Email</label><input id="si-in" type="email" inputmode="email" autocomplete="email" placeholder="Your email"><button class="btn" type="submit">Open my brief</button><p class="s m box__msg" role="status"></p></form><p class="s fine">Free. We email you a link, no password.</p></div></article>';
-    $("#sb").setAttribute("data-k", JSON.stringify([d.found, (d.feed || []).length, d.stage]));
+    $("#sb").setAttribute("data-k", JSON.stringify([d.found, (d.feed || []).length, d.stage, d.notify ? d.notify.email + (d.notify.sent ? 1 : 0) : ""]));
     gateMode(d);
     $("#si-in").addEventListener("input", function () { $("#sb").classList.toggle("easy", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.value.trim())); });
     $("#si").onsubmit = function (e) {
@@ -1058,7 +1082,7 @@ img { display: block; max-width: 100%; }
     clearTimeout(poll);
     apiGet().then(function (d) {
       S = d; if (!startedAt) startedAt = new Date(d.scan.started_at).getTime() || Date.now();
-      if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
+      if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").then(function (r) { if (r.ok && d.stage === "done") setTimeout(tick, 0); }).catch(function () {});
       // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
       if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
       if (d.stage === "waiting" && ((d.candidates || []).length || (d.stop && d.stop.kind === "promote")) && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }
