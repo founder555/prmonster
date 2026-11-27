@@ -23,7 +23,8 @@ const content: any = {
       { evidence_id: "e-2", url: "https://aloya.cy/about", claim: "Started in 2025 as AURA CY.", passage: "2025, AURA CY The project begins under its first name, AURA CY. 2026, Aloya CY Renamed.", verification: "supported", entity_match: "matched", origin: "owned" }],
     identity: [{ evidence_id: "e-3", url: "https://other.example", claim: "A namesake", passage: "Aloya the band", entity_match: "namesake" },
       { evidence_id: "e-4", url: null, claim: "Did you get press?", passage: "", origin: "unknown" }],
-    presence: [{ evidence_id: "e-5", url: null, claim: "Pitch deck says 3 pilots", passage: "We run 3 pilots with bus operators.", origin: "self_supplied", source_title: "deck.pdf", entity_match: "matched" }],
+    presence: [{ evidence_id: "e-5", url: null, claim: "Pitch deck says 3 pilots", passage: "We run 3 pilots with bus operators.", origin: "self_supplied", source_title: "deck.pdf", entity_match: "matched" },
+      { evidence_id: "e-6", url: "https://aloya.cy/legal", claim: "Aloya CY was founded by Samuel Adu-Berekorang.", passage: "aloya.cy is published by Aloya CY, Nicosia, Cyprus. Aloya CY is a StaUniverse product.", verification: "supported", entity_match: "matched", origin: "owned" }],
   },
 };
 const voice = [
@@ -50,7 +51,8 @@ assert.equal(placeFromBrief(content, { index: 9 }), null);
 
 // ---------- source pack ----------
 const pack = sourcePack(content, voice);
-assert.deepEqual(pack.map((s) => s.ref), ["V1", "V2", "E1", "E2", "E3"]);
+assert.deepEqual(pack.map((s) => s.ref), ["V1", "V2", "E1", "E2", "E3", "E4"]);
+assert.ok(!pack.find((s) => s.id === "e-6")!.text.includes("founded"), "our own summary (claim) is never citable; only the exact passage");
 assert.deepEqual(pack.filter((s) => s.kind === "voice_line").map((s) => s.id), ["v-1", "v-2"], "only approved, unretired voice lines");
 assert.ok(!pack.some((s) => s.id === "e-3" || s.id === "e-4"), "namesakes and unsourced lines never enter the pack");
 assert.equal(pack.find((s) => s.id === "e-5")?.kind, "self_supplied");
@@ -82,6 +84,7 @@ assert.match(one(seg("He leads Aloya CY from Nicosia.", "claim", ["E1"])), /gend
 assert.match(one(seg("the riders' numbers", "placeholder")), /placeholder must be one \[bracketed note\]/);
 assert.ok(guardDraft({ parts: [] }, g).some((p) => p.hard && /missing part/.test(p.reason)));
 assert.ok(guardDraft(body([...good.parts[1].segments, seg("Riders love it \u2014 truly.", "claim", ["V1"])]), g).some((p) => /dash/.test(p.reason)), "dash flagged");
+assert.match(one(seg("Samuel Adu-Berekorang founded Aloya CY, a StaUniverse product in Nicosia.", "claim", ["E4"])), /names not in the cited sources: Samuel|says things its sources do not/, "a fact only in our summary is rejected");
 // A self_supplied file fact may be cited (it is the customer's own claim).
 assert.deepEqual(one(seg("We run 3 pilots with bus operators.", "claim", ["E3"])), "");
 

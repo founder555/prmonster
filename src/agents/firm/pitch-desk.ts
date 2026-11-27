@@ -85,11 +85,13 @@ export function sourcePack(content: any, voice: VoiceLine[]): Source[] {
   for (const k of ["identity", "work", "presence", "coverage", "comparables"]) for (const it of s[k] ?? []) {
     if (!it?.evidence_id || seen.has(it.evidence_id)) continue;
     if (it.verification === "contradicted" || it.entity_match === "namesake" || it.entity_match === "ambiguous") continue;
-    const passage = String(it.passage ?? "").trim(); const claim = String(it.claim ?? "").trim();
+    const passage = String(it.passage ?? "").trim().replace(/\s+/g, " "); const claim = String(it.claim ?? "").trim();
     const self = it.origin === "self_supplied";
     if (!passage || (!it.url && !self)) continue; // unsourced lines (questions, notes) never enter the pack
     seen.add(it.evidence_id);
-    out.push({ ref: `E${++e}`, id: it.evidence_id, kind: self ? "self_supplied" : "evidence", text: `${claim} ${passage}`.trim(), quote: passage.slice(0, 400), url: it.url ?? null,
+    // The exact text read from the page (or file) is the fact; our own one-line summary (claim) is never citable on its own.
+    void claim;
+    out.push({ ref: `E${++e}`, id: it.evidence_id, kind: self ? "self_supplied" : "evidence", text: passage, quote: passage.slice(0, 600), url: it.url ?? null,
       label: self ? `Your file${it.source_title ? `: ${it.source_title}` : ""}` : (it.source_title || it.label || hostOf(it.url) || "Source") });
   }
   return out;
