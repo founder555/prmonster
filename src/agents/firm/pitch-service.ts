@@ -2,7 +2,7 @@ import type { Env } from "../../env";
 import type { Db } from "../../lib/db";
 import { sha256Hex } from "../../lib/crypto";
 import { clock, todayLine } from "../../lib/datecheck";
-import { CHANNEL, checkEdit, placeFromBrief, sourcePack, type Place, type Rendered, type Source, type VoiceLine } from "./pitch-desk";
+import { CHANNEL, checkEdit, openingOf, placeFromBrief, sourcePack, type OtherDraft, type Place, type Rendered, type Source, type VoiceLine } from "./pitch-desk";
 import { runPitchWriter, type WriterResult } from "./pitch-writer";
 
 /**
@@ -55,7 +55,16 @@ export async function loadWriterInput(db: Db, o: Any) {
   if (!b) throw new Error("brief_gone");
   const voice = await db.select<VoiceLine>("voice_lines", `subject_id=eq.${o.subject_id}&approved_at=not.is.null&retired_at=is.null&select=id,text,source_url,approved_at,retired_at&order=created_at.asc&limit=12`);
   const [sc] = await db.select<Any>("scans", `id=eq.${o.scan_id}&select=country,timezone`);
-  return writerInputFrom(b.content, voice, o.place as Place, o.scan_id, todayLine(clock(new Date(), sc?.country ?? null, sc?.timezone ?? null)));
+  const input = writerInputFrom(b.content, voice, o.place as Place, o.scan_id, todayLine(clock(new Date(), sc?.country ?? null, sc?.timezone ?? null)));
+  return { ...input, others: await otherDrafts(db, o) };
+}
+/** The customer's other Pitch Desk drafts (newest first, live ones only), so a new draft opens differently. Best effort. */
+export async function otherDrafts(db: Db, o: Any): Promise<OtherDraft[]> {
+  try {
+    const rows = await db.select<Any>("outreach", `subject_id=eq.${o.subject_id}&origin=eq.pitch_desk&select=id,place,place_type,subject_line,draft,state&order=created_at.desc&limit=12`);
+    return rows.filter((r) => r.id !== o.id && ["awaiting_approval", "approved", "queued", "sent"].includes(r.state) && Array.isArray(r.draft?.parts))
+      .map((r) => ({ place: String(r.place?.name ?? r.place_type), type: r.place_type, subject_line: r.subject_line ?? null, opening: openingOf({ parts: r.draft.parts }) })).slice(0, 8);
+  } catch { return []; }
 }
 export function writerInputFrom(content: Any, voice: VoiceLine[], place: Place, scanId: string | null, today: string) {
   const pack: Source[] = sourcePack(content, voice);
@@ -66,9 +75,12 @@ export function writerInputFrom(content: Any, voice: VoiceLine[], place: Place, 
 /** The person behind the subject, as a source names them ("Samuel Adu-Berekorang leads Aloya CY ..."). */
 export function leadFrom(content: Any): string | null {
   const s = content?.sections ?? {};
-  for (const it of [...(s.work ?? []), ...(s.identity ?? [])]) {
-    const m = /\b([A-Z][\w\u00c0-\u024f'-]+(?: [A-Z][\w\u00c0-\u024f'-]+){1,3}) (?:leads|founded|runs|operates|is the founder)/.exec(`${it.passage ?? ""} ${it.claim ?? ""}`);
-    if (m) return m[1];
+  const NAME = "([A-Z][\\w\\u00c0-\\u024f'-]+(?: [A-Z][\\w\\u00c0-\\u024f'-]+){1,3})";
+  const pats = [new RegExp(`\\b${NAME} (?:leads|founded|runs|operates|is the founder)`), new RegExp(`\\bfounded (?:in \\d{4} )?(?:in [A-Z][\\w ,]+ )?by ${NAME}`), new RegExp(`\\b${NAME},? (?:the )?[Cc]o-?founder`)];
+  const items = [...(s.work ?? []), ...(s.identity ?? []), ...(s.presence ?? []), ...(s.coverage ?? [])].filter((it: Any) => it?.entity_match !== "namesake" && it?.verification !== "contradicted");
+  // First pattern across every item before the next one: "X leads Y" beats a "co-founder" mention in coverage.
+  for (const re of pats) for (const it of items) {
+    for (const m of `${it.passage ?? ""} ${it.claim ?? ""}`.matchAll(new RegExp(re.source, "g"))) if (!/^(I|I'm|The|This|Our|Today|Hello|Meet)\b/.test(m[1])) return m[1];
   }
   return null;
 }

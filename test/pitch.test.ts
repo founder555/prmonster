@@ -106,9 +106,11 @@ const cc2 = applyClaimCheck(ccDraft, [{ part: "body", seg: 1, verdict: "unsuppor
 assert.equal(cc2.flagged[0].action, "dropped", "a fix that fails the hard checks is not used");
 const cp = claimCheckPrompt(ccDraft, pack, place); assert.equal(cp.count, 5, "every non-break, non-placeholder segment incl. the subject line"); assert.match(cp.user, /Every bus, bike and scooter/);
 // Tense, hedges and event verbs (2026-11-27): roadmap wording stays hedged, no "launched" without a source stating a launch.
-assert.match(cp.system, /Keep the tense and the hedges/); assert.match(cp.system, /building toward/); assert.match(cp.system, /does not support "Find every taxi/);
+assert.match(cp.system, /Keep the tense and the hedges/); assert.match(cp.system, /building toward/); assert.match(cp.system, /does not support "Order from every cafe/);
+assert.doesNotMatch(cp.system, /aloya|taxi|scooter/i, "the fact-checker's rules carry no customer's facts (made-up examples only)");
+assert.match(cp.system, /Old news stays old/);
 assert.match(cp.system, /No event verbs without a quote stating that event/); for (const v of ["launched", "announced", "raised", "won"]) assert.match(cp.system, new RegExp(`"${v}"`));
-assert.match(cp.system, /supports "is live at app\.aloya\.cy", not "has launched"/);
+assert.match(cp.system, /supports "is live at example\.com", not "has launched"/);
 // Mocked verdicts on the two Aloya overstatements: the hedged / neutral fixes are applied.
 const ovDraft = body([seg("Find every bus, bike, scooter and taxi across Cyprus in one place.", "claim", ["V1"]), seg("Aloya CY has launched a free mobility app for Cyprus at app.aloya.cy.", "claim", ["V2"])]);
 const ov = applyClaimCheck(ovDraft, [
@@ -119,6 +121,61 @@ assert.deepEqual(ov.flagged.map((f) => f.action), ["rewritten", "rewritten"]);
 assert.match(ov.draft.parts[1].segments[0].text, /is building toward/); assert.doesNotMatch(ov.draft.parts[1].segments[1].text, /launched/);
 const cd = copyDeskPrompt(place, { name: "Aloya CY" }, ccDraft, specs, pack); assert.match(cd.system, /Copy Desk/); assert.match(cd.system, /NEWSROOM COPY STYLE/); assert.match(cd.system, /Robotic:/);
 const wp = writerPrompt(place, { name: "Aloya CY", voice: "we" }, pack, specs, "Today."); assert.match(wp, /news peg/); assert.match(wp, /paraphrase freely/); assert.match(wp, /Good: /);
+assert.match(wp, /Never use these template phrases/); assert.match(wp, /LANGUAGE: write the whole draft in one language/); assert.match(wp, /"i'm reaching out"/); assert.doesNotMatch(wp, /OTHER DRAFTS FOR THIS CUSTOMER/, "no others block when nothing else was written");
+assert.match(cd.system, /READ IT AS THEIR EDITOR/); assert.match(cd.system, /Covers Cyprus transport\./, "the Copy Desk sees why the place fits, to write its angle");
+
+// ---------- editor's read (2026-11-27): template phrases, same-shape openings ----------
+{
+  const { templatePhrases, openingShape, sameShape, firstSentence } = await import("../src/agents/firm/copy-style.ts");
+  const { editorRead, openingOf } = await import("../src/agents/firm/pitch-desk.ts");
+  const { worseRead } = await import("../src/agents/firm/pitch-writer.ts");
+  assert.deepEqual(templatePhrases("Hi Eleni, I’m reaching out because we are excited to share our platform. It is innovative."), ["i'm reaching out", "excited to", "innovative", "our platform"]);
+  assert.deepEqual(templatePhrases("I Am Writing To introduce Crumb. Looking forward to hearing from you."), ["i am writing to", "looking forward to hearing from you"]);
+  assert.deepEqual(templatePhrases("Crumb delivers bread before 7am. Could I send photos?"), [], "plain copy passes");
+  assert.deepEqual(templatePhrases("Reinnovative ideas"), [], "word boundaries: no match inside a word");
+  assert.equal(openingShape("Hi Eleni,\n\nCrumb is live at crumb.example today.", ["Crumb"]), "x is live");
+  assert.equal(firstSentence("Hello,\nCrumb bakes at night. More here."), "Crumb bakes at night.");
+  assert.ok(sameShape("Crumb is live at crumb.example.", "Hi Ana,\nCrumb is live in Nicosia now.", ["Crumb"]), "same opening shape after the greeting");
+  assert.ok(sameShape("Nicosia bakery now delivers before 7am", "Before 7am, a Nicosia bakery delivers", []), "subject lines sharing most words");
+  assert.ok(!sameShape("Why our bakery works the night shift", "Nicosia bakery now delivers before 7am", []), "different angles pass");
+  // Guard: a template phrase is a style note (soft), never a hard fact problem.
+  const tp = guardDraft(body([seg("Hi,", "connective"), seg("I'm reaching out with news.", "connective"), seg("The rider app is live at app.aloya.cy, free for everyone.", "claim", ["V2"])]), g);
+  assert.ok(tp.some((p) => /template phrases/.test(p.reason) && !p.hard));
+  // editorRead: template phrases left, opening and subject like another draft for this customer.
+  const mine = { subject_line: "Free rider app for every bus in Cyprus", parts: [{ key: "subject_line", text: "Free rider app for every bus in Cyprus" }, { key: "body", text: "Hi,\n\nAloya CY is live at app.aloya.cy. I'm reaching out to share it." }] };
+  const others = [{ place: "Cyprus Mail", type: "journalist_email" as const, subject_line: "Free rider app for every Cyprus bus", opening: "Aloya CY is live at app.aloya.cy, free for everyone." },
+    { place: "IDEA", type: "program_application" as const, subject_line: null, opening: "We build mobility software." }];
+  const er = editorRead(mine, others, ["Aloya CY"]);
+  assert.deepEqual(er.template, ['body: "i\'m reaching out"']); assert.deepEqual(er.same_opening, ["Cyprus Mail"]); assert.deepEqual(er.same_subject, ["Cyprus Mail"]);
+  assert.equal(openingOf(mine), "Aloya CY is live at app.aloya.cy.");
+  assert.deepEqual(editorRead({ subject_line: "Why Cyprus riders need one app", parts: [{ key: "body", text: "Hi,\nRiders in Nicosia juggle four apps." }] }, others, ["Aloya CY"]), { template: [], same_opening: [], same_subject: [], opening: "Riders in Nicosia juggle four apps." });
+  // worseRead: a Copy Desk rewrite that adds a template phrase, or copies another draft's opening, keeps the writer's part.
+  const w = { segments: [seg("Riders in Nicosia can plan a bus trip in one app.", "claim", ["V1"])] };
+  assert.match(worseRead("body", { segments: [seg("I'm excited to share our innovative app.", "claim", ["V1"])] }, w, { others }, ["Aloya CY"]).join(), /template phrases \(excited to, innovative\)/);
+  assert.match(worseRead("body", { segments: [seg("Aloya CY is live at app.aloya.cy for riders.", "claim", ["V2"])] }, w, { others }, ["Aloya CY"]).join(), /opens like the draft for Cyprus Mail/);
+  assert.deepEqual(worseRead("body", { segments: [seg("Plan a bus trip in Nicosia from one app.", "claim", ["V1"])] }, w, { others }, ["Aloya CY"]), []);
+  // Claim fixes with a template phrase are not applied.
+  const tf = applyClaimCheck(body([seg("Hi,", "connective"), seg("Aloya CY has launched a rider app.", "claim", ["V2"])]), [{ part: "body", seg: 1, verdict: "unsupported", problem: "event verb", fix: "We are excited to say the rider app is live at app.aloya.cy." }], g);
+  assert.equal(tf.flagged[0].action, "dropped");
+  // The writer and the Copy Desk are told what the customer's other drafts open with.
+  const wpo = writerPrompt(place, { name: "Aloya CY", voice: "we" }, pack, specs, "Today.", others);
+  assert.match(wpo, /OTHER DRAFTS FOR THIS CUSTOMER/); assert.match(wpo, /Cyprus Mail \(journalist email\): subject "Free rider app for every Cyprus bus"; opens "Aloya CY is live/);
+  assert.match(copyDeskPrompt(place, { name: "Aloya CY" }, ccDraft, specs, pack, others).system, /OTHER DRAFTS FOR THIS CUSTOMER/);
+}
+// Award places get award questions when the brief gives none; bank places the brief matched can be picked by url.
+{
+  const c2: any = { ...content, strategy: { ...content.strategy, destinations: [...content.strategy.destinations, { name: "Fast 50", url: "https://fast50.example", channel_type: "award" }] },
+    firm: { places: { bank: [{ id: "x", name: "Launch Board", url: "https://launch.example/submit", category: "launch_showcase", how_to: "Paste your link.", cost: "Free" },
+      { id: "y", name: "Launch Board", url: "https://launch.example/submit", category: "listing_directory", how_to: "Same form.", cost: "Free" }] } } };
+  const aw = placeFromBrief(c2, { index: 3 })!; assert.equal(aw.type, "program_application"); assert.match(aw.questions![2], /results can you show/);
+  const bk = placeFromBrief(c2, { url: "https://launch.example/submit", category: "launch_showcase" })!; assert.equal(bk.type, "saas_showcase"); assert.match(bk.access!, /Paste your link\. Cost: Free/);
+  assert.equal(placeFromBrief(c2, { url: "https://launch.example/submit", category: "listing_directory" })!.type, "directory_listing");
+  // Same passage read twice enters the pack once.
+  const c3: any = { sections: { work: [{ evidence_id: "a", url: "https://x.example", passage: "Crumb bakes at night." }, { evidence_id: "b", url: "https://x.example/2", passage: "Crumb  bakes at night." }] } };
+  assert.equal(sourcePack(c3, []).length, 1);
+  assert.equal(leadFrom({ sections: { identity: [{ passage: "Crumb was founded in 2020 in Ghent, Belgium by Ana Peeters and Jo Smet." }] } }), "Ana Peeters");
+  assert.equal(leadFrom({ sections: { coverage: [{ passage: "Hello! I'm Ana, co-founder of Crumb. Ana Peeters, co-founder of Crumb, says hi." }] } }), "Ana Peeters");
+}
 
 // ---------- salvage + render ----------
 const mixed = body([...good.parts[1].segments, seg("Aloya CY has 40,000 monthly riders.", "claim", ["V2"])]);
@@ -250,3 +307,24 @@ assert.ok(T.audit_log.some((a) => a.action === "pitch.approve"));
 
 server.close();
 console.log("pitch.test ok");
+
+// ---------- names our notes on the place give (2026-11-27) ----------
+{
+  const pl: Place = { ...place, access: "Send Martin Zarian a short note.", fit_reason: "Tag it Mobility/Transport." };
+  const sp = partsFor("journalist_email"); const gg = { pack, place: pl, subjectNames: ["Aloya CY", "Samuel Adu-Berekorang"], specs: sp };
+  const hi = guardDraft(body([seg("Hi Martin,", "connective"), seg("The rider app is live at app.aloya.cy, free for everyone.", "claim", ["V2"]), seg("I’d be glad to show you.", "connective")]), gg);
+  assert.ok(!hi.some((p) => /names/.test(p.reason)), "a greeting may name the contact our place notes give; I’d is not a name");
+  const no = guardDraft(body([seg("Hi Martin,", "connective"), seg("The rider app is live at app.aloya.cy, and Martin uses it.", "claim", ["V2"])]), gg);
+  assert.ok(no.some((p) => p.hard && /names not in the cited sources: Martin/.test(p.reason)), "a claim may not borrow names from our notes");
+  const ds = partsFor("directory_listing"); const cat = guardDraft({ parts: [{ key: "category", segments: [seg("Mobility, Transport", "claim", ["V1"])] }] }, { ...gg, specs: ds });
+  assert.ok(!cat.some((p) => p.part === "category" && /names/.test(p.reason)), "category may use the place's own wording from our notes");
+}
+console.log("pitch.test names ok");
+{
+  const { editorRead } = await import("../src/agents/firm/pitch-desk.ts");
+  const o = [{ place: "Dir", type: "directory_listing" as const, subject_line: null, opening: "Free online forms for everyone" }];
+  const r = { subject_line: null, parts: [{ key: "q1", text: "We build free online forms for everyone." }] };
+  assert.deepEqual(editorRead(r, o, [], "program_application").same_opening, [], "application answers are not held to opening variety");
+  assert.deepEqual(editorRead(r, o, [], "saas_showcase").same_opening, ["Dir"]);
+}
+console.log("pitch.test editor ok");

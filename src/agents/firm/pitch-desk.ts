@@ -1,5 +1,5 @@
 import { lint, undash } from "./copy";
-import { BANNED_PHRASES, COPY_STYLE, PITCH_CRAFT, PITCH_EXAMPLES } from "./copy-style";
+import { BANNED_PHRASES, COPY_STYLE, LANGUAGE_RULE, PITCH_CRAFT, PITCH_EXAMPLES, TEMPLATE_PHRASES, firstSentence, sameShape, templatePhrases } from "./copy-style";
 import { AGENTS } from "./catalog";
 
 /**
@@ -33,6 +33,14 @@ const DEFAULT_PROGRAM_QUESTIONS = [
   "Who is on the team?",
   "What stage are you at, and what have you done so far?",
   "Why do you want to join this program?",
+];
+/** Awards ask about the work and its results, not "why join"; used when the brief gives an award no questions of its own. */
+export const DEFAULT_AWARD_QUESTIONS = [
+  "What does your company do, in one or two sentences?",
+  "What makes your product stand out from others in its field?",
+  "What results can you show (growth, users, revenue, recognition)?",
+  "Who is on the team?",
+  "Why does this recognition matter to you now?",
 ];
 /** The parts a draft must have for each place type. Program applications answer the place's own questions when the brief has them. */
 export function partsFor(type: PlaceType, questions?: string[]): PartSpec[] {
@@ -92,6 +100,10 @@ export function sourcePack(content: any, voice: VoiceLine[]): Source[] {
     const self = it.origin === "self_supplied";
     if (!passage || (!it.url && !self)) continue; // unsourced lines (questions, notes) never enter the pack
     seen.add(it.evidence_id);
+    // The same passage read twice (two findings quoting one page) enters once: repeats in the pack become repeats in the draft.
+    const key = passage.toLowerCase();
+    if (seen.has(`p:${key}`) || out.some((x) => x.kind === "voice_line" && x.text.toLowerCase() === key)) continue;
+    seen.add(`p:${key}`);
     // The exact text read from the page (or file) is the fact; our own one-line summary (claim) is never citable on its own.
     void claim;
     out.push({ ref: `E${++e}`, id: it.evidence_id, kind: self ? "self_supplied" : "evidence", text: passage, quote: passage.slice(0, 600), url: it.url ?? null,
@@ -103,16 +115,20 @@ const hostOf = (u: string | null | undefined) => { try { return new URL(String(u
 
 export interface Place { name: string; url: string | null; channel_type: string; type: PlaceType; fit_reason?: string; access?: string; missing_proof?: string; questions?: string[] }
 /** The place the customer chose, looked up in the brief (destinations, then team places); never a place the brief does not name. */
-export function placeFromBrief(content: any, pick: { index?: number; url?: string }): Place | null {
+export function placeFromBrief(content: any, pick: { index?: number; url?: string; category?: string }): Place | null {
   const dests: any[] = content?.strategy?.destinations ?? [];
   const team: any[] = content?.firm?.places?.team ?? [];
+  const bank: any[] = content?.firm?.places?.bank ?? [];
   let d: any = null;
   if (typeof pick.index === "number" && Number.isInteger(pick.index)) d = dests[pick.index] ?? null;
-  else if (pick.url) { const u = norm(pick.url); d = dests.find((x) => norm(x.url) === u) ?? team.find((x) => norm(x.url) === u) ?? null; if (d && !d.channel_type) d = { ...d, channel_type: d.category, fit_reason: d.why, access: d.how_to }; }
+  else if (pick.url) { const u = norm(pick.url); d = dests.find((x) => norm(x.url) === u) ?? team.find((x) => norm(x.url) === u) ?? null;
+    // The brief's matched Place Bank rows (firm.places.bank) are places the brief names too; pick.category picks between two rows with one url.
+    if (!d) d = bank.find((x) => norm(x.url) === u && (!pick.category || x.category === pick.category)) ?? bank.find((x) => norm(x.url) === u) ?? null;
+    if (d && !d.channel_type) d = { ...d, channel_type: d.category, fit_reason: d.why, access: [d.how_to, d.cost ? `Cost: ${d.cost}` : ""].filter(Boolean).join(" ") || undefined }; }
   if (!d?.name) return null;
   const channel = d.channel_type ?? d.category ?? "press_outlet";
   return { name: String(d.name), url: d.url ?? null, channel_type: channel, type: placeType(channel), fit_reason: d.fit_reason ?? undefined, access: d.access ?? undefined, missing_proof: d.missing_proof ?? undefined,
-    questions: Array.isArray(d.questions) ? d.questions.map(String).slice(0, 8) : undefined };
+    questions: Array.isArray(d.questions) ? d.questions.map(String).slice(0, 8) : channel === "award" ? DEFAULT_AWARD_QUESTIONS : undefined };
 }
 const norm = (u: unknown) => String(u ?? "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
 
@@ -137,7 +153,7 @@ const namesIn = (s: string) => {
   const out: string[] = [];
   for (const sent of s.split(/(?<=[.!?:])\s+|\n+/)) {
     const toks = sent.replace(/\[[^\]]*\]/g, " ").match(/[A-Za-z\u00c0-\u024f][\w\u00c0-\u024f'’-]*/g) ?? [];
-    toks.forEach((t, i) => { if (i > 0 && /^[A-Z\u00c0-\u00de]/.test(t) && !/^(I|I'm|I’m|We|Our|You|Your|AI|App|Web|iOS|Android)$/.test(t)) out.push(t.replace(/[’']s$/, "")); });
+    toks.forEach((t, i) => { if (i > 0 && /^[A-Z\u00c0-\u00de]/.test(t) && !/^(I|I['’](?:m|d|ll|ve)|We|Our|You|Your|AI|App|Web|iOS|Android)$/.test(t)) out.push(t.replace(/[’']s$/, "")); });
   }
   return out;
 };
@@ -156,6 +172,8 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
   const parts = new Map(d.parts.map((p) => [p.key, p]));
   for (const spec of g.specs) {
     const p = parts.get(spec.key);
+    // A category may use the place's own wording from our notes on it ("Tag it Mobility/Transport").
+    const freeHere = spec.key === "category" ? `${free} ${g.place.access ?? ""} ${g.place.fit_reason ?? ""}` : free;
     if (!p || !p.segments.length) { if (spec.required) out.push({ part: spec.key, seg: -1, reason: `missing part "${spec.label}"`, hard: true }); continue; }
     p.segments.forEach((sg, i) => {
       if (isBreak(sg)) return;
@@ -165,11 +183,14 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
       if (GUARANTEE.test(t)) bad(`guarantee or promise language ("${t.match(GUARANTEE)![0]}")`);
       const banned = BANNED_PHRASES.filter((w) => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`, "i").test(t));
       if (banned.length) bad(`banned words: ${banned.join(", ")}`, false);
+      const tpl = templatePhrases(t); if (tpl.length) bad(`template phrases an editor stops at: ${tpl.join(", ")}`, false);
       if (sg.kind === "placeholder") { if (!/^\[[^\]]{3,160}\]$/.test(t)) bad("a placeholder must be one [bracketed note] saying what the customer must add"); return; }
       if (sg.kind === "connective") {
         if (numbersIn(t).length) bad("a connective line may not carry numbers; numbers are claims and need a source");
         const links = linksIn(t).filter((l) => !freeLow.includes(l)); if (links.length) bad(`a connective line may not carry links (${links.join(", ")})`);
-        const names = namesIn(t).filter((n) => !free.includes(n) && !g.pack.some((s) => s.text.includes(n))); if (names.length) bad(`names not in any source: ${names.join(", ")}`);
+        // A greeting or ask may name the person our notes on the place say to contact ("Hi Martin,").
+        const notes = `${freeHere} ${g.place.access ?? ""} ${g.place.fit_reason ?? ""}`;
+        const names = namesIn(t).filter((n) => !notes.includes(n) && !g.pack.some((s) => s.text.includes(n))); if (names.length) bad(`names not in any source: ${names.join(", ")}`);
         if (contentWords(t).length > 14) bad("connective line is too long to be a greeting, bridge or ask; make it a claim with sources");
         // A line that states something about the customer is a claim, whatever the writer labels it. Questions, offers and sign-offs stay connective.
         const subj = g.subjectNames.map((n) => n.toLowerCase());
@@ -191,7 +212,7 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
       const srcLinks = linksIn(src).join(" ");
       const extraLinks = linksIn(t).filter((l) => !srcLinks.includes(l) && !freeLow.includes(l));
       if (extraLinks.length) bad(`links or emails not in the cited sources: ${extraLinks.join(", ")}`);
-      const names = namesIn(t).filter((n) => !src.includes(n) && !free.includes(n));
+      const names = namesIn(t).filter((n) => !src.includes(n) && !freeHere.includes(n));
       if (names.length) bad(`names not in the cited sources: ${names.join(", ")}`);
       const pron = (t.match(/\b(he|she|him|his|her|hers)\b/gi) ?? []).filter((w) => !new RegExp(`\\b${w}\\b`, "i").test(src));
       if (pron.length) bad(`gendered pronoun the sources do not use (${pron[0]}); use the person's name`);
@@ -266,8 +287,33 @@ export function checkEdit(before: Rendered, edits: { key: string; text: string }
   return { problems, own, rendered: { ...before, parts, subject_line: subject, body } as Rendered };
 }
 
+/** A draft already written for the same customer at another place (its subject line and opening), so the next one reads differently. */
+export interface OtherDraft { place: string; type: PlaceType; subject_line: string | null; opening: string }
+/** The opening line of a rendered draft: the email body or podcast request after the greeting, else the tagline or first answer. */
+export function openingOf(r: { parts: { key: string; text: string }[] }): string {
+  const p = r.parts.find((x) => x.key === "body") ?? r.parts.find((x) => x.key === "tagline") ?? r.parts.find((x) => x.key !== "subject_line" && x.key !== "name") ?? r.parts[0];
+  return p ? firstSentence(p.text) : "";
+}
+/**
+ * The editor's read of a finished draft (2026-11-27), deterministic: template phrases left in any part, and an opening or a
+ * subject line with the same shape as another draft for this customer. Warnings for review, never a fact check.
+ */
+export function editorRead(r: { subject_line: string | null; parts: { key: string; text: string }[] }, others: OtherDraft[], names: string[], type?: PlaceType) {
+  const template = r.parts.flatMap((p) => templatePhrases(p.text).map((w) => `${p.key}: "${w}"`));
+  const opening = openingOf(r);
+  // Application answers state the plain fact a panel asks for; only public-facing drafts (emails, listings, showcases) must open differently.
+  const same_opening = type === "program_application" ? [] : others.filter((o) => o.type !== "program_application" && o.opening && opening && sameShape(opening, o.opening, names)).map((o) => o.place);
+  const same_subject = r.subject_line ? others.filter((o) => o.subject_line && sameShape(r.subject_line!, o.subject_line, names)).map((o) => o.place) : [];
+  return { template, same_opening, same_subject, opening };
+}
+const othersBlock = (others: OtherDraft[]) => others.length ? `
+OTHER DRAFTS FOR THIS CUSTOMER (written for other places; editors and moderators can see more than one, so this draft must not reuse their opening shape, subject line wording or tagline. Open with a different fact or angle that suits THIS place's readers):
+${others.slice(0, 8).map((o) => `- ${o.place} (${o.type.replace(/_/g, " ")})${o.subject_line ? `: subject "${o.subject_line}"` : ""}; opens "${o.opening.slice(0, 140)}"`).join("\n")}
+` : "";
+const TEMPLATE_LINE = `Never use these template phrases (an editor stops reading at them): ${TEMPLATE_PHRASES.slice(0, 40).map((x) => `"${x}"`).join(", ")}.`;
+
 /** The writer's instructions for one place: type rules, parts, house style essentials, and the numbered source pack. */
-export function writerPrompt(place: Place, subject: { name: string; lead?: string | null; voice: "we" | "I" }, pack: Source[], specs: PartSpec[], today: string) {
+export function writerPrompt(place: Place, subject: { name: string; lead?: string | null; voice: "we" | "I" }, pack: Source[], specs: PartSpec[], today: string, others: OtherDraft[] = []) {
   const parts = specs.map((s) => `- ${s.key}: ${s.label} (${s.minWords ? `${s.minWords} to ` : "up to "}${s.maxWords} words)`).join("\n");
   const lines = pack.map((s) => `${s.ref} [${s.kind === "voice_line" ? "approved voice line" : s.kind === "self_supplied" ? "customer's own file" : "public evidence"}${s.url ? `, ${s.url}` : ""}]: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
   return `You are the Pitch Desk at PRmonster, a PR firm. You draft text the customer will read and approve before anything is sent. You never send anything.
@@ -292,11 +338,15 @@ HOW TO BUILD EACH PART: a list of segments, each a sentence or a short phrase.
 - Never call a person "he" or "she" unless a source does; use their name.
 - Never write a number, result, customer, partner, award, quote, date or link that is not in the cited sources. Never promise or imply coverage, acceptance, rankings or results.
 - House style: plain words, short sentences (most under 20 words), active voice, strong verbs, no em or en dashes and no spaced hyphens, no exclamation marks, no hype words (innovative, cutting-edge, seamless, revolutionary, leverage, unlock, empower). Do not repeat the same fact twice in one draft.
+- ${TEMPLATE_LINE}
+- ${LANGUAGE_RULE}
+- Pick the hook for THIS place's readers (WHY IT FITS says who they are and what they cover): the fact from the sources that matters most to them goes first, even when it is not the company's own headline.
+- Keep a source's plans as plans, in plain words ("wants to", "is building", "next"), never copied word for word when the copy reads stiff.
 - For an email: start the body with a connective greeting segment and end with a connective sign-off that uses ${subject.lead ? `${subject.lead}'s name` : "the customer's name"}. Use a segment with text "\\n" between paragraphs.
 
 SOURCES (the only facts you may use):
 ${lines}
-
+${othersBlock(others)}
 If submit_draft returns problems, fix exactly those and call submit_draft again with the whole draft.`;
 }
 
@@ -309,12 +359,21 @@ export const DRAFT_SCHEMA = { type: "object", additionalProperties: false, requi
 const packLines = (pack: Source[]) => pack.map((s) => `${s.ref}: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
 
 /** The Copy Desk agent (AGENTS.copy_desk, journalist copy chief) rewrites a guarded draft for engagement, keeping refs and facts. */
-export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[]) {
+export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[], others: OtherDraft[] = []) {
   const a = AGENTS.copy_desk;
   const parts = specs.map((s) => `- ${s.key}: ${s.label} (${s.minWords ? `${s.minWords} to ` : "up to "}${s.maxWords} words)`).join("\n");
   const system = `You are the ${a.title} at PRmonster. ${a.mission}
 Here you edit a ${place.type.replace(/_/g, " ")} for ${place.name} before the customer (${subject.name}${subject.lead ? `, ${subject.lead}` : ""}) approves it. Make it read like the best copy the person on the other side sees: a reader should want to keep going after the first line. Open with what the reader gets or what is new (in a long description: what the product does for its users), never with a definition of the company and never with a minor or future detail. Cut any fact that is said twice.
+WHO IS ON THE OTHER SIDE: ${place.name}${place.url ? ` (${place.url})` : ""}. Why it fits (our research): ${place.fit_reason ?? "not stated"}. How it takes submissions: ${place.access ?? "not stated"}.
+READ IT AS THEIR EDITOR, THEN FIX WHAT FAILS:
+1. Hook: would they read past the first line (the subject line for an email)? It must carry the news or the benefit for THEIR readers, not the company's name and a definition.
+2. Angle: is there one line that only makes sense for this place (its beat, its audience, its format)? If not, use WHY IT FITS to write it from the sources.
+3. Human: does it sound like a person who knows them wrote it? Cut mail-merge lines, stacked hedges, "our platform", and words copied from the sources where they read stiff. Keep plans as plans in plain words ("wants to", "is building", "next").
+4. Short: cut every sentence that repeats or does not earn its place.
+${TEMPLATE_LINE}
+${LANGUAGE_RULE}
 ${PITCH_CRAFT[place.type]}
+${othersBlock(others)}
 
 ${PITCH_EXAMPLES}
 
@@ -324,7 +383,7 @@ PITCH RULES ON TOP OF THE STYLE GUIDE
 - Return the same parts (same keys), each as segments. You may merge, split, reorder or cut segments.
 - Each claim segment keeps refs from the given SOURCES whose text supports it. Paraphrase is fine; its meaning must stay supported. Every number, name, link, email and date must appear in a cited source exactly.
 - Never add a fact, a "first" or "only", an outcome, a number of users, a partner, an audience or a problem the sources do not state. Keep [placeholders] exactly as they are.
-- A connective segment (greeting, bridge, question, offer, sign-off) states no fact about the customer. Paragraph breaks are segments with text "\\n".
+- A connective segment (greeting, bridge, question, offer, sign-off) states no fact about the customer. Paragraph breaks are segments with text "\\n". A topic or takeaway line ("How we chose the scope", "What riders ask for") that says anything about the customer is a claim with refs, never a connective, and is a full sentence, never a bare heading. Never return an empty segment.
 - No em or en dashes, no spaced hyphens, no exclamation marks, no guarantee or promise of coverage, acceptance or results.`;
   const user = `PARTS:\n${parts}\n\nSOURCES:\n${packLines(pack)}\n\nDRAFT TO EDIT (JSON):\n${JSON.stringify(d)}`;
   return { system, user };
@@ -341,12 +400,15 @@ export function claimCheckPrompt(d: DraftIn, pack: Source[], place: Place) {
   const items = d.parts.flatMap((p) => p.segments.map((s, i) => ({ s, i, key: p.key })).filter(({ s }) => !isBreak(s) && s.kind !== "placeholder").map(({ s, i, key }) => ({
     part: key, seg: i, kind: s.kind, text: s.text, cited: s.kind === "claim" ? s.sources.map((r) => ({ ref: r, quote: byRef.get(r)?.text.replace(/\s+/g, " ").slice(0, 500) ?? "(no such source)" })) : [] })));
   const system = `You are the fact-checker at a PR firm. For each sentence of a draft (a ${place.type.replace(/_/g, " ")} to ${place.name}) decide if what it SAYS is supported.
-- A claim is supported when its cited quotes support its meaning. Paraphrase, shorter wording and plain restatement are fine. Ordinary inference is fine ("live at app.aloya.cy" supports "you can try it today in the browser").
+- A claim is supported when its cited quotes support its meaning. Paraphrase, shorter wording and plain restatement are fine. Ordinary inference is fine ("is live at example.com" supports "you can try it today in the browser").
 - A claim is unsupported when it adds anything the quotes do not say: a new fact, a "first" or "only", an outcome, a scale ("thousands", "popular", "growing"), a problem or audience the quotes never name, a promise, a motive, or a time ("this week", "now launching") the quotes do not give, or a dropped hedge (the quote says "starts with", "on the way" or "beta" and the sentence states it as done).
-- Keep the tense and the hedges of the quotes. What a quote states as a plan, a roadmap, an aspiration or a future ("starts with", "will", "plans to", "aims to", "on the way", "coming", "building toward") stays that in the sentence. A list the quote gives as where the product "starts" or what it aims at is not proof each item is live today: "It starts with one app for every bus, bike, scooter and taxi" does not support "Find every taxi in the app" or "combines every taxi"; a fix keeps the hedge ("is building toward one app for every bus, bike, scooter and taxi", "starts with one app for...").
-- No event verbs without a quote stating that event: "launched", "announced", "unveiled", "released", "raised", "won", "signed", "partnered" (and "has launched", "just launched", "we launched") are unsupported unless a cited quote states that event happened. Being available is not a launch: a quote saying the app "is live at app.aloya.cy" supports "is live at app.aloya.cy", not "has launched". The fix uses the neutral wording the quote gives.
+- Keep the tense and the hedges of the quotes. What a quote states as a plan, a roadmap, an aspiration or a future ("starts with", "will", "plans to", "aims to", "on the way", "coming", "building toward") stays that in the sentence. A list the quote gives as where the product "starts" or what it aims at is not proof each item is live today (example, a made-up bakery: "It starts with one oven for every street, bakery and cafe" does not support "Order from every cafe in the app"). The fix keeps the hedge in plain, natural words ("wants an oven on every street", "is building toward every street, bakery and cafe"); it does not paste the quote's wording when that reads stiff, and it does not repeat a fact the draft already states.
+- No event verbs without a quote stating that event: "launched", "announced", "unveiled", "released", "raised", "won", "signed", "partnered" (and "has launched", "just launched", "we launched") are unsupported unless a cited quote states that event happened, with the time the quote gives. Being available is not a launch: a quote saying the app "is live at example.com" supports "is live at example.com", not "has launched". The fix uses the neutral wording the quote gives.
+- Old news stays old: a figure a quote ties to a past date or an earlier interview, or one a newer quote replaces, is not current; the fix gives its time ("in 2023") or uses the newest figure. The newest figure the quotes give may be stated plainly ("has crossed 2.5 million users"); do not wrap it in "in one of our updates" hedges.
 - A connective (greeting, question, offer, sign-off) is supported unless it slips in a fact about the customer.
-For each unsupported sentence give the problem in a few words, and a fix: the same sentence rewritten so the quotes fully support it, keeping its job in the draft and the house style (plain, no dashes, no exclamation marks). If no supported version keeps its job, fix is "". For supported sentences problem and fix are "". Return every item once.`;
+- Framing for this place's own readers is fine: a sentence may say who it matters to or tie a fact to the place's beat ("For riders who read your transport coverage, ...") when the PLACE NOTE below says that is who they are or what they cover. Judge only what the sentence says about the customer; never flag or cut the angle itself, and when the customer part overreaches, the fix keeps the angle and trims the claim.
+PLACE NOTE (our research on ${place.name}): ${place.fit_reason ?? "none"}
+For each unsupported sentence give the problem in a few words, and a fix: the same sentence rewritten so the quotes fully support it, keeping its job in the draft and the house style (plain, natural, no dashes, no exclamation marks, none of these: ${TEMPLATE_PHRASES.slice(0, 20).join(", ")}). If no supported version keeps its job, fix is "". For supported sentences problem and fix are "". Return every item once.`;
   return { system, user: JSON.stringify(items), count: items.length };
 }
 
@@ -362,7 +424,7 @@ export function applyClaimCheck(d: DraftIn, verdicts: ClaimVerdict[], g: GuardCt
       const probe: DraftIn = { parts: [{ key: p.key, segments: [trial] }] };
       const spec = g.specs.find((x) => x.key === p.key);
       const hard = spec ? guardDraft(probe, { ...g, specs: [{ ...spec, required: false }] }).filter((x) => x.hard && x.seg === 0) : [];
-      if (!hard.length) { flagged.push({ part: p.key, text: s.text, problem: v.problem, action: "rewritten", fix }); return trial; }
+      if (!hard.length && !templatePhrases(fix).length) { flagged.push({ part: p.key, text: s.text, problem: v.problem, action: "rewritten", fix }); return trial; }
     }
     flagged.push({ part: p.key, text: s.text, problem: v.problem, action: "dropped" });
     return null;

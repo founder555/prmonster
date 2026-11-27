@@ -7,8 +7,9 @@ import { firmModel } from "./kit";
 import { StaRouter } from "../../lib/llm";
 import { undash } from "./copy";
 import { AGENTS } from "./catalog";
-import { applyClaimCheck, CLAIM_SCHEMA, claimCheckPrompt, copyDeskPrompt, DRAFT_SCHEMA, guardDraft, isBreak, partsFor, render, salvage, writerPrompt,
-  type ClaimVerdict, type DraftIn, type GuardCtx, type PartSpec, type Place, type Problem, type Rendered, type Source } from "./pitch-desk";
+import { applyClaimCheck, CLAIM_SCHEMA, claimCheckPrompt, copyDeskPrompt, DRAFT_SCHEMA, editorRead, guardDraft, isBreak, partsFor, partText, render, salvage, writerPrompt,
+  type ClaimVerdict, type DraftIn, type GuardCtx, type OtherDraft, type PartSpec, type Place, type Problem, type Rendered, type Source } from "./pitch-desk";
+import { firstSentence, sameShape, templatePhrases } from "./copy-style";
 
 /**
  * The Pitch Writer agent on Inngest AgentKit: one agent, one tool (submit_draft, forced every step). The tool handler runs
@@ -27,11 +28,14 @@ const SUBMIT = z.object({ parts: z.array(z.object({ key: z.string(), segments: z
 
 interface WriterState { done: boolean; styleSent: boolean; warnings: string[]; turns: number; draft: DraftIn | null; problems: Problem[]; last: DraftIn | null; capped: string | null; tokens: { p: number; c: number } }
 
-export interface WriterInput { place: Place; subject: { name: string; lead?: string | null; voice: "we" | "I" }; pack: Source[]; scanId: string | null; today: string }
+export interface WriterInput { place: Place; subject: { name: string; lead?: string | null; voice: "we" | "I" }; pack: Source[]; scanId: string | null; today: string;
+  /** Drafts already written for this customer at other places: the writer and the Copy Desk open this one differently. */
+  others?: OtherDraft[] }
 export interface WriterResult {
   ok: boolean; reason?: string; rendered?: Rendered; turns: number; llm_calls: number; tokens: { p: number; c: number };
   guard: { passed: boolean; dropped: { part: string; text: string; reason: string }[]; warnings: string[];
-    copy_desk?: { ran: boolean; kept_writer: string[]; reasons?: string[]; error?: string }; claim_check?: { ran: boolean; checked: number; flagged: { part: string; text: string; problem: string; action: string; fix?: string }[]; error?: string } };
+    copy_desk?: { ran: boolean; kept_writer: string[]; reasons?: string[]; error?: string };
+    editor?: { template: string[]; same_opening: string[]; same_subject: string[]; opening: string }; claim_check?: { ran: boolean; checked: number; flagged: { part: string; text: string; problem: string; action: string; fix?: string }[]; error?: string } };
   /** The writer's draft before the Copy Desk and the claim check (shown as "before" on review tools). */
   writer?: Rendered;
 }
@@ -62,7 +66,7 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
     },
   });
 
-  const system = writerPrompt(input.place, input.subject, input.pack, specs, input.today);
+  const system = writerPrompt(input.place, input.subject, input.pack, specs, input.today, input.others ?? []);
   const lifecycle: any = {
     onStart: async ({ network, prompt, history }: any) => {
       infer++;
@@ -93,9 +97,27 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
   const post = await polish(writerDraft, input, gctx, specs, meter, env, step, base);
   const final = post.draft;
   const warnings = guardDraft(final, gctx).filter((p) => !p.hard).map((p) => `${p.part}: ${p.reason}`);
-  return { ok: true, rendered: render(final, specs, input.pack), writer: render(writerDraft, specs, input.pack), ...base,
+  const rendered = render(final, specs, input.pack);
+  const editor = editorRead(rendered, input.others ?? [], subjectNames, input.place.type);
+  warnings.push(...editor.template.map((t) => `editor: template phrase ${t}`), ...editor.same_opening.map((p) => `editor: opens like the draft for ${p}`), ...editor.same_subject.map((p) => `editor: subject line like the draft for ${p}`));
+  return { ok: true, rendered, writer: render(writerDraft, specs, input.pack), ...base,
     guard: { passed: dropped.length === 0 && !post.claim.flagged.some((f) => f.action === "dropped"), dropped: [...dropped, ...post.claim.flagged.filter((f) => f.action === "dropped").map((f) => ({ part: f.part, text: f.text, reason: `claim check: ${f.problem}` }))],
-      warnings, copy_desk: post.copy, claim_check: post.claim } };
+      warnings, copy_desk: post.copy, claim_check: post.claim, editor } };
+}
+
+/** Why a Copy Desk rewrite of one part reads worse than the writer's: a template phrase or a same-shape opening it added. */
+export function worseRead(key: string, c: { segments: { text: string }[] }, w: { segments: { text: string }[] } | undefined, input: Pick<WriterInput, "others">, names: string[]) {
+  const ct = partText(c as any); const wt = w ? partText(w as any) : "";
+  const out: string[] = [];
+  const added = templatePhrases(ct).filter((x) => !templatePhrases(wt).includes(x));
+  if (added.length) out.push(`${key}: the rewrite adds template phrases (${added.join(", ")})`);
+  const opener = key === "subject_line" || key === "body" || key === "tagline";
+  if (opener) for (const o of input.others ?? []) {
+    const theirs = key === "subject_line" ? o.subject_line : o.opening; if (!theirs) continue;
+    const mine = key === "subject_line" ? ct : firstSentence(ct);
+    if (sameShape(mine, theirs, names) && !(wt && sameShape(key === "subject_line" ? wt : firstSentence(wt), theirs, names))) { out.push(`${key}: the rewrite opens like the draft for ${o.place}`); break; }
+  }
+  return out;
 }
 
 /**
@@ -108,18 +130,20 @@ export async function polish(writerDraft: DraftIn, input: WriterInput, gctx: Gua
   const copy: { ran: boolean; kept_writer: string[]; reasons: string[]; error?: string } = { ran: false, kept_writer: [], reasons: [] };
   let draft = writerDraft;
   try {
-    const pr = copyDeskPrompt(input.place, input.subject, writerDraft, specs, input.pack);
+    const pr = copyDeskPrompt(input.place, input.subject, writerDraft, specs, input.pack, input.others ?? []);
     const r: any = await step.run("pitch-copy-desk", () => llm.json<DraftIn>({ alias: AGENTS.copy_desk.alias, schemaName: "pitch_copy_desk", schema: DRAFT_SCHEMA as any, maxTokens: 6000, timeoutMs: 120_000,
       messages: [{ role: "system", content: pr.system }, { role: "user", content: pr.user }] }));
     base.llm_calls++;
     const rewrite = asDraft(r?.data);
     const probs = guardDraft(rewrite, gctx).filter((p) => p.hard);
-    // Per part: the rewrite when it passes the hard checks, else the writer's version of that part.
+    // Per part: the rewrite when it passes the hard checks and the editor's read (no template phrase or same-shape opening
+    // the writer's version did not have), else the writer's version of that part.
     draft = { parts: specs.map((sp) => {
       const w = writerDraft.parts.find((p) => p.key === sp.key); const c = rewrite.parts.find((p) => p.key === sp.key);
-      if (c && c.segments.length && !probs.some((p) => p.part === sp.key)) return c;
-      if (w) { copy.kept_writer.push(sp.key); copy.reasons.push(...(c?.segments.length ? probs.filter((p) => p.part === sp.key).map((p) => `${sp.key}: ${p.reason}`) : [`${sp.key}: missing from the rewrite`])); }
-      return w;
+      const why = c?.segments.length ? [...probs.filter((p) => p.part === sp.key).map((p) => `${sp.key}: ${p.reason}`), ...worseRead(sp.key, c, w, input, gctx.subjectNames)] : [`${sp.key}: missing from the rewrite`];
+      if (c && c.segments.length && !why.length) return c;
+      if (w) { copy.kept_writer.push(sp.key); copy.reasons.push(...why); return w; }
+      return c && c.segments.length ? c : w;
     }).filter(Boolean) as DraftIn["parts"] };
     copy.ran = true;
   } catch (e) { copy.error = String((e as Error)?.message ?? e).slice(0, 160); }
