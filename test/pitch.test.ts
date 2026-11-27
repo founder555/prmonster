@@ -105,6 +105,18 @@ assert.equal(cc.draft.parts[1].segments.length, 3); assert.match(cc.draft.parts[
 const cc2 = applyClaimCheck(ccDraft, [{ part: "body", seg: 1, verdict: "unsupported", problem: "invented metric", fix: "Aloya CY has 9,000 riders." }], g);
 assert.equal(cc2.flagged[0].action, "dropped", "a fix that fails the hard checks is not used");
 const cp = claimCheckPrompt(ccDraft, pack, place); assert.equal(cp.count, 5, "every non-break, non-placeholder segment incl. the subject line"); assert.match(cp.user, /Every bus, bike and scooter/);
+// Tense, hedges and event verbs (2026-11-27): roadmap wording stays hedged, no "launched" without a source stating a launch.
+assert.match(cp.system, /Keep the tense and the hedges/); assert.match(cp.system, /building toward/); assert.match(cp.system, /does not support "Find every taxi/);
+assert.match(cp.system, /No event verbs without a quote stating that event/); for (const v of ["launched", "announced", "raised", "won"]) assert.match(cp.system, new RegExp(`"${v}"`));
+assert.match(cp.system, /supports "is live at app\.aloya\.cy", not "has launched"/);
+// Mocked verdicts on the two Aloya overstatements: the hedged / neutral fixes are applied.
+const ovDraft = body([seg("Find every bus, bike, scooter and taxi across Cyprus in one place.", "claim", ["V1"]), seg("Aloya CY has launched a free mobility app for Cyprus at app.aloya.cy.", "claim", ["V2"])]);
+const ov = applyClaimCheck(ovDraft, [
+  { part: "body", seg: 0, verdict: "unsupported", problem: "roadmap stated as live (taxi)", fix: "Aloya CY is building toward one app for every bus, bike, scooter and taxi in Cyprus." },
+  { part: "body", seg: 1, verdict: "unsupported", problem: "event verb 'launched' not in sources", fix: "Aloya CY is live at app.aloya.cy." },
+], g);
+assert.deepEqual(ov.flagged.map((f) => f.action), ["rewritten", "rewritten"]);
+assert.match(ov.draft.parts[1].segments[0].text, /is building toward/); assert.doesNotMatch(ov.draft.parts[1].segments[1].text, /launched/);
 const cd = copyDeskPrompt(place, { name: "Aloya CY" }, ccDraft, specs, pack); assert.match(cd.system, /Copy Desk/); assert.match(cd.system, /NEWSROOM COPY STYLE/); assert.match(cd.system, /Robotic:/);
 const wp = writerPrompt(place, { name: "Aloya CY", voice: "we" }, pack, specs, "Today."); assert.match(wp, /news peg/); assert.match(wp, /paraphrase freely/); assert.match(wp, /Good: /);
 
