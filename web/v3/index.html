@@ -1033,13 +1033,22 @@ img { display: block; max-width: 100%; }
     Array.prototype.forEach.call(document.querySelectorAll("#upf input"), function (r) { r.onchange = function () { $("#upb").textContent = "Continue with " + (r.value === "pro" ? "Pro" : "Starter"); }; });
     $("#upf").onsubmit = function (e) {
       e.preventDefault(); var plan = $("#upf input:checked").value, bt = $("#upb"), m = $("#upf .box__msg"); bt.disabled = true;
-      fetch("/api/waitlist", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: scanId() }) })
+      // Billing on: Stripe Checkout (POST /api/billing/checkout); off or unknown: the waitlist as before.
+      fetch("/api/billing/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (b) {
+        if (!b || !b.enabled) return waitlist();
+        return fetch("/api/billing/checkout", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan === "pro" ? "pro" : "starter", scan_id: scanId() }) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+          .then(function (x) { if (x.s === 200 && x.j.url) { location.href = x.j.url; return; } bt.disabled = false;
+            m.innerHTML = x.s === 401 ? "Save your brief first, so we know where to reach you." : x.s === 409 ? 'Your plan is already active. <a class="tlink" href="/account">Manage billing</a>' : "That didn't go through. Try again."; })
+          .catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
+      });
+      function waitlist() { fetch("/api/waitlist", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: scanId() }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
           if (!x.ok) { bt.disabled = false; m.textContent = x.j && x.j.error === "email_invalid" ? "Save your brief first, so we know where to reach you." : "That didn't go through. Try again."; return; }
           $(".up", sheet).innerHTML = '<button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">You\'re on the list.</h2><p class="b up__sub">Payments open shortly. We\'ll email ' + esc(me && me.email || "you") + " the moment your team can start. Your brief stays saved.</p><p style=\"margin-top:28px\"><button class=\"btn\" id=\"back\">Back to your brief</button></p>";
           $(".sheet__x", sheet).onclick = function () { closeSheet(); }; $("#back").onclick = function () { closeSheet(); };
-        }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
+        }).catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; }); }
     };
   }
 

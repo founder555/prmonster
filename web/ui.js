@@ -68,10 +68,58 @@
   PM.arrowOut = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
 })();
 
-/* Paywall sheet "Hire your PR firm" (markup is the shared paywall partial). Payments are not wired yet: buttons record intent. */
+/* Paywall sheet "Hire your PR firm" (markup is the shared paywall partial). With billing on (GET /api/billing/me says enabled)
+   the plan buttons open Stripe Checkout through POST /api/billing/checkout; signed out, the one-tap email link comes first and
+   checkout resumes on /account after it (localStorage pm_buy_sheet, 1 h). Billing off: buttons record a waitlist intent as before. */
 (function () {
-  var PM = window.PM, $ = PM.$, $$ = PM.$$, esc = PM.esc, ctx = { scanId: null, me: null }, wired = false;
-  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var PM = window.PM, $ = PM.$, $$ = PM.$$, ctx = { scanId: null, me: null }, wired = false, BILL = null;
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, NAME = { starter: "Starter", pro: "Pro" }, KEY = "pm_buy_sheet";
+  function billOn() { return !!(BILL && BILL.enabled); }
+  /* The partial ships the Checkout copy; billing off puts the waitlist copy back. */
+  function paint() {
+    if (billOn()) return;
+    var s = $("#pay [data-plan=starter]"), p = $("#pay [data-plan=pro]");
+    if (s) s.innerHTML = "Reserve Starter"; if (p) p.innerHTML = 'Reserve Pro <span class="arr">→</span>';
+    var t = $("#pay .pay__terms"); if (t) t.textContent = "Paid plans open soon and reserving is free. No guaranteed coverage. Nothing goes out without your approval. Cancel anytime.";
+    var e = $("#pay-em"); if (e) e.placeholder = "Your email for the invite";
+  }
+  function msg(cls, html) { var m = $("#pay-m"); m.className = "field-msg" + (cls ? " " + cls : ""); m.innerHTML = html; }
+  function checkout(plan, b, label) {
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span>Opening checkout';
+    return fetch("/api/billing/checkout", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: ctx.scanId }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.s === 200 && x.j.url) { location.href = x.j.url; return; }
+        b.disabled = false; b.innerHTML = label;
+        if (x.s === 401) { ctx.me = null; $("#pay-email").hidden = false; msg("is-err", "Sign in first, so we know where to reach you."); $("#pay-em").focus(); return; }
+        if (x.s === 409) { msg("", 'Your plan is already active. <a class="link" href="/account">Manage billing</a>'); return; }
+        msg("is-err", "That did not go through. Try again.");
+      }).catch(function () { b.disabled = false; b.innerHTML = label; msg("is-err", "We could not reach PRmonster. Try again."); });
+  }
+  function signIn(plan, b, label) {
+    var em = $("#pay-em").value.trim();
+    if (!EMAIL.test(em)) { $("#pay-email").hidden = false; msg("is-err", "Add your email to sign in. We send a one-tap link."); $("#pay-em").focus(); return; }
+    try { localStorage.setItem(KEY, JSON.stringify({ plan: plan, scan_id: ctx.scanId, at: Date.now() })); } catch (e) {}
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span>Sending';
+    fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) })
+      .then(function (r) { b.disabled = false; b.innerHTML = label;
+        if (r.ok) msg("", "Check your inbox. The link signs you in, then checkout opens.");
+        else msg("is-err", r.status === 429 ? "Too many emails right now. Try again in a few minutes." : "We could not send the email. Try again."); })
+      .catch(function () { b.disabled = false; b.innerHTML = label; msg("is-err", "We could not reach PRmonster. Try again."); });
+  }
+  function waitlist(plan, b, label) {
+    var em = ctx.me ? null : $("#pay-em").value.trim();
+    if (!ctx.me && !EMAIL.test(em || "")) { $("#pay-email").hidden = false; msg("is-err", "Add your email so we can open your firm for you."); $("#pay-em").focus(); return; }
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span>Saving your place…';
+    fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, email: em, scan_id: ctx.scanId }) })
+      .then(function (r) {
+        if (!r.ok) throw r.status;
+        $("#pay-body").innerHTML = '<div class="pay__done"><div class="obj"><img src="/a/obj-verified-hd.webp" alt=""></div><p class="eyebrow" style="justify-content:center"><span class="dot"></span>' + NAME[plan] + " reserved</p>" +
+          '<h2 class="h2">You\u2019re on the list<span class="k">.</span></h2><p class="lede" style="margin:20px auto 0">We\u2019ll open your firm shortly.' + (ctx.scanId ? " Your brief stays saved and ready." : "") + "</p>" +
+          '<p style="margin-top:32px"><button class="btn btn--ink" type="button" data-close>' + (ctx.scanId ? "Back to my brief" : "Done") + "</button></p></div>";
+        $$("#pay-body [data-close]").forEach(function (x) { x.addEventListener("click", function () { PM.closeModal("pay"); }); });
+      }).catch(function (s) { b.disabled = false; b.innerHTML = label; msg("is-err", s === 429 ? "One moment. Try again in a minute." : "We could not save that. Try again."); });
+  }
   PM.openPay = function (why) {
     var l = $("#pay-lede"); if (!l) return;
     l.textContent = why === "send" ? "Sending runs when you hire your firm. It pitches, follows up and proves what lands. You approve each one with a tap."
@@ -84,18 +132,20 @@
     $$("#pay [data-close], #pay-scrim").forEach(function (b) { b.addEventListener("click", function () { PM.closeModal("pay"); }); });
     $$("#pay [data-plan]").forEach(function (b) {
       b.addEventListener("click", function () {
-        var plan = b.getAttribute("data-plan"), m = $("#pay-m"), em = ctx.me ? null : $("#pay-em").value.trim(), label = b.innerHTML;
-        if (!ctx.me && !EMAIL.test(em || "")) { $("#pay-email").hidden = false; m.className = "field-msg is-err"; m.textContent = "Add your email so we can open your firm for you."; $("#pay-em").focus(); return; }
-        b.disabled = true; b.innerHTML = '<span class="spinner' + (plan === "pro" ? "" : "") + '"></span>Saving your place…';
-        fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, email: em, scan_id: ctx.scanId }) })
-          .then(function (r) {
-            if (!r.ok) throw r.status;
-            $("#pay-body").innerHTML = '<div class="pay__done"><div class="obj"><img src="/a/obj-verified-hd.webp" alt=""></div><p class="eyebrow" style="justify-content:center"><span class="dot"></span>' + (plan === "pro" ? "Pro" : "Starter") + " reserved</p>" +
-              '<h2 class="h2">You\u2019re on the list<span class="k">.</span></h2><p class="lede" style="margin:20px auto 0">We\u2019ll open your firm shortly.' + (ctx.scanId ? " Your brief stays saved and ready." : "") + "</p>" +
-              '<p style="margin-top:32px"><button class="btn btn--ink" type="button" data-close>' + (ctx.scanId ? "Back to my brief" : "Done") + "</button></p></div>";
-            $$("#pay-body [data-close]").forEach(function (x) { x.addEventListener("click", function () { PM.closeModal("pay"); }); });
-          }).catch(function (s) { b.disabled = false; b.innerHTML = label; m.className = "field-msg is-err"; m.textContent = s === 429 ? "One moment. Try again in a minute." : "We could not save that. Try again."; });
+        var plan = b.getAttribute("data-plan") === "pro" ? "pro" : "starter", label = b.innerHTML;
+        if (!billOn()) return waitlist(plan, b, label);
+        if (!ctx.me) return signIn(plan, b, label);
+        checkout(plan, b, label);
       });
     });
+    fetch("/api/billing/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      BILL = j || { enabled: false }; paint(); if (!billOn() || !j.signed_in) return;
+      var pb = null; try { pb = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+      if (!pb || Date.now() - pb.at > 3600e3) return; try { localStorage.removeItem(KEY); } catch (e) {}
+      if (j.active) return;
+      if (pb.scan_id) ctx.scanId = ctx.scanId || pb.scan_id;
+      var b = $("#pay [data-plan=" + (pb.plan === "pro" ? "pro" : "starter") + "]"); if (!b) return;
+      PM.openPay(); msg("", "Signed in. Opening checkout."); checkout(pb.plan === "pro" ? "pro" : "starter", b, b.innerHTML);
+    }).catch(function () { BILL = { enabled: false }; paint(); });
   };
 })();

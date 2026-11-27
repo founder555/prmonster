@@ -74,15 +74,17 @@ a.bcard:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--l
   $("#body").innerHTML = h;
   $("#hire").addEventListener("click", function () { PM.openPay(); });
   // Billing (Stripe): the plan from /api/billing/me and a "Manage billing" link to the Customer Portal. Off => unchanged.
-  fetch("/api/billing/me", { credentials: "same-origin" }).then(function (x) { return x.ok ? x.json() : null; }).then(function (b) {
-    if (!b || !b.enabled || !b.can_manage || b.status === "none") return;
+  var paid = /(^|[?&])paid=1(&|$)/.test(location.search), tries = 0; if (paid) history.replaceState(null, "", location.pathname);
+  (function billing() { fetch("/api/billing/me", { credentials: "same-origin" }).then(function (x) { return x.ok ? x.json() : null; }).then(function (b) {
+    if (b && b.enabled && paid && !b.active && tries++ < 15) { $("#planstrip p:last-child").textContent = "Confirming your payment with Stripe."; return setTimeout(billing, 2000); }
+    if (!b || !b.enabled || !b.can_manage || b.status === "none") { if (paid && b && b.enabled) $("#planstrip p:last-child").textContent = "Payment received. Your plan shows here within a minute."; return; }
     var N = { starter: "Starter", pro: "Pro" }, when = b.current_period_end ? new Date(b.current_period_end).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
     var line = b.plan ? (b.status === "past_due" ? "Your last payment did not go through. Update your card to keep your firm running." : when ? (b.cancel_at_period_end ? "Ends " : "Renews ") + when + "." : "Active.") : "No active plan. Your briefs stay saved.";
     $("#planstrip").innerHTML = '<div><p class="eyebrow">Your plan</p><h2>' + (b.plan ? N[b.plan] : "Free brief") + '</h2><p>' + esc(line) + '</p></div><button class="btn" type="button" id="portal">Manage billing <span class="arr">→</span></button>';
     $("#portal").addEventListener("click", async function () { var bt = this; bt.disabled = true;
       var x = await fetch("/api/billing/portal", { method: "POST", credentials: "same-origin" }).catch(function () { return null; });
       var j = x && x.ok ? await x.json() : null; if (j && j.url) { location.href = j.url; return; } bt.disabled = false; });
-  }).catch(function () {});
+  }).catch(function () {}); })();
   $("#out").addEventListener("click", async function () { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/"; });
 })();
 </script>
