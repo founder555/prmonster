@@ -33,6 +33,8 @@ export interface Env {
   // App approvals queue + stop switch routes (/api/app): off unless APP_APPROVALS_ENABLED="true" (var). Default off.
   APP_APPROVALS_ENABLED?: string;
   PITCH_DESK_ENABLED?: string;        // Pitch Desk (drafts for approval; never sends). Default off; needs migration 25.
+  SUBMISSION_DESK_ENABLED?: string;   // Submission Desk endpoints + Inngest functions (default off)
+  SUBMISSIONS_LIVE?: string;          // pressing submit at all (default off: dry runs only)
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
