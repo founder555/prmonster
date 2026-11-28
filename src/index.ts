@@ -5,6 +5,7 @@ import { v3 } from "./routes/v3";
 import { billing } from "./routes/billing";
 import { appRoutes } from "./routes/app";
 import { pitches } from "./routes/pitches";
+import { appUi } from "./routes/appui";
 import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
@@ -22,6 +23,7 @@ app.route("/api/app", appRoutes);
 app.route("/api/pitches", pitches);
 app.route("/api/submissions", submissions);
 app.route("/api", api);
+app.route("/app", appUi);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
 const textAsset = (body: string, type: string) => () => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=300, must-revalidate" } });
