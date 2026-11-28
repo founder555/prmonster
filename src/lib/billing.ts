@@ -8,7 +8,7 @@
  */
 import Stripe from "stripe";
 import type { Env } from "../env";
-import { Db, DbError } from "./db";
+import { Db, DbError, audit } from "./db";
 
 export type Plan = "starter" | "pro";
 export const PLANS: Record<Plan, { lookup_key: string; product_id: string; name: string; unit_amount: number }> = {
@@ -46,7 +46,15 @@ export interface BillingStore {
   /** True when this event id is new (and is now recorded); false when it was already handled. */
   claimEvent(id: string, type: string): Promise<boolean>;
   finishEvent(id: string, ok: boolean): Promise<void>;
+  /** Cancel (D10, Sam 2026-11-28): the user's kept scans/subjects go back to 'standard', purged at `purgeAfter`. */
+  releaseRetention?(userId: string, purgeAfter: string): Promise<RetentionChange>;
+  /** Resubscribe: everything the user owns is kept again as customer data (purge dates cleared). */
+  restoreRetention?(userId: string): Promise<RetentionChange>;
 }
+export interface RetentionChange { scans: number; subjects: number }
+/** Customer data is kept this many days after a subscription ends (Sam, 2026-11-28), then the daily purge removes it. */
+export const RETENTION_AFTER_CANCEL_DAYS = 90;
+const inList = (ids: string[]) => `in.(${ids.map(encodeURIComponent).join(",")})`;
 
 export class DbStore implements BillingStore {
   constructor(private db: Db) {}
@@ -61,6 +69,48 @@ export class DbStore implements BillingStore {
     // A failed event is released so Stripe's retry processes it again.
     if (ok) await this.db.update("billing_events", `id=eq.${encodeURIComponent(id)}`, { processed_at: new Date().toISOString() });
     else await this.db.delete("billing_events", `id=eq.${encodeURIComponent(id)}`);
+  }
+  async releaseRetention(userId: string, purgeAfter: string): Promise<RetentionChange> {
+    const u = encodeURIComponent(userId);
+    const scans = await this.db.select<{ id: string; subject_id: string | null }>("scans", `owner_user_id=eq.${u}&retention=in.(claimed,customer)&select=id,subject_id`);
+    const owned = await this.db.select<{ id: string }>("subjects", `owner_user_id=eq.${u}&retention=neq.standard&select=id`);
+    const scanIds = scans.map((x) => x.id);
+    if (scanIds.length) {
+      await this.db.update("scans", `id=${inList(scanIds)}`, { retention: "standard", purge_after: purgeAfter });
+      await this.db.update("evidence_items", `scan_id=${inList(scanIds)}`, { purge_after: purgeAfter });
+      await this.db.update("scan_files", `scan_id=${inList(scanIds)}`, { purge_after: purgeAfter });
+    }
+    // A subject stays kept while someone else's kept scan still points at it.
+    const cands = [...new Set([...owned.map((x) => x.id), ...scans.map((x) => x.subject_id).filter((x): x is string => !!x)])];
+    const subjects: string[] = [];
+    for (const id of cands) {
+      const other = await this.db.select("scans", `subject_id=eq.${encodeURIComponent(id)}&retention=neq.standard&select=id&limit=1`);
+      if (!other.length) subjects.push(id);
+    }
+    if (subjects.length) {
+      await this.db.update("subjects", `id=${inList(subjects)}`, { retention: "standard", purge_after: purgeAfter });
+      await this.db.update("evidence_items", `subject_id=${inList(subjects)}`, { purge_after: purgeAfter });
+    }
+    if (scanIds.length || subjects.length) await audit(this.db, { actor: "system:billing", action: "retention.released", entity: "user", entity_id: userId, detail: { scans: scanIds.length, subjects: subjects.length, purge_after: purgeAfter } });
+    return { scans: scanIds.length, subjects: subjects.length };
+  }
+  async restoreRetention(userId: string): Promise<RetentionChange> {
+    // Same effect as the subscriptions_retain trigger (app.retain_user); kept here so a resubscribe never depends on it alone.
+    const u = encodeURIComponent(userId);
+    const scans = await this.db.select<{ id: string; subject_id: string | null }>("scans", `owner_user_id=eq.${u}&select=id,subject_id`);
+    const scanIds = scans.map((x) => x.id);
+    if (scanIds.length) {
+      await this.db.update("scans", `id=${inList(scanIds)}`, { retention: "customer", purge_after: null });
+      await this.db.update("evidence_items", `scan_id=${inList(scanIds)}&purge_after=not.is.null`, { purge_after: null });
+      await this.db.update("scan_files", `scan_id=${inList(scanIds)}&purge_after=not.is.null`, { purge_after: null });
+    }
+    const owned = await this.db.select<{ id: string }>("subjects", `owner_user_id=eq.${u}&select=id`);
+    const subjects = [...new Set([...owned.map((x) => x.id), ...scans.map((x) => x.subject_id).filter((x): x is string => !!x)])];
+    if (subjects.length) {
+      await this.db.update("subjects", `id=${inList(subjects)}`, { retention: "customer", purge_after: null });
+      await this.db.update("evidence_items", `subject_id=${inList(subjects)}&purge_after=not.is.null`, { purge_after: null });
+    }
+    return { scans: scanIds.length, subjects: subjects.length };
   }
 }
 
@@ -174,7 +224,11 @@ async function syncSubscription(stripe: Stripe, store: BillingStore, subId: stri
   // A user with a newer live subscription is not overwritten by an older one ending.
   if (cur?.stripe_subscription_id && cur.stripe_subscription_id !== sub.id && LIVE.has(cur.status) && !LIVE.has(row.status)) return { skipped: "older_subscription" as const };
   await store.upsert({ user_id: userId, ...row });
-  return { user_id: userId, status: row.status, plan: row.plan };
+  let retention: RetentionChange | undefined;
+  // Back to paying after a cancel (or first payment): keep everything again.
+  if (LIVE.has(row.status) && !(cur && cur.stripe_subscription_id === sub.id && LIVE.has(cur.status)) && store.restoreRetention)
+    retention = await store.restoreRetention(userId);
+  return { user_id: userId, status: row.status, plan: row.plan, ...(retention ? { retention } : {}) };
 }
 
 export type HandleResult = { duplicate: true } | { duplicate: false; handled: boolean; detail?: unknown };
@@ -197,7 +251,16 @@ export async function handleEvent(stripe: Stripe, store: BillingStore, ev: Strip
       }
       case "customer.subscription.deleted": {
         const sub = ev.data.object as Stripe.Subscription;
-        detail = await syncSubscription(stripe, store, sub.id, { snapshot: sub });
+        const d = await syncSubscription(stripe, store, sub.id, { snapshot: sub });
+        detail = d;
+        // Subscription over and no other live one: kept data is purged after RETENTION_AFTER_CANCEL_DAYS.
+        if ("user_id" in d && !LIVE.has(d.status) && store.releaseRetention) {
+          const now2 = await store.byUser(d.user_id);
+          if (!(now2 && LIVE.has(now2.status) && now2.stripe_subscription_id !== sub.id)) {
+            const purgeAfter = new Date(Date.now() + RETENTION_AFTER_CANCEL_DAYS * 86_400_000).toISOString();
+            detail = { ...d, retention_released: await store.releaseRetention(d.user_id, purgeAfter), purge_after: purgeAfter };
+          }
+        }
         break;
       }
       case "invoice.paid": case "invoice.payment_failed": {

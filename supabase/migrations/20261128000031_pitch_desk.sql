@@ -1,27 +1,14 @@
--- Pitch Desk (2026-11-27). Additive only. NOT applied to production (lab build on feat/pitch-desk).
+-- Pitch Desk (2026-11-27). Additive only. Applied with the foundation (26-29) on 2026-11-28.
 -- The firm drafts a pitch or submission for one place the brief chose; the draft lives in outreach (state draft ->
 -- awaiting_approval); approval sets approved_at/approved_hash (state approved). Nothing here sends: queued/sent stay behind
 -- app.guard_outreach (consent + exact-version approval + kill switches), unchanged.
 
--- Approved voice lines (30-onboarding-plan.md). Created here only if onboarding has not created it yet; same columns.
-create table if not exists public.voice_lines (
-  id uuid primary key default gen_random_uuid(),
-  subject_id uuid not null references public.subjects(id) on delete cascade,
-  text text not null check (length(text) between 3 and 600),
-  source_url text,
-  evidence_id uuid references public.evidence_items(id) on delete set null,
-  origin text not null default 'scan' check (origin in ('scan','customer_edit')),
-  original_text text,
-  approved_at timestamptz,
-  retired_at timestamptz,
-  created_at timestamptz not null default now()
-);
-create index if not exists voice_lines_subject_idx on public.voice_lines (subject_id) where approved_at is not null and retired_at is null;
-alter table public.voice_lines enable row level security;
+-- voice_lines is owned by migration 28 (firm_core); not redefined here (docs/33-foundation-phase1.md).
+-- Version renumbered 25 -> 31 so it sorts after 28/29, which it depends on.
 
 -- Draft metadata on the existing outbox row.
 alter table public.outreach
-  add column if not exists scan_id uuid references public.scans(id) on delete cascade,
+  add column if not exists scan_id uuid references public.scans(id) on delete set null,
   add column if not exists brief_id uuid references public.briefs(id) on delete set null,
   add column if not exists origin text not null default 'manual',
   add column if not exists place jsonb,                       -- {name,url,channel_type,type,fit_reason,access,missing_proof,questions}
@@ -35,3 +22,7 @@ alter table public.outreach
   add column if not exists last_error text;
 create index if not exists outreach_scan_idx on public.outreach (scan_id, created_at desc) where scan_id is not null;
 create index if not exists outreach_brief_idx on public.outreach (brief_id) where brief_id is not null;
+
+-- Sent history survives a scan purge (scan FKs set null) and outbound_items picks up the new columns.
+select app.fix_scan_fks();
+select app.refresh_outbound_items();
