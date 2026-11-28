@@ -82,3 +82,23 @@ export async function decideApproval(db: QueueDb, send: Send, d: DecideInput): P
   await send({ name: EVENTS.approvalDecided, data: { approval_id: a.id, subject_id: a.subject_id, decision: d.decision, kind: a.kind, ref_id: a.ref_id } });
   return { ok: true, row: rows[0] };
 }
+
+/** Expire one card if it is still pending and its deadline has passed. Never revives anything (blueprint §5). */
+export async function expireApproval(db: Pick<QueueDb, "update">, approvalId: string, now = new Date()): Promise<boolean> {
+  const rows = await db.update<ApprovalRow>("approvals", `id=eq.${approvalId}&state=eq.pending&expires_at=lte.${encodeURIComponent(now.toISOString())}`,
+    { state: "expired", reason: "deadline passed" });
+  return rows.length > 0;
+}
+
+/** Safety sweep for cards whose timer was lost (event dropped, run cancelled): every pending card past its deadline. */
+export async function expireOverdue(db: Pick<QueueDb, "update">, now = new Date()): Promise<number> {
+  const rows = await db.update<ApprovalRow>("approvals", `state=eq.pending&expires_at=lte.${encodeURIComponent(now.toISOString())}`,
+    { state: "expired", reason: "deadline passed" });
+  return rows.length;
+}
+
+/** Void every pending card of a subject (stop switch). Approved-but-unexecuted cards are voided by stop_subject in the DB. */
+export async function voidPendingApprovals(db: Pick<QueueDb, "update">, subjectId: string, reason: string): Promise<number> {
+  const rows = await db.update<ApprovalRow>("approvals", `subject_id=eq.${subjectId}&state=eq.pending`, { state: "voided", reason: reason || "stopped" });
+  return rows.length;
+}
