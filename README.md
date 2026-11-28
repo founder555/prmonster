@@ -1,5 +1,7 @@
 # PRmonster
 
+**New here? Start with [docs/HANDOFF.md](docs/HANDOFF.md)** (vision, rules, architecture, live state, history, next steps). Progress log: [docs/PROGRESS.md](docs/PROGRESS.md).
+
 Press coverage for everyone. Cloudflare Worker (Hono) + Supabase (Frankfurt) + Inngest + Exa + StaRouter.
 Plan: docs/foundation-plan.md (stages S0–S6 with release gates).
 
