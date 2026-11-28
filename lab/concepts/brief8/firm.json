@@ -1,0 +1,586 @@
+{
+ "scan_id": "b3e674b2-e19d-4513-bfe4-109651e3a5a2",
+ "brief_id": "2fefad1c-4391-499c-8878-63bb9f20917c",
+ "version": 1,
+ "subject": "Aloya CY",
+ "firm": {
+  "team": {
+   "steps": 162,
+   "tasks": 16,
+   "agents": 9,
+   "rounds": 3
+  },
+  "score": {
+   "note": "From 16 checks on public evidence. It measures what is verifiable today, not your odds of coverage.",
+   "total": 22,
+   "method": "checks-2026-11-25",
+   "checks_run": 16,
+   "dimensions": {
+    "proof": {
+     "max": 25,
+     "score": 8,
+     "checks": [
+      {
+       "id": "work_pages",
+       "fix": "Write up one project or case with what you did and what changed.",
+       "max": 6,
+       "label": "Concrete proof of your work",
+       "detail": "3 sourced facts",
+       "passed": true,
+       "points": 3,
+       "evidence_ids": [
+        "7a61d44b-4d7f-4d85-991b-f22c21337d40",
+        "e0835042-23e2-42e3-a9a6-8b48591bed7f",
+        "863c9c76-014f-42ef-8846-8251373fd8ad"
+       ]
+      },
+      {
+       "id": "numbers",
+       "fix": "Publish one real number: users, customers, results, or time saved.",
+       "max": 7,
+       "label": "Numbers anyone can check",
+       "detail": "0 figures",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "validation",
+       "fix": "A review, award, partner page or customer quote on another site.",
+       "max": 7,
+       "label": "Someone independent vouches for you",
+       "detail": "0 independent sources",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "recent",
+       "fix": "Post one dated update: a launch, a result, a hire, a release.",
+       "max": 5,
+       "label": "Something dated in the last 120 days",
+       "detail": "2 recent items",
+       "passed": true,
+       "points": 5,
+       "evidence_ids": [
+        "fd9f965b-8bed-48a9-9e90-670a98e41137",
+        "a37295ae-c485-41a0-9a77-f0b4f4238e07"
+       ]
+      }
+     ]
+    },
+    "story": {
+     "max": 25,
+     "score": 6,
+     "checks": [
+      {
+       "id": "one_line",
+       "fix": "Put one sentence on your homepage that says what you do and for whom.",
+       "max": 6,
+       "label": "A clear one-line description in your words",
+       "detail": "not found",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "person",
+       "fix": "Name the founder or author and say why they started.",
+       "max": 6,
+       "label": "A person behind it",
+       "detail": "2 sourced facts about the people",
+       "passed": true,
+       "points": 6,
+       "evidence_ids": [
+        "066c0433-28ad-4aa3-8898-a9f34c963618",
+        "2707ca11-2268-4e75-98ce-ec9ba413250f"
+       ]
+      },
+      {
+       "id": "angles",
+       "fix": "Back your main claim with a second source: a customer, a partner, a dataset.",
+       "max": 7,
+       "label": "Angles backed by more than one source",
+       "detail": "1 distinct sources behind your story",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": [
+        "7a61d44b-4d7f-4d85-991b-f22c21337d40",
+        "e0835042-23e2-42e3-a9a6-8b48591bed7f",
+        "863c9c76-014f-42ef-8846-8251373fd8ad"
+       ]
+      },
+      {
+       "id": "timing",
+       "fix": "Tie your news to something happening in your field this month.",
+       "max": 6,
+       "label": "A reason to write about you now",
+       "detail": "0 items from the last 90 days",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      }
+     ]
+    },
+    "authority": {
+     "max": 25,
+     "score": 2,
+     "checks": [
+      {
+       "id": "earned",
+       "fix": "Your first earned mention is what the first pitch is for.",
+       "max": 10,
+       "label": "Earned coverage",
+       "detail": "0 outlets or sites",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "quoted",
+       "fix": "Answer one journalist request or speak at one meetup.",
+       "max": 7,
+       "label": "Quoted, bylined or on stage",
+       "detail": "0 quotes or bylines",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "beat_fit",
+       "fix": "We map who covers your space and why they would care.",
+       "max": 4,
+       "label": "Reporters already cover your space",
+       "detail": "0 recent articles on your beat",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "places",
+       "fix": "We match the places that fit you and prepare each submission.",
+       "max": 4,
+       "label": "Places that take submissions like yours",
+       "detail": "11 matched places",
+       "passed": true,
+       "points": 2,
+       "evidence_ids": []
+      }
+     ]
+    },
+    "findability": {
+     "max": 25,
+     "score": 6,
+     "checks": [
+      {
+       "id": "own_site",
+       "fix": "Publish one simple page that says what you do, for whom, and how to reach you.",
+       "max": 6,
+       "label": "Your own site is readable",
+       "detail": "aloya.cy",
+       "passed": true,
+       "points": 6,
+       "evidence_ids": [
+        "cae0bee9-192e-4e89-877b-ad79bcc5afb0",
+        "916f99be-2c13-4d54-b382-2125414de9c0",
+        "cb4ad250-d46e-4c75-a3c4-6c02f53e07fb",
+        "8392ae25-d4a7-48cf-9c50-3387b92c12ba",
+        "e0835042-23e2-42e3-a9a6-8b48591bed7f",
+        "edd0f5af-60fe-47f5-b487-518b83fbbdab"
+       ]
+      },
+      {
+       "id": "profiles",
+       "fix": "Add a LinkedIn or industry profile that links to your site.",
+       "max": 6,
+       "label": "Public profiles that link to you",
+       "detail": "0 profile sites",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "listings",
+       "fix": "Get listed in the free directories your customers search.",
+       "max": 7,
+       "label": "Listed in directories",
+       "detail": "0 directories",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      },
+      {
+       "id": "third_party",
+       "fix": "One mention on a site you do not own makes you findable beyond your own pages.",
+       "max": 6,
+       "label": "Others mention you by name",
+       "detail": "0 independent sites",
+       "passed": false,
+       "points": 0,
+       "evidence_ids": []
+      }
+     ]
+    }
+   }
+  },
+  "places": {
+   "bank": [],
+   "team": [
+    {
+     "id": "731e142b-c4f2-472c-bc0a-0c26f2c331b5",
+     "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/",
+     "why": "Cyprus' premier startup incubator/accelerator run by Bank of Cyprus, providing €20,000 seed capital and 9 months of mentorship and workspace to early-stage Cypriot tech ventures like Aloya CY.",
+     "cost": "Free (provides €20,000 seed capital from Bank of Cyprus)",
+     "name": "IDEA Innovation Center - 12th Cycle",
+     "critic": "Verified on the page: 12th Cycle opens 23 Nov 2026, deadline 12 Feb 2027, €20.000 seed capital from Bank of Cyprus plus 9 months co-working. Open now and a direct fit for an early-stage Cyprus startup.",
+     "how_to": "Apply via ideacy.net before 12 Feb 2027. First confirm the team-size and eligibility rules on the application page; I did not read those terms.",
+     "category": "grant_program",
+     "deadline": "2027-02-12T00:00:00+00:00",
+     "found_by": "showcase_scout",
+     "fit_score": 5,
+     "proof_url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/"
+    },
+    {
+     "id": "7a966b86-96a5-48cc-953a-8b8c1a0a9e1d",
+     "url": "https://thetechisland.org/article/techisland-podcast-powered-payabl-s02e01-can-cyprus-build-its-first-unicorn",
+     "why": "Cyprus's premier tech ecosystem podcast featuring local innovators, startups, and AI leaders discussing how technology reshapes Cyprus.",
+     "cost": null,
+     "name": "The TechIsland Podcast powered by payabl.",
+     "critic": "Active Season 2 (S02E01 posted 22 Nov 2026), hosted by Tanya Romanyukha, about Cypriot startups building locally. Guests so far are ecosystem heavyweights, so a pre-revenue transit app is a long shot. No guest-submission route stated.",
+     "how_to": "Pitch a 'homegrown AI for Cyprus public transport' angle to TechIsland. Joining the ecosystem map first adds credibility.",
+     "category": "podcast",
+     "deadline": null,
+     "found_by": "voice_scout",
+     "fit_score": 3,
+     "proof_url": "https://thetechisland.org/article/techisland-podcast-powered-payabl-s02e01-can-cyprus-build-its-first-unicorn"
+    },
+    {
+     "id": "9f1085e1-afe8-483b-aa2a-43523ebdc571",
+     "url": "https://podcasts.apple.com/gb/podcast/made-in-cyprus-big-biz-stories-from-a-tiny-island/id1736452132",
+     "why": "Active English-language podcast dedicated to Cypriot founders, builders, and innovators solving problems on the island.",
+     "cost": null,
+     "name": "Made In Cyprus Podcast",
+     "critic": "Active (S3E12 posted 6 days ago). English-language founder stories from Cyprus by Martin Zarian @Factory 39. Fits a Nicosia-built local app, but there is no stated guest-pitch route.",
+     "how_to": "Send Martin Zarian a short, personal note through Factory 39 about the founder story behind building a Cyprus transit planner.",
+     "category": "podcast",
+     "deadline": null,
+     "found_by": "voice_scout",
+     "fit_score": 3,
+     "proof_url": "https://podcasts.apple.com/gb/podcast/made-in-cyprus-big-biz-stories-from-a-tiny-island/id1736452132"
+    },
+    {
+     "id": "629c578b-59df-40d4-a0b1-3377a0af5bfe",
+     "url": "https://www.reflectfest.com/",
+     "why": "Cyprus's largest flagship tech and startup festival (10,000+ attendees, 3 stages) covering AI, future tech, mobility, and regional startup innovation in Limassol.",
+     "cost": null,
+     "name": "Reflect Festival",
+     "critic": "Reflect 2027 is 20-21 May 2027 in Limassol: Cyprus' flagship tech event with startup pitches and live product demos. The right venue, but the homepage shows no open speaker or startup call. I did not verify startups@ or any costs.",
+     "how_to": "Email [email redacted] to ask about startup pitch or demo slots for 2027, and check whether exhibiting costs money.",
+     "category": "speaking_event",
+     "deadline": null,
+     "found_by": "voice_scout",
+     "fit_score": 3,
+     "proof_url": "https://www.reflectfest.com/"
+    },
+    {
+     "id": "e45915ed-ee4e-45b6-9db1-6a7ea993c329",
+     "url": "https://thetechisland.org/cyprus-tech-ecosystem",
+     "why": "TechIsland's ecosystem directory is the primary real-time gateway and live database for Cyprus tech startups, AI products, and innovators.",
+     "cost": "Free",
+     "name": "Cyprus Tech Ecosystem Map (TechIsland & Dealroom)",
+     "critic": null,
+     "how_to": "Founders can claim or add their company's profile on ecosystem.thetechisland.org using their corporate email free of charge.",
+     "category": "listing_directory",
+     "deadline": null,
+     "found_by": "presence_scout",
+     "fit_score": null,
+     "proof_url": "https://thetechisland.org/cyprus-tech-ecosystem"
+    },
+    {
+     "id": "b273ec21-77ef-4d00-a821-b9fb413b74f6",
+     "url": "https://sfccy.com/startups",
+     "why": "Aloya CY is a Cyprus-based transit startup and SFC CY maintains an active Cyprus startup directory covering Transportation & Mobility and Technology & Software.",
+     "cost": "Free",
+     "name": "Cyprus Startup Directory (SFC CY)",
+     "critic": null,
+     "how_to": "Click 'Submit Startup' at https://sfccy.com/startups to submit the company profile under Transportation & Mobility or Technology & Software.",
+     "category": "listing_directory",
+     "deadline": null,
+     "found_by": "presence_scout",
+     "fit_score": null,
+     "proof_url": "https://sfccy.com/startups"
+    },
+    {
+     "id": "c2024a04-cc42-4717-a8bd-9382548d19a3",
+     "url": "https://www.eiturbanmobility.eu/call-for-proposals/strategic-innovation-open-call/",
+     "why": "Directly funds European urban mobility solutions in 'Public and shared transport' and 'Mobility data management', matching Aloya CY's multimodal journey planning and Cyprus public transport AI focus.",
+     "cost": "Free (grants up to €2,000,000; up to 65% reimbursement with 35% co-funding)",
+     "name": "EIT Urban Mobility - Strategic Innovation Open Call",
+     "critic": null,
+     "how_to": "Submit an application via the EIT Urban Mobility Programmes Portal before the cut-off date (28 January 2027, 17:00 CET). Consortium requires at least two independent legal entities from two EU Member States or Horizon Europe associated countries.",
+     "category": "grant_program",
+     "deadline": "2027-01-28T00:00:00+00:00",
+     "found_by": "showcase_scout",
+     "fit_score": null,
+     "proof_url": "https://www.eiturbanmobility.eu/join-us/call-for-proposals/"
+    },
+    {
+     "id": "859cf658-114f-41b2-ba3c-34dd87f4174d",
+     "url": "https://cyprus-mail.com",
+     "why": "Cyprus Mail is the island's primary English-language daily newspaper, actively seeking scoops and tips regarding Cyprus infrastructure, tech, and public transport.",
+     "cost": null,
+     "name": "Cyprus Mail",
+     "critic": null,
+     "how_to": "Submit news tips, scoops, and press inquiries to Cyprus Mail via telephone (+357-22818585) or their newsroom desk in Nicosia.",
+     "category": "press_outlet",
+     "deadline": null,
+     "found_by": "press_scout",
+     "fit_score": null,
+     "proof_url": "https://cyprus-mail.com/contact-us"
+    },
+    {
+     "id": "c5b9c67f-af9b-40b3-b795-7c3a77c8cea4",
+     "url": "https://in-cyprus.philenews.com",
+     "why": "Philenews' English edition in-cyprus regularly reports on Cyprus bus routes, public transport fares, park-and-ride initiatives, and transit policy.",
+     "cost": null,
+     "name": "in-cyprus (Philenews English)",
+     "critic": null,
+     "how_to": "Pitch Philenews / in-cyprus newsroom via their local news desk ([email redacted]) with stories on Cyprus transit apps and public transport updates.",
+     "category": "press_outlet",
+     "deadline": null,
+     "found_by": "press_scout",
+     "fit_score": null,
+     "proof_url": "https://in-cyprus.philenews.com/local/park-and-ride-scheme-to-start-in-nicosia-next-autumn-minister/"
+    },
+    {
+     "id": "e1f6527d-e436-4361-b094-c19aaf2778ad",
+     "url": "https://in-cyprus.philenews.com/local/cyprus-school-trip-bus-safety-checks-education-ministry-transport/",
+     "why": "Vassos Vassiliou is a named reporter for Philenews / in-cyprus who covers Cyprus transport policy, bus safety, and Ministry of Transport issues.",
+     "cost": null,
+     "name": "Vassos Vassiliou",
+     "critic": null,
+     "how_to": "Contact via Philenews / in-cyprus editorial newsroom addressing Vassos Vassiliou for Cyprus transport, bus and mobility investigations.",
+     "category": "journalist",
+     "deadline": null,
+     "found_by": "press_scout",
+     "fit_score": null,
+     "proof_url": "https://in-cyprus.philenews.com/local/cyprus-school-trip-bus-safety-checks-education-ministry-transport/"
+    },
+    {
+     "id": "f6011620-8a6b-4b98-b895-1088181c3732",
+     "url": "https://cyprus-mail.com/contact-us",
+     "why": "Cyprus Mail is Cyprus's leading English-language daily newspaper and regularly covers Cyprus transport, mobility, and technology developments.",
+     "cost": null,
+     "name": "Cyprus Mail (Editorial & Tips Desk)",
+     "critic": null,
+     "how_to": "Submit news tips, scoops, or product launch announcements via telephone (+357-22818585) or editorial desk at 5 Limassol Avenue, 2112 Nicosia.",
+     "category": "press_outlet",
+     "deadline": null,
+     "found_by": "press_scout",
+     "fit_score": null,
+     "proof_url": "https://cyprus-mail.com/contact-us"
+    }
+   ],
+   "by_category": {
+    "podcast": 2,
+    "journalist": 1,
+    "press_outlet": 3,
+    "grant_program": 2,
+    "speaking_event": 1,
+    "listing_directory": 2
+   },
+   "matched_total": 11
+  },
+  "profile": {
+   "topics": [
+    "mobility",
+    "public transport",
+    "transit",
+    "journey planning",
+    "ai"
+   ],
+   "regions": [
+    "Cyprus"
+   ],
+   "one_line": "AI multimodal mobility and transit planning app for Cyprus.",
+   "segments": [
+    "mobile_app",
+    "mobility_transport",
+    "ai_tool"
+   ],
+   "entity_kind": "company"
+  },
+  "stories": [
+   {
+    "fits": [
+     "press_outlet",
+     "journalist"
+    ],
+    "angle": "Aloya CY brings city buses, intercity coaches, Kapnos airport shuttles, Nextbike docks, and Bolt ride-hailing together into one multimodal route planning interface built specifically for Cyprus.",
+    "title": "Unifying Cyprus's Fragmented Transit System in a Single Web App",
+    "why_now": "The web app is live at app.aloya.cy, providing instant route planning without requiring native app downloads.",
+    "evidence_ids": [
+     "e0835042-23e2-42e3-a9a6-8b48591bed7f",
+     "edd0f5af-60fe-47f5-b487-518b83fbbdab",
+     "863c9c76-014f-42ef-8846-8251373fd8ad"
+    ]
+   },
+   {
+    "fits": [
+     "podcast",
+     "grant_program",
+     "speaking_event"
+    ],
+    "angle": "Samuel Adu-Berekorang and StaUniverse transitioned the project from AURA CY into Aloya CY to tackle accessible, bilingual, and offline-ready navigation across Cyprus.",
+    "title": "Nicosia Startup Rebrands to Expand Island-Wide Smart Transit",
+    "why_now": "Following its 2026 rebranding, the company is preparing native mobile apps while operating live transit software across multiple districts.",
+    "evidence_ids": [
+     "7a61d44b-4d7f-4d85-991b-f22c21337d40",
+     "066c0433-28ad-4aa3-8898-a9f34c963618",
+     "8392ae25-d4a7-48cf-9c50-3387b92c12ba"
+    ]
+   }
+  ],
+  "summary": "Aloya CY has deployed a live multimodal transit planning web app, but currently possesses no independent media mentions, directory listings, or verifiable metrics. Creating authoritative directory profiles and claiming regional ecosystem listings represents the fastest lever to establish initial credibility.",
+  "version": 1,
+  "headline": "Zero third-party validation leaves an ambitious transit platform invisible to Cyprus media.",
+  "questions": [
+   {
+    "id": "95637f37-226f-4d28-81ca-790fe6e011a1",
+    "why": "We found no coverage or listings for \"Aloya\". Anything published under the old name could count as earned coverage and directory presence that we are currently missing.",
+    "kind": "link",
+    "state": "open",
+    "answer": null,
+    "affects": [
+     "findability",
+     "authority"
+    ],
+    "options": [],
+    "question": "Your About page says Aloya started as \"AURA CY\" in 2025 and was renamed in 2026. Was anything published under the old name, such as press coverage, an award, a startup directory listing or an event talk? Please paste the links."
+   },
+   {
+    "id": "1080d020-1c7f-40de-be79-a440f2661bb0",
+    "why": "Right now we have zero figures anyone can check. One public, dated number would raise your proof score and give reporters a concrete hook.",
+    "kind": "text",
+    "state": "open",
+    "answer": null,
+    "affects": [
+     "proof",
+     "story"
+    ],
+    "options": [],
+    "question": "Is there a usage number you are happy to make public, along with the date it applies to? For example: monthly active riders on app.aloya.cy, trips planned, or how many bus routes and stops you cover."
+   },
+   {
+    "id": "c8657f51-e190-4277-9b41-48ffceb4be4c",
+    "why": "Your /download page says the native apps are \"on the way\", but you have no news from the last 90 days. A dated milestone gives the press a reason to write now, and it times your application to the Bank of Cyprus IDEA 12th Cycle (deadline 12 Feb 2027).",
+    "kind": "text",
+    "state": "open",
+    "answer": null,
+    "affects": [
+     "story",
+     "authority"
+    ],
+    "options": [],
+    "question": "Do you have a firm date for the native iOS/Android launch, or any other dated milestone between now and February 2027? That could be a new city or region, offline mode, an accessibility feature, or a partnership with a bus operator or municipality."
+   }
+  ],
+  "first_move": {
+   "why": "This immediately establishes your first verified third-party directory profile and backlinks your live application within the Cyprus tech ecosystem.",
+   "action": "Submit Aloya CY to the free Cyprus Tech Ecosystem Map (TechIsland & Dealroom).",
+   "minutes": 15
+  },
+  "continuation": {
+   "plans": [
+    {
+     "name": "Starter",
+     "price_usd_month": 25
+    },
+    {
+     "name": "Pro",
+     "price_usd_month": 100
+    }
+   ],
+   "terms": "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",
+   "unlocks": [
+    "We prepare and submit to every place that fits you, in your words.",
+    "We pitch the reporters who cover your space, one by one, with your approval.",
+    "We keep finding new places and recheck rules, fees and deadlines.",
+    "You see every submission, every reply and every link where you were listed, featured or quoted."
+   ]
+  },
+  "editor_error": null,
+  "holding_back": [
+   {
+    "fix": "Pitch a local transport or tech reporter at Cyprus Mail or in-cyprus with a concise news hook about multimodal route planning across local bus lines and airport shuttles.",
+    "why": "Journalists and analysts have not yet written about Aloya CY, meaning reporters finding your pitch have no independent press history to evaluate.",
+    "issue": "Zero earned media mentions across Cyprus publications",
+    "dimension": "authority"
+   },
+   {
+    "fix": "Submit Aloya CY to the Cyprus Tech Ecosystem Map via TechIsland and the Cyprus Startup Directory (SFC CY).",
+    "why": "Search engines and local partners cannot find Aloya CY on recognized registries, keeping your digital footprint restricted to your own domain.",
+    "issue": "Absence from regional tech directories and external profiles",
+    "dimension": "findability"
+   },
+   {
+    "fix": "Publish at least one verified performance metric on the site, such as route queries processed, routes mapped, or registered riders.",
+    "why": "All product claims are currently self-reported on owned web pages, leaving riders and potential partners without verified data points.",
+    "issue": "No verifiable user numbers, partner quotes, or public metrics",
+    "dimension": "proof"
+   },
+   {
+    "fix": "Add a single sentence to the homepage hero section stating clearly what Aloya CY solves for Cyprus transit riders and reference public transport usage context.",
+    "why": "Without a clear, one-sentence problem statement grounded in an external data source or policy issue, press cannot easily determine your topical relevance.",
+    "issue": "Homepage lacks a single concise positioning hook backed by outside data",
+    "dimension": "story"
+   }
+  ]
+ },
+ "evidence": {
+  "7a61d44b-4d7f-4d85-991b-f22c21337d40": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "066c0433-28ad-4aa3-8898-a9f34c963618": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "e0835042-23e2-42e3-a9a6-8b48591bed7f": {
+   "url": "https://aloya.cy",
+   "title": null
+  },
+  "2707ca11-2268-4e75-98ce-ec9ba413250f": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "863c9c76-014f-42ef-8846-8251373fd8ad": {
+   "url": "https://aloya.cy",
+   "title": null
+  },
+  "0d0c2e51-d212-49d9-987a-381994bee456": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "381734c4-5ffe-48e9-829a-ace4abef9e5f": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "edd0f5af-60fe-47f5-b487-518b83fbbdab": {
+   "url": "https://aloya.cy/download",
+   "title": null
+  },
+  "fd9f965b-8bed-48a9-9e90-670a98e41137": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "a37295ae-c485-41a0-9a77-f0b4f4238e07": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  },
+  "bdef3606-14da-4ded-a613-d67826e4161b": {
+   "url": "https://aloya.cy/about",
+   "title": null
+  }
+ }
+}

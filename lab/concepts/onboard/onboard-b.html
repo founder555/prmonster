@@ -1,0 +1,142 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>Set up your firm · PRmonster</title><link rel="icon" href="/a/favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#111;--body:#3a3a3a;--muted:#6b6b6b;--line:#ececec;--cream:#F5F3EF;--red:#E8201B;--red-ink:#c91913;--b:18px;--s:14px;--gut:48px;--e:cubic-bezier(.16,1,.3,1);--font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (max-width:760px){:root{--b:17px;--gut:20px}}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:400 var(--b)/1.55 var(--font);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+a{color:inherit}
+.wrap{max-width:calc(1120px + var(--gut)*2);margin:0 auto;padding:0 var(--gut)}
+.nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.nav img{height:26px;width:auto;display:block}
+.nav .who{font-size:var(--s);color:var(--muted)}
+.steps{list-style:none;margin:8px 0 0;padding:0;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;row-gap:8px;font-size:var(--s);color:var(--muted)}
+.steps li{display:flex;align-items:center;gap:8px}
+.steps li+li::before{content:"";width:24px;height:1px;background:#dcd9d4;margin:0 14px}
+.steps i{font-style:normal;font-variant-numeric:tabular-nums;width:12px;height:14px;line-height:14px;display:inline-grid;place-items:center;color:var(--muted)}
+.steps .ok{color:var(--ink)}.steps .ok i{font-size:0}
+.steps .ok i::before,.tick::before{content:"";width:10px;height:5px;border:solid var(--red);border-width:0 0 1.5px 1.5px;transform:translateY(-1px) rotate(-45deg)}
+.steps .on{color:var(--ink);font-weight:600}
+.steps .on span{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:7px}
+.steps .on i{color:var(--red)}
+@media (max-width:760px){.steps{column-gap:14px}.steps li+li::before{display:none}.steps li:not(.on) span{display:none}}
+main{padding:24px 0 96px}
+.hd1{margin:48px auto 0;max-width:640px}
+.lt{font-size:clamp(30px,3.4vw,44px);line-height:1.1;letter-spacing:-.03em;font-weight:300;margin:0;text-wrap:balance}
+.lt b{font-weight:600}.k{color:var(--red)}
+.sub{margin:14px 0 0;color:var(--body);max-width:560px}
+.doc{margin:32px auto 0;max-width:640px;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
+.row{padding:18px 24px;border-bottom:1px solid var(--line);font-size:var(--s);line-height:1.5}
+.row:last-child{border-bottom:0}
+.row h3{margin:0;font-size:var(--b);font-weight:600;line-height:1.4}
+.row p{margin:4px 0 0;color:var(--body)}
+.mut{color:var(--muted)}
+label.f{display:block;font-size:var(--s);color:var(--muted);margin:0 0 6px}
+input[type=text],input[type=email],textarea{width:100%;font:inherit;font-size:var(--b);color:var(--ink);border:1px solid #dcd9d4;border-radius:12px;padding:12px 14px;background:#fff}
+textarea{resize:none;min-height:56px;line-height:1.5;overflow:hidden}
+input:focus,textarea:focus{outline:2px solid var(--red);outline-offset:1px;border-color:transparent}
+.ck{display:grid;grid-template-columns:22px 1fr;gap:14px;align-items:start;cursor:pointer}
+.ck input{appearance:none;margin:3px 0 0;width:22px;height:22px;border:1.5px solid #bdb8b1;border-radius:6px;display:grid;place-items:center;cursor:pointer;background:#fff}
+.ck input:checked{border-color:var(--red)}
+.ck input:checked::before{content:"";width:10px;height:5px;border:solid var(--red);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.ck input[type=radio]{border-radius:50%}
+.ck input[type=radio]:checked::before{width:10px;height:10px;border:0;border-radius:50%;background:var(--red);transform:none}
+.rule{margin:24px auto 0;max-width:640px;display:grid;grid-template-columns:22px 1fr;gap:14px;font-size:var(--s);color:var(--body)}
+.rule b{color:var(--ink);font-weight:600}
+.quote{font-size:var(--b);color:var(--ink);line-height:1.45}
+.quote span{background:linear-gradient(var(--red),var(--red)) no-repeat 0 100%/100% 1.5px}
+.src{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:var(--s);color:var(--muted);text-decoration:none}
+.src:hover{color:var(--ink);text-decoration:underline}
+.row p .src{margin-top:0;vertical-align:-4px}
+[data-edit]{margin-left:12px}.nw{white-space:nowrap}
+.fav{flex:none;width:18px;height:18px;border-radius:50%;background:var(--cream);display:inline-grid;place-items:center;overflow:hidden}
+.fav img{width:14px;height:14px;display:block}
+.mv{display:grid;grid-template-columns:28px 1fr;gap:14px}
+.mv .n{font-variant-numeric:tabular-nums;color:var(--red);font-weight:600;font-size:var(--b);line-height:1.4}
+.cta{margin:32px auto 0;max-width:640px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 28px;border-radius:999px;background:var(--red);color:#fff;font:600 var(--b) var(--font);text-decoration:none;border:0;cursor:pointer;transition:background-color .2s ease}
+.btn:hover{background:var(--red-ink)}
+.btn[aria-disabled=true]{background:#e7e4df;color:#595959;cursor:not-allowed}
+.lnk{background:none;border:0;padding:8px 0;font:inherit;font-size:var(--s);color:var(--muted);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.lnk:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px;border-radius:6px}
+.tick{width:12px;height:14px;display:inline-grid;place-items:center;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:700px){.row{padding:16px 18px}.hd1{margin-top:28px}.doc{margin-top:24px}.cta .btn{width:100%}.nav .who{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.sec{max-width:640px;margin:56px auto 0;scroll-margin-top:24px}
+.sec>header{display:grid;grid-template-columns:26px 1fr auto;gap:12px;align-items:baseline}
+.sec h2{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.3}
+.sec .num{font-variant-numeric:tabular-nums;color:var(--muted);font-size:var(--s)}
+.sec.done .num{font-size:0}.sec.done .num::before{content:"";display:inline-block;width:10px;height:5px;border:solid var(--red);border-width:0 0 1.5px 1.5px;transform:translateY(-3px) rotate(-45deg)}
+.sec .hint{margin:4px 0 0 38px;font-size:var(--s);color:var(--muted)}
+.sec .doc{margin-top:16px}
+.sec .rule{margin-top:16px}
+.cfm{font-size:var(--s);background:none;border:0;padding:6px 0;cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:5px;font-family:inherit}
+.sec.done .cfm{color:var(--muted);text-decoration-color:#dcd9d4}
+.bar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin-top:72px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
+.bar .in{max-width:640px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px}
+@media (max-width:700px){.sec{margin-top:44px}.sec .hint{margin-left:0}.bar .in{flex-direction:column;align-items:stretch;gap:8px}.bar .mut{text-align:center}}
+
+</style></head><body>
+<div class="wrap"><header class="nav"><a href="/v3" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who">founder@stauniverse.tech</span></header>
+<main><div id="scr"></div></main></div><script>(function(){"use strict";
+var D={"_source": "briefs c5aa0156 (scan b3e674b2-e19d-4513-bfe4-109651e3a5a2, v6, complete), read 2026-11-27 via Supabase management API (read only). Lines below are copied from the brief; voice lines are the customer's own sentences with their source pages.", "plan": "Starter", "email": "founder@stauniverse.tech", "who": {"name": "Aloya CY", "site": "aloya.cy", "line": "AI mobility software for Cyprus, starting with one app for every bus, bike, scooter and taxi.", "lead": "Samuel Adu-Berekorang", "city": "Nicosia", "src": "https://aloya.cy"}, "mandate": [{"id": "list", "t": "Submit you to listings and directories that fit", "d": "Startup maps, local directories, launch sites. We fill the forms; you approve each one.", "on": true}, {"id": "apply", "t": "Prepare applications to programs and awards", "d": "We check the rules and draft the application. You send it or tell us to.", "on": true}, {"id": "pitch", "t": "Draft pitches to reporters who cover your space", "d": "Written from your words only. Nothing is sent until you approve it.", "on": true}], "voice": [{"q": "Every bus, bike and scooter in Cyprus, in one app.", "src": "https://stauniverse.tech/", "dom": "stauniverse.tech"}, {"q": "Aloya CY builds AI mobility software for Cyprus.", "src": "https://aloya.cy", "dom": "aloya.cy"}, {"q": "The rider app is live at app.aloya.cy, free for everyone.", "src": "https://aloya.cy/about", "dom": "aloya.cy"}], "moves": [{"name": "Cyprus Tech Ecosystem Map", "by": "TechIsland and Dealroom", "url": "https://thetechisland.org/cyprus-tech-ecosystem", "dom": "thetechisland.org", "do": "We prepare the Aloya profile, tagged Mobility and AI, linked to app.aloya.cy. You approve it, then we submit.", "when": "This week"}, {"name": "Cyprus Startup Directory", "by": "SFC CY", "url": "https://sfccy.com/startups", "dom": "sfccy.com", "do": "We fill the startup form under Transportation and Mobility, Nicosia. We check for a fee first and ask before paying anything.", "when": "This week"}, {"name": "IDEA Innovation Center, 12th cycle", "by": "Bank of Cyprus", "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/", "dom": "ideacy.net", "do": "We check whether a StaUniverse product can apply, then draft your application. The call closes 12 Feb 2027.", "when": "By 15 Dec"}]},M="data:image/webp;base64,UklGRpwRAABXRUJQVlA4WAoAAAAQAAAAbwAAbwAAQUxQSMEFAAAB8EZb2zFJ2rZt+36c6cy2bZuJ7r5sG23btm3btm3btt2JclScx75vPzIzzogzjurfETEB+BGtoiozAtExNGAGqUAIAgFWuPb6/kU0eYIF1gKgWObECsntJSROWjd5ZeoOP+nS8Bg9z4cXgiYuw1508hysbrlHnoouJF46zqJFs2W2ZE7zjXdfEpI27Vx/yN349HN0Mp9wqwakXCRbYOub3Dhuzr2QqaRJQwgCAMt95k6ajzJ/eLsOIEhqBFCMXqDzP6tu+wOd4zu5xBrzAJkkRRBacPDOfzvyvu9e4zALRntq5KL15wE0JegC1hrkmE4rMPY1+62GVhUVbT4J7fjvB8dv8T2rMUY3OgubeyRfWB7pPHkaSTobalV+ctYDBw/MtxpUmkhEQ/u//voc8xidjTaS9C99KzSvKgD8nqSzlB6jke5bz5KF5hCga+b+s0didJbY3TmAZu1f5JiPvmL5ox/Tv29ryKRsQX41OGRk9NKRU/kSAISSZViHpDmb85s7zt9ZoVqmDK2Xm7FZnSTv3w4QldKg9RQam9djnpN7rRxQUsGcxz7OnE0eI6vbr9al5ZCZhxjZ/EbyUGgZAtaelDOFbj7ljHZIwyToXYxJIHOeoAENDziFkanwPZE1TLHksHsqjDd3B2mQYqWP6Uylu68CbVCm+zBnOqz6nyxrTMCvpkUm1L26OkIjROZ/iJYSGu/sgjQALTibMSmMPKZHpW4i8+/7gntaPE5bCFq/rPMGRibWp5zVKVKvgKMsZ2qNw/OgXiH0TndPDvPK4Qh1UlzGyPQa3+2C1EVa95tqTLHZuiHUJcOOlTRFHgath6Dvimn0FLl/uVcbpJDKzycy1ZEnh4DCGfZlJVl+VtBCiqW+ME+V8U1AiojgLsZU0ab/XbRQ6wbv09PFM1BEpOtTGpPtfsxcKrVB8IjHdDFyN4TaBHMO0RNmtkkRaOt5jAlz/25BaAFcREsYI/eUUFPAf2lMufkVQWrKcJHnaeOfEGpS9FbdUxa5awHBrJ8zceuH2hQLf5M2859Dawr4DZ0pd/9ovxaprdfTRudJQaQGbbueMWnOr+eBYvyA3h/Mk2Z8pUekBih+y7TR+BeEWgTzfUtPmfnHc0BqUfy6Ykx55MkIqEn6vqYnzG3yqqI1QfG3EfOE+cjyKADtfImWskkrFAn4I53Jdp/0cwhqV/QOuieLkTtIKCBoeZuWLPfBFaBFpPu5lDEuVggBpzGmyw+eSVBUwg0JizwGoYhI2+1uqXIOH96CwgGHMaZrZH5oIdH5L2dMVT799wiFEHCWp8p4ATIUl46XaYma/NA/EOqgWOUL9xS5T1gYijoKZvuCSWLOnSXUQ7Ho1CS5v983n6CegmzLQff0GN8B6gMRbJ8g9x92CIo6Z7oVY3LIuCTqJtL7mltqjLfOp1IvKG6wPDWR6yOg7hKeY2qd1dVEG4DVnxkyT0q0ytJowOi7mCeFvE8Vjczw+wotHebv7To/pCFQ/HYqLRGe84Y2NF6w8hWsuifAjGd2IkjDoOi4hCmM5JaAoIwtWOOJ78y8yXK+ujVUUE5pm3uxHUhrqiofWApBUGI5ZiK9eSIv22Z1BJRYVLHJK27NY48CgpK34AbGpqnyyhBQdgm/IZ30Zoh8cGaV0gHoHfRqZNnd3Pjg7BCUX4CzSEZamWIkyU97oGjKDP87b/e1XmLFzGIZYiQ56ZPb/74uAppUAOA3e3B0jFYvp7s7zcj45EHLzBQAQdNqCBnmvPj5256/imR0j9GdpNs45k4jyZy86ITLMVoVza0ZZobOdcrDb3JsNyPdLcZoJCfSRr6fwpd3AgRBBQlUCASY47zPKoeeHysk8/c49sPDd6//358vueDKm/YhBAgSKRAJAsyzDLDysge98uTPu8/9+v4Djrj8nO7+JVsxdkByJQBBAfTMAmD5LowbVEWDIMWigKoCKgCyoBAVzABFAKjgxzIAVlA4ILQLAACQLwCdASpwAHAAPl0mjkUjoiEZyq5QOAXEtQBldwgtH0U/TecrZn79+KeKaN53R51PRzt4PMx5rfpL9ADpQv3C9gDpMP3G/cr4Bv1Y//OcW/1ztS/xvg75nv/xqZy9zZm7qzUfP/S9ozvW/W3sD/zX+5+mx7N/2g9if9SXTeuaRJybaK/Ghgv1ro3uiWLdextDC2oaLVHohWnemZf3zXtN3gay6Pr5hdYzs5uiKsEPHQp4W/Mh8SLnarMZYXeNB2y2nbQsKhVrE/ZyMowWkaJapL9tCXawimLBnr/oFc+gBgsThFHErUO0KTjjpfMTmkPWNPLdWUwCl5zwyZ0xEt7WFr46G7J9gEBrPuAOC7iQGT6yfsqun4UicBymU9HC8MSjT0aknm4XbvLC8FQNDN+Nl0XantpqGuDWV0fwUF7uzdfQa7NslPwG5CLPciRAOZrHNZ/5wRr80N0bESXfua1dt25bdDiNt7o7ZP706u27U14ewc66mN8T+7FPOYQgr4MXTPOFcAD+/tAck7iSecYqV6OkIKnSzwrjBD08b4vVeddSlOxx539BwgZ38Vr+nhCaizwgLPVvLrRwx+m1oR9J+6vb2k6GcUQ+CB0r8aIA+1GhpHJOkOx4lmHHmumZvuxk1CBxZz3mzdlaM84cn/SjEli1x9QiQhuRVA2x5KQCSDyS/96g5Z7HO5YBzgqMD9gLR6VhaLRgX/HlP2mgEnDm9Svrt+K+cmhR4aQxbqh1OZdTvsNUCGbXfMqzd3U55IFLq6pBuRbKUZSc4qFYy5s9xWe4hM622b6ejubH2ri5frF0HrVQz6DTBN0/HTFK6RM2S4vT5+9S8/1l1RldF4hFqwNou0umAODQyrEY4h6jr/9P120/4/BV8nyF2e3blyAsF8ojxLSKGmFvOjo/fccfdbBgh6jVTE1BOk0ck6kkThJyQmp7x/1xl6uwqo4xHQ0Kyr0ZTDQGYczuLSpbvnJZEU/fpPRrSBjNXCtn5rAuOp9w2pT3mUXWAGrI1D1l/1i9Ab1jWZBHA/jTHWFfyY6IkF3CTpXyz3QLHOPee9itZ3gx7ItAh7N1mzgDkHEsgfEjlsOcM0PtgUvPsevd0FeN2ASBLA/jW9oSb6VcRaxkG9tzs0b2n5yA89nkBqUW5EnsIa9BDliRq9iFzAcLGHpgqTQQNVZr5Jd6dLOl6/G0RcEaRmx7acBF/jnVqGOQpoJLaPFHdDhrBrpx7u05f/UbntNVbSnRhU1DPj/yK8U+fTSzqzLEzkcvTf70pQvpf0sB7Oe2vc6dos5a5AbimbDAHyBzkTULv9Wz8+88lZjX1/Et+tVnLqgJRBbX7wSkwMhCiFTN+IXgnattrCi12UElHDvxvc1H2JBzwmqcQ/3Y5eSvNVSTxVHSi1iHkkhWKtZkvdLy/QAFC05zAW5uCFf+IC5xrz6VsYDCbw7HQo6K7Pw2kuxCWg0LfB52PrZTN8bzvmQiaip/A0SvtuXIlul+HMt1w21YUZXu/MKDKApKKZQaJGQOBjSyqQDn5HvAWiBNrchzj5j89vS8e954uqazETCPFte5wrmyIpdAo685Gc/vIp0Gp12lvhX0iWxDx/8eP6e/4O+v9aPpdzp9oQx9w6yy2/iFYeI9Ydwlbv3tH3+ufiP5gNyJuHqEc0AWd8HeUrywKZa0hKUyazucPl146ZMcLoqZ6J6Zz9IhxZbGAPSeOX2IzpOkhddlUuomUS7xE5FgpZh1uoAQQIoccch7A5gczU0iJojnhQmIZhftDU1+koKZj37f2hXMLuRAyL0hdLOhY9tG8/XblYBMmEJWRXrRMKkCzmNB7JWvrK/JoHrE0g/6B0Y2YlhByBa/mwIfnG9UC5HkI45U1l0dM0QCGih2Ph2j5BOIB8KyM98MCJ1ExPdD/FH6nZemPTiF6A2ySsiz4/A6aandvieYPP3wegqj9/mvLAwwDVZFwPdPcR2B9l8sAQ+SSnxyvjJtqdhug7Bn7lFI2kMZXvqPyeH3DKzeSalH8NOa9qAPEkQrFKsbeOVLqcbEBw82G+dz3ThMr7+tCRFzJ0Ks8EjGH47FQu4xt720N4GNMoaDP2I5A0i9qwrWykOlFwtvKT9sTqorCcnci0HHXjD5UzuFNJ8CA+JNFj2hlJCsFdc5J7YnAwjJl3KhlUWlIfCHBxFP/ioKKPh7UjU30aUmRK1j9/0+9MztYxpR//Tlu7t6GwEvPd/uAUTOcLW96NzOyzsblxjPCIXxZ0e46CSixLBWkndVJOcXg573p4Z13FbaEwSDIP+HXxIa/OFF98JwuLN9ARHpavdg+N+mOQXadZ6KYpQaxgAbuj/SVKSUC/01clGulEga/Q8bJRGIv1ywLfgMs4odXtVmYc1RRoiYFlVVKfRcj65zUzAOFI+v/qK/f5bGd8oooYA3XFufWS/p3L3cFVFqu12OFp2EDIW2y/ib4oSa7C/UE/vdRJIClzF1RFs78s4FCPkWauRukdcEkhL6RCtvPLug6mPoONnmDThzOfQxKu47i3SBJOik+eMDTAr1XiK9vMFiEtIuwSMa3B6Mtj/qPiEflzn361P+BotJz/u6Bt5G9OfwHUcdpBOz1fjeyB2oAPTKqfyxMTaK9kLn3+a117ueYRhGzLcpTpT5n+QCirGrDjWOl74DpcCNNEmqAiqUcj4NUkIvmfbJzsTvqdx6R3JcjbotL/Xj7txOD1EYSb0deVsyahMiFy7FIYhqbwhQ7/CjNPxjiPzDwpe9KcIcrPwh4jxRc7BhD1bbPUOthVobe/hzJsTH46dMTPttaFj5DQBWsj+GVUIWowznXBsaSsu3sv2aQUolqTsVmme1WMakgih0SazSV/vPUU4rac/dMY2xVHfe9KFCd9awRdeLWJGLcbVuaiYbMAW5QCTudeEXD0fEqqeoRFKTs20SMc34hEWvu7Y8FJh/egSRaew9P8QCUI8Hdk5eycmzIgrDd/u5Topgifxg4UCzkeH/AY7B9Tx8RlluPd9cyyKjcF+h+nA4lH6f8KG2wOSV63J1uaFLs7fozPRZ9j81zo5xGnaYaSSxCcLmI1pYqnIkIPOn7jrrWSwQWacZMBhfARRM7P5vTpKQqgFZEerH+th2QdZCFJeHGHthQmaka4dU8x+X804DD1oZ/qQ782sdxRrld8MW+1xE5D3b+2Z1WbZekEU+O/+1mbyFK+if8FBBSHnAf/jdywjArAKvEvGr791CbU7PgnsU+M0Gy2NKnbvf3I5GLZIPd53AInKI0Iy37EqbNBjmjbmTOj9v6Vp+f+r2gbL9lJbP3ykrrShfNMXEHQa2V7ZetONZWpzz4P0JUYTyakRN3zUlp1sCOLwKlS2u8bW5asIkoB0lo5uy9J6uZeVcc71TMld6LJ+fmgBBJdaDq+s+TI1op+0v/EM1BKdFfsbb/R5EXxSwBhWWAsZxb/KsCHoBJRnu878HvKlrA3t+zMpvlu5yj4pF4vq0eF80vd3k06JIbygRJvic8nrIvnAHI9+EbA/Biqxs1JpBJe1h8nSR2UV8A64HNrcjs8tZFRY8iyrhn3AIqgiYKK1iZFr6KhPeYyT6zeyySPYgZ2YZw+ZF/27+bBahjPGfSGcyAuVFgx6gvKy8+LHGxKmJaDzi+dKoByPGvW3pQWdxp67ys1czMv44lbX+8NEg7vpcMKN3JgqsrBcIBaUH4RCT4JA+Pr7xLG/vgrBwr9ddExvM1XfGNPQvU/Os1F9kQpGP/kEy+LARPw8QJBKi79TqfHjJ2u1epGoKOPpF41231XmKBDXydV+3wPcH7G6DMrAF9qArKtRUUbAyXj13Ab0L0lfiQpYlyFIuo05e0qCVcOW1BOYmxV51hUBVw9I79EeKSUQmujv2TgKV0CwNkkbTNrSFo2YdkXs9EESUhZDiNwJ56trgkIxZl19JHcLWNI8bn/HAW8tM+h8XmbzF0JKZfFb9aH/0ihKHVYhV40u3zb8uXNYWR0C8Qk6EAJT6g/7d+AAAAA==";
+var RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(s,r){return (r||document).querySelector(s)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fav(d){return '<span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain='+encodeURIComponent(d)+'"></span>'}
+function src(u,d){return '<a class="src" href="'+esc(u)+'" target="_blank" rel="noopener">'+fav(d)+esc(d)+'</a>'}
+// What a finished onboarding posts (see 30-onboarding-plan.md). Lab: logged only, nothing is sent.
+var S={who:JSON.parse(JSON.stringify(D.who)),mandate:D.mandate.map(function(m){return m.id}),consent:false,voice:D.voice.map(function(v){return{q:v.q,src:v.src,ok:true}}),email:D.email,cadence:"each"};
+function submit(){console.log("[lab] POST /api/onboarding",JSON.stringify(S))}
+function whoForm(){return '<div class="row"><label class="f" for="w-name">Name</label><input id="w-name" type="text" value="'+esc(S.who.name)+'"></div>'+
+ '<div class="row"><label class="f" for="w-site">Website</label><input id="w-site" type="text" value="'+esc(S.who.site)+'"></div>'+
+ '<div class="row"><label class="f" for="w-line">What you do, in one line</label><textarea id="w-line" rows="3">'+esc(S.who.line)+'</textarea><p class="mut">From '+src(D.who.src,"aloya.cy")+'. Led by <span class="nw">'+esc(D.who.lead)+'</span>, '+esc(D.who.city)+'.</p></div>'}
+function readWho(){S.who.name=$("#w-name").value.trim();S.who.site=$("#w-site").value.trim();S.who.line=$("#w-line").value.trim()}
+function mandateForm(){return D.mandate.map(function(m){return '<div class="row"><label class="ck"><input type="checkbox" name="md" value="'+m.id+'"'+(S.mandate.indexOf(m.id)>=0?" checked":"")+'><span><h3>'+esc(m.t)+'</h3><p>'+esc(m.d)+'</p></span></label></div>'}).join("")}
+function readMandate(){S.mandate=[].map.call(document.querySelectorAll('input[name=md]:checked'),function(x){return x.value})}
+function consentBox(){return '<label class="ck rule"><input type="checkbox" id="consent"'+(S.consent?" checked":"")+'><span><b>Nothing goes out in your name until you approve it.</b> We use only your own words and never promise coverage; editors decide what they publish. I let PRmonster act for '+esc(S.who.name||"me")+' on these terms.</span></label>'}
+function voiceRow(v,i){return '<div class="row" data-v="'+i+'"><div class="quote" id="vq'+i+'"><span>\u201c'+esc(v.q)+'\u201d</span></div>'+src(v.src,D.voice[i].dom)+' <button class="lnk" type="button" data-edit="'+i+'" aria-controls="vq'+i+'">Edit</button></div>'}
+function voiceForm(){return S.voice.map(voiceRow).join("")}
+function bindVoice(root){root.addEventListener("click",function(e){var b=e.target.closest("[data-edit]");if(!b)return;var i=+b.dataset.edit,q=$("#vq"+i);
+ if(b.textContent==="Edit"){q.innerHTML='<label class="sr" for="vt'+i+'">Line '+(i+1)+'</label><textarea id="vt'+i+'" rows="2">'+esc(S.voice[i].q)+'</textarea>';b.textContent="Save";$("#vt"+i).focus()}
+ else{var t=$("#vt"+i).value.trim();if(t){S.voice[i].q=t;S.voice[i].edited=t!==D.voice[i].q}q.innerHTML='<span>\u201c'+esc(S.voice[i].q)+'\u201d</span>';b.textContent="Edit";b.focus()}})}
+function contactForm(){return '<div class="row"><label class="f" for="c-em">Send approvals to</label><input id="c-em" type="email" autocomplete="email" value="'+esc(S.email)+'"></div>'+
+ '<div class="row" role="radiogroup" aria-label="How often"><label class="ck"><input type="radio" name="cad" value="each"'+(S.cadence==="each"?" checked":"")+'><span><h3>Each item, as it is ready</h3><p>One email per submission or pitch. Fastest.</p></span></label></div>'+
+ '<div class="row"><label class="ck"><input type="radio" name="cad" value="daily"'+(S.cadence==="daily"?" checked":"")+'><span><h3>One digest a day</h3><p>Everything waiting for you, in one email each morning.</p></span></label></div>'}
+function readContact(){S.email=$("#c-em").value.trim();var r=$('input[name=cad]:checked');S.cadence=r?r.value:"each"}
+function emailOk(){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.email)}
+function movesList(){return D.moves.map(function(m,i){return '<div class="row mv"><span class="n">'+(i+1)+'</span><div><h3>'+esc(m.name)+'</h3><p>'+esc(m.do)+'</p>'+src(m.url,m.dom)+'</div></div>'}).join("")}
+function fitTA(t){t.style.height="auto";t.style.height=(t.scrollHeight+2)+"px"}
+document.addEventListener("input",function(e){if(e.target.tagName==="TEXTAREA")fitTA(e.target)});
+new MutationObserver(function(){[].forEach.call(document.querySelectorAll("textarea:not([data-fit])"),function(t){t.dataset.fit=1;fitTA(t)})}).observe(document.body,{childList:true,subtree:true});
+addEventListener("resize",function(){[].forEach.call(document.querySelectorAll("textarea"),fitTA)});
+function command(el){el.innerHTML='<section class="hd1"><h1 class="lt" tabindex="-1" id="cc">Command Center<span class="k">.</span></h1><p class="sub">Placeholder. Your first three items will wait here for approval, with every submission and reply after them.</p></section>';$("#cc").focus();submit()}
+
+var SECS=[
+ {id:"who",t:"Who we represent",hint:"From your brief. Edit anything that is off.",body:whoForm,read:readWho,ok:function(){return S.who.name&&S.who.site}},
+ {id:"md",t:"What we may do for you",hint:"Untick anything you want to keep for yourself.",body:mandateForm,after:consentBox,read:function(){readMandate();S.consent=$("#consent").checked},ok:function(){return S.consent&&S.mandate.length}},
+ {id:"vo",t:"How you sound",hint:"Drafted from your own pages. We only use your words.",body:voiceForm,bind:bindVoice},
+ {id:"ct",t:"Where approvals go",hint:"Every draft comes to you first.",body:contactForm,read:readContact,ok:emailOk},
+ {id:"mv",t:"Where we start",hint:"Three moves from your brief, each sent to you first.",body:movesList}
+],done={};
+var el=$("#scr");
+el.innerHTML='<section class="hd1"><h1 class="lt" id="h">Set up your firm for <b>'+esc(S.who.name)+'</b><span class="k">.</span></h1><p class="sub">Confirm each part. It takes about two minutes, and you can change all of it later.</p></section>'+
+ SECS.map(function(s,i){return '<section class="sec" id="s-'+s.id+'" aria-labelledby="t-'+s.id+'"><header><span class="num" aria-hidden="true">'+(i+1)+'</span><h2 id="t-'+s.id+'">'+s.t+'</h2><button class="cfm" type="button" data-c="'+i+'" aria-pressed="false">Confirm</button></header><p class="hint">'+s.hint+'</p><div class="doc">'+s.body()+'</div>'+(s.after?s.after():"")+'</section>'}).join("")+
+ '<div class="bar"><div class="in"><span class="mut" id="cnt" aria-live="polite"></span><button class="btn" id="go" type="button" aria-disabled="true">Start my firm</button></div></div>';
+bindVoice(el);
+function count(){var k=Object.keys(done).length;$("#cnt").textContent=k===5?"All set.":(5-k)+" of 5 left to confirm";$("#go").setAttribute("aria-disabled",k===5?"false":"true")}
+el.addEventListener("click",function(e){var b=e.target.closest("[data-c]");if(!b)return;var i=+b.dataset.c,s=SECS[i],sec=$("#s-"+s.id);
+ if(done[i]){delete done[i];sec.classList.remove("done");b.textContent="Confirm";b.setAttribute("aria-pressed","false");return count()}
+ if(s.read)s.read();if(s.ok&&!s.ok()){b.textContent=i===1?"Tick the agreement first":"Fill this in first";setTimeout(function(){if(!done[i])b.textContent="Confirm"},2200);return}
+ done[i]=1;sec.classList.add("done");b.textContent="Confirmed";b.setAttribute("aria-pressed","true");count();
+ var nx=$("#s-"+(SECS[i+1]||{}).id);if(nx&&!done[i+1])nx.scrollIntoView({behavior:RM?"auto":"smooth",block:"start"})});
+el.addEventListener("input",function(e){var sec=e.target.closest(".sec");if(!sec||!sec.classList.contains("done"))return;var i=[].indexOf.call(document.querySelectorAll(".sec"),sec);delete done[i];sec.classList.remove("done");var b=$("[data-c='"+i+"']");b.textContent="Confirm";b.setAttribute("aria-pressed","false");count()});
+$("#go").onclick=function(){if(this.getAttribute("aria-disabled")==="true"){var f=SECS.findIndex(function(_,i){return !done[i]});$("#s-"+SECS[f].id).scrollIntoView({behavior:RM?"auto":"smooth",block:"start"});return}command(el);scrollTo(0,0)};
+count();
+})();</script></body></html>

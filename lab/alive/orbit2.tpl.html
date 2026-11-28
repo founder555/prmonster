@@ -1,0 +1,197 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PRmonster · Orbit</title>
+<style>
+__FONTS__
+:root{--paper:#F5F3EF;--ink:#111;--mute:rgba(17,17,17,.55);--line:rgba(17,17,17,.14);--red:#E8201B;--ease:cubic-bezier(.2,.7,.1,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--paper);color:var(--ink)}
+body{font:400 17px/24px 'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"ss01"}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.serif{font-family:'Newsreader',serif}
+.meta{font-size:13px;line-height:16px;color:var(--mute)}
+.num{font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 432px;grid-template-rows:64px minmax(0,1fr);height:100%}
+.top{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid var(--line)}
+.wm{font:600 20px/24px 'Newsreader',serif;letter-spacing:-.01em}
+.wm i{font-style:normal;color:var(--red)}
+.status{display:flex;gap:24px;align-items:baseline}
+.status button{font-size:13px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.status button:hover{text-decoration-color:var(--ink)}
+/* field */
+.field{position:relative;overflow:hidden;cursor:default;touch-action:none}
+.field svg{position:absolute;inset:0;width:100%;height:100%}
+.ring{fill:none;stroke:var(--line);stroke-width:1}
+.ringlab{font:400 13px 'Instrument Sans',sans-serif;fill:var(--mute)}
+.thread{fill:none;stroke:var(--ink);stroke-width:1;opacity:.0;transition:opacity .4s var(--ease),stroke .3s}
+.thread.on{opacity:1;stroke:var(--red)}
+.thread.hot{stroke:var(--red);opacity:1}
+.node{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}
+.node.l{flex-direction:row-reverse}
+.node .dot{width:8px;height:8px;border-radius:50%;background:var(--ink);flex:none;transition:transform .3s var(--ease),background .3s}
+.node.m .dot{background:var(--paper);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.node.p .dot{background:var(--red)}
+.node.x .dot{background:var(--mute)}
+.node .lab{font-size:13px;line-height:16px;transition:color .3s}
+.node.p .lab{font:400 17px/24px 'Newsreader',serif}
+.node.x .lab{filter:blur(5px);color:var(--mute)}
+.node:hover .dot,.node.hot .dot{transform:scale(1.5)}
+.node.dim .lab{color:var(--mute)}
+.node.dragging{cursor:grabbing}
+.node .fav{width:16px;height:16px;flex:none;border-radius:3px}
+.core{position:absolute;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--ink)}
+.pulse{position:absolute;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;box-shadow:0 0 0 1px var(--ink);opacity:0}
+.scanning .pulse{animation:pulse 1.6s var(--ease) infinite}
+@keyframes pulse{0%{transform:scale(1);opacity:.5}100%{transform:scale(9);opacity:0}}
+/* panel */
+.panel{border-left:1px solid var(--line);padding:32px;display:flex;flex-direction:column;min-height:0}
+.who{font:600 32px/40px 'Newsreader',serif;letter-spacing:-.015em}
+.who + .meta{margin-top:8px}
+.read{margin-top:32px;flex:1;min-height:0;display:flex;flex-direction:column}
+.read .src{display:flex;align-items:center;gap:8px}
+.read .src img{width:16px;height:16px;border-radius:3px}
+.quote{font:400 17px/24px 'Newsreader',serif;margin-top:16px;max-width:36ch}
+.quote::before{content:'\201C'}.quote::after{content:'\201D'}
+.quote.plain::before,.quote.plain::after{content:none}
+.fade{animation:fade .5s var(--ease) both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.tally{margin-top:32px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.tally b{display:block;color:var(--ink);font:600 32px/40px 'Newsreader',serif;font-variant-numeric:tabular-nums}
+.tally .p b{color:var(--red)}
+.act{display:flex;align-items:center;gap:24px;margin-top:24px}
+.cta{background:var(--red);color:#fff;font-weight:600;font-size:17px;line-height:24px;padding:12px 24px;border-radius:2px;transition:background .2s}
+.cta:hover{background:#c91a16}
+.cta:focus-visible,.status button:focus-visible,.ghost:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.ghost{font-size:17px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.ghost:hover{text-decoration-color:var(--ink)}
+.hidden{display:none}
+.back{margin-top:auto;padding-top:24px}
+.back::before{content:'Backed by';display:block;padding-bottom:8px}
+.back li{list-style:none;display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;padding:8px 0;border-top:1px solid var(--line)}
+.back li span:last-child{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.youlab{position:absolute;left:0;top:0;transform:translate(-50%,12px);font-size:13px;line-height:16px;white-space:nowrap}
+@media (max-width:900px){
+ .app{grid-template-columns:1fr;grid-template-rows:56px 48vh minmax(0,1fr)}
+ #st,.back,.tally{display:none!important}
+ .quote{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+ .panel{overflow:hidden}
+ .top{padding:0 16px}
+ .panel{border-left:0;border-top:1px solid var(--line);padding:16px}
+ .who{font-size:24px;line-height:32px}
+ .read{margin-top:16px}
+ .tally{display:none}
+ .act{margin-top:16px}
+ .node .lab{font-size:13px}.node.p .lab{font-size:15px;line-height:20px}
+ .ringlab{display:none}
+ .node .fav{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="app">
+ <header class="top"><div class="wm">PRmonster<i>.</i></div>
+  <div class="status meta"><span id="st">Reading aloya.cy</span><span class="num" id="clock">0:00</span><button id="replay">Replay</button></div></header>
+ <main class="field" id="field" aria-label="Map of where Aloya CY is known and where it could be featured">
+  <svg id="svg" aria-hidden="true"></svg>
+  <div class="pulse" id="pulse"></div><div class="core" id="core"></div><div class="youlab" id="you">Aloya CY</div>
+ </main>
+ <aside class="panel" aria-live="polite">
+  <div class="who">Aloya CY</div>
+  <div class="meta" id="sub">Mobility software, Nicosia</div>
+  <div class="tally meta">
+   <div><b id="t1">0</b>of your pages</div>
+   <div><b id="t2">0</b>wrote about you</div>
+   <div class="p"><b id="t3">0</b>could feature you</div>
+  </div>
+  <div class="read" id="read"></div>
+ </aside>
+</div>
+<script>
+const DATA=__DATA__, FAV=__FAV__;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=s=>document.querySelector(s);
+const field=$('#field'), svg=$('#svg'), read=$('#read');
+const NS='http://www.w3.org/2000/svg';
+const sleep=ms=>new Promise(r=>setTimeout(r,RM?0:ms));
+let W,H,CX,CY,R=[];
+const RING=[{lab:'Your own words',w:.035},{lab:'Already wrote about you',w:-.022},{lab:'Where you could be featured',w:.014}];
+// nodes
+const N=[];
+const own=DATA.sources.filter(s=>s.kind==='own'), men=DATA.sources.filter(s=>s.kind==='mention');
+own.forEach((s,i)=>N.push({k:'o',ring:0,a:-Math.PI/2+i*2*Math.PI/own.length+.3,lab:s.path==='aloya.cy'?'aloya.cy':s.path.replace('aloya.cy',''),src:s}));
+men.forEach((s,i)=>N.push({k:'m',ring:1,a:Math.PI*.15+i*Math.PI,lab:s.d,src:s,fav:FAV[s.d]}));
+DATA.places.forEach((p,i)=>N.push({k:p.locked?'x':'p',ring:2,a:-Math.PI*.38+i*2*Math.PI/DATA.places.length,lab:p.name,place:p,fav:p.locked?null:FAV[p.d]}));
+// evidence threads: which own pages / mentions support each open place
+const SUPPORT={'HackerNoon':['/vision','/cyprus-bus-app','aloya.cy','lumo.to'],'Sifted':['/vision','/about','tourism.com.de']};
+let threads=[];
+function measure(){const r=field.getBoundingClientRect();W=r.width;H=r.height;CX=W/2;CY=H/2;const m=Math.min(W,H)/2;R=W<600?[m*.26,m*.46,m*.66]:[m*.32,m*.58,m*.84];}
+function drawRings(){svg.innerHTML='';R.forEach((r,i)=>{const c=document.createElementNS(NS,'circle');c.setAttribute('cx',CX);c.setAttribute('cy',CY);c.setAttribute('r',r);c.setAttribute('class','ring');c.id='ring'+i;
+ const L=2*Math.PI*r;c.style.strokeDasharray=L;c.style.strokeDashoffset=ringShown[i]?0:L;c.style.transition='stroke-dashoffset 1.1s cubic-bezier(.2,.7,.1,1)';svg.appendChild(c);
+ const p=document.createElementNS(NS,'path');p.id='rp'+i;const rr=r+8;p.setAttribute('d',`M ${CX-rr} ${CY} A ${rr} ${rr} 0 0 1 ${CX+rr} ${CY}`);p.setAttribute('fill','none');svg.appendChild(p);
+ const t=document.createElementNS(NS,'text');t.setAttribute('class','ringlab');t.style.opacity=ringShown[i]?1:0;t.style.transition='opacity .6s';t.id='rl'+i;
+ const tp=document.createElementNS(NS,'textPath');tp.setAttribute('href','#rp'+i);tp.setAttribute('startOffset','50%');tp.setAttribute('text-anchor','middle');tp.textContent=RING[i].lab;t.appendChild(tp);svg.appendChild(t);});
+ threads.forEach(t=>{t.el=document.createElementNS(NS,'path');t.el.setAttribute('class','thread');svg.appendChild(t.el)});}
+let ringShown=[0,0,0];
+function showRing(i){ringShown[i]=1;const c=$('#ring'+i);c.getBoundingClientRect();c.style.strokeDashoffset=0;$('#rl'+i).style.opacity=1;}
+function mk(n){const e=document.createElement('div');e.className='node '+n.k;e.innerHTML=(n.fav?`<img class="fav" src="${n.fav}" alt="">`:'')+`<span class="dot"></span><span class="lab">${n.lab}</span>`;
+ // dot first visually: put fav after label for readability
+ if(n.fav){const f=e.firstChild;e.appendChild(f)}
+ e.tabIndex=0;e.setAttribute('role','button');e.setAttribute('aria-label',n.place?n.place.name+(n.place.locked?' (locked)':''):n.lab);
+ e.style.opacity=0;field.appendChild(e);n.el=e;n.r=0;n.vr=0;n.show=0;n.dx=0;n.dy=0;bind(n);return e}
+function bind(n){const e=n.el;
+ e.addEventListener('pointerenter',()=>focus(n));e.addEventListener('focus',()=>focus(n));
+ e.addEventListener('pointerleave',()=>{if(!drag)unfocus()});e.addEventListener('blur',unfocus);
+ e.addEventListener('pointerdown',ev=>{drag={n,px:ev.clientX,py:ev.clientY,t:performance.now()};n.drag=1;e.classList.add('dragging');e.setPointerCapture(ev.pointerId)});
+ e.addEventListener('pointermove',ev=>{if(!drag||drag.n!==n)return;const r=field.getBoundingClientRect();const x=ev.clientX-r.left-CX,y=ev.clientY-r.top-CY;const na=Math.atan2(y,x);
+  let d=na-n.a;d=Math.atan2(Math.sin(d),Math.cos(d));n.fling=d/Math.max(16,performance.now()-drag.t)*1000;drag.t=performance.now();n.a=na;n.r=Math.hypot(x,y);});
+ e.addEventListener('pointerup',()=>{if(!drag)return;n.drag=0;e.classList.remove('dragging');n.spin=Math.max(-2,Math.min(2,n.fling||0));drag=null;unfocus()});}
+let drag=null,hover=null,done=false;
+function focus(n){hover=n;N.forEach(m=>m.el&&m.el.classList.toggle('dim',m!==n&&!related(n,m)));threads.forEach(t=>{if(!t.el)return;t.el.classList.remove('on');t.el.classList.toggle('hot',t.a===n||t.b===n)});show(n,true)}
+function unfocus(){hover=null;N.forEach(m=>m.el&&m.el.classList.remove('dim'));threads.forEach(t=>t.el&&t.el.classList.remove('hot'));if(done)final();}
+function related(a,b){return threads.some(t=>(t.a===a&&t.b===b)||(t.b===a&&t.a===b))}
+function show(n,isHover){
+ let h='';
+ if(n.src){const s=n.src;h=`<div class="src meta">${FAV[s.d]?`<img src="${FAV[s.d]}" alt="">`:''}<span>${s.path}</span></div><p class="quote serif">${s.q}</p>`;
+  if(s.kind==='mention')h=h.replace('<p class="quote serif">','<p class="quote serif plain">');}
+ else{const p=n.place;h=p.locked?`<div class="src meta"><span>Locked place</span></div><p class="quote serif plain">${['A speaker slot','A conference talk'][p.why==='Speaker slot'?0:1]} that fits your work. Unlocks with a plan.</p>`
+  :`<div class="src meta">${FAV[p.d]?`<img src="${FAV[p.d]}" alt="">`:''}<span>${p.name}, ${p.fit.toLowerCase()}</span></div><p class="quote serif plain">${p.why}. Backed by ${threads.filter(t=>t.b===n).length} of your sources.</p>`;}
+ read.innerHTML=`<div class="fade">${h}</div>`;}
+function final(){const hn=N.find(n=>n.lab==='HackerNoon');
+ read.innerHTML=`<div class="fade"><div class="src meta"><img src="${FAV['hackernoon.com']}" alt=""><span>First move, HackerNoon</span></div>
+ <p class="quote serif">${DATA.pitch}</p>
+ <div class="act"><button class="cta">Approve this pitch</button><button class="ghost">Edit</button></div></div>
+ <ul class="back meta fade">${threads.filter(t=>t.b===hn).map(t=>`<li><span>${t.a.lab}</span><span>${t.a.src.q}</span></li>`).join('')}</ul>`;
+ threads.forEach(t=>t.el.classList.toggle('on',t.b===hn));}
+// physics
+let last=performance.now();
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ N.forEach(n=>{if(!n.el||!n.show)return;
+  if(!n.drag){const target=R[n.ring];const k=120,c=16;n.vr+=(k*(target-n.r)-c*n.vr)*dt;n.r+=n.vr*dt;
+   const base=(hover||RM||!done&&false)?0:RING[n.ring].w;n.spin=(n.spin||0)*Math.pow(.25,dt);n.a+=(hover?0:base+n.spin)*dt;}
+  const x=CX+Math.cos(n.a)*n.r,y=CY+Math.sin(n.a)*n.r;n.x=x;n.y=y;
+  const left=Math.cos(n.a)<-0.05;n.el.classList.toggle('l',left);
+  const w=n.el.offsetWidth,h=n.el.offsetHeight;
+  n.el.style.transform=`translate(${(left?x-w+4:x-4)}px,${y-h/2}px)`;});
+ threads.forEach(t=>{if(!t.el||!t.a.show||!t.b.show)return;const mx=(t.a.x+t.b.x)/2,my=(t.a.y+t.b.y)/2;const qx=CX+(mx-CX)*.35,qy=CY+(my-CY)*.35;t.el.setAttribute('d',`M${t.a.x} ${t.a.y} Q${qx} ${qy} ${t.b.x} ${t.b.y}`)});
+ for(const id of ['#core','#pulse','#you']){const e=$(id);e.style.left=CX+'px';e.style.top=CY+'px'}
+ requestAnimationFrame(tick);}
+// clock
+let T0=performance.now(),clockOn=true;
+(function cl(){if(clockOn){const s=Math.floor((performance.now()-T0)/1000);$('#clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}requestAnimationFrame(cl)})();
+function count(id,v){$(id).textContent=v}
+async function run(){
+ field.classList.add('scanning');
+ await sleep(500);showRing(0);await sleep(500);
+ let c1=0;
+ for(const n of N.filter(n=>n.k==='o')){mk(n);n.show=1;n.r=0;n.el.style.transition='opacity .5s';n.el.style.opacity=1;
+  $('#st').textContent='Reading '+n.src.path;show(n);count('#t1',++c1);await sleep(1300);}
+ showRing(1);await sleep(600);let c2=0;
+ for(const n of N.filter(n=>n.k==='m')){mk(n);n.show=1;n.r=R[0];n.el.style.transition='opacity .5s';n.el.style.opacity=1;
+  $('#st').textContent='Found on '+n.lab;show(n);count('#t2',++c2);await sleep(1500);}
+ showRing(2);await sleep(600);$('#st').textContent='Matching places';let c3=0;
+ for(const n of N.filter(n=>n.ring===2)){mk(n);n.show=1;n.r=R[1];n.el.style.transition='opacity .5s';n.el.style.opacity=1;
+  if(n.k==='p'){(SUPPORT[n.lab]||[]).forEach(l=>{const a=N.find(m=>m.lab===l);if(a){const t={a,b:n,on:1};t.el=document.createElementNS(NS,'path');t.el.setAttribute('class','thread');svg.appendChild(t.el);threads.push(t);requestAnimationFrame(()=>t.el.classList.add('on'));setTimeout(()=>t.el.classList.remove('on'),RM?0:1600)}});show(n);count('#t3',++c3);await sleep(1300);}
+  else await sleep(400);}
+ field.classList.remove('scanning');clockOn=false;$('#st').textContent='Done. Drag anything, hover to see why';done=true;final();}
+function layout(){measure();const keep=threads;drawRings();keep.forEach(t=>{});}
+addEventListener('resize',()=>{measure();drawRings();});
+measure();drawRings();requestAnimationFrame(tick);run();
+$('#replay').onclick=()=>location.reload();
+</script></body></html>

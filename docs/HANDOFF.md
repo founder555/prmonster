@@ -44,9 +44,11 @@ Migrations: run the SQL through the Supabase Management API (or `supabase db pus
 | `test/` | Mocked tests per area |
 | `tools/` | Page builders, Stripe setup, place-bank, foundation dry runs, pitch/submission lab scripts |
 | `docs/` | Plans: `foundation-plan.md` (S0-S6), `24`-`29` experience docs, `28-first-3-minutes-brief.md` (governing UX spec), `33-foundation-phase1.md` |
+| `docs/plans/` | Research `00`-`16`, master plans, plans `17`-`33` incl. the full app blueprint `33-app-blueprint.md`, and a scrubbed snapshot of the infra log `INFRA-LOG.md` (see its README) |
+| `lab/` | `prmonster-lab` Worker source (static design concepts), concept builders, `CRAFT.md`, brand kit subset; deploy notes in `lab/README.md` |
 | `daytona/` | Sandbox file parsers (MarkItDown, pypdfium2, Pillow) |
 
-Not in this repo (live in Hark's project workspace, ask Sam for copies if needed): the research dossiers (`better-prbot/00`-`33`), the full app blueprint `33-app-blueprint.md`, the infra log, the brand kit masters, UI concept builders and the lab Worker source (`prmonster-lab`). The essentials of each are summarised in this file.
+Not in this repo (live in Hark's project workspace, ask Sam for copies if needed): screenshots, the PDF dossiers, the full-size brand kit (1024 px icons, social and web sets), the in-progress `app1` concepts, and anything with secrets. Plans, the infra log snapshot and the lab source are now in `docs/plans/` and `lab/`.
 
 ---
 

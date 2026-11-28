@@ -1,0 +1,28 @@
+{
+  "_source": "briefs c5aa0156 (scan b3e674b2-e19d-4513-bfe4-109651e3a5a2, v6, complete), read 2026-11-27 via Supabase management API (read only). Lines below are copied from the brief; voice lines are the customer's own sentences with their source pages.",
+  "plan": "Starter",
+  "email": "founder@stauniverse.tech",
+  "who": {
+    "name": "Aloya CY",
+    "site": "aloya.cy",
+    "line": "AI mobility software for Cyprus, starting with one app for every bus, bike, scooter and taxi.",
+    "lead": "Samuel Adu-Berekorang",
+    "city": "Nicosia",
+    "src": "https://aloya.cy"
+  },
+  "mandate": [
+    {"id": "list", "t": "Submit you to listings and directories that fit", "d": "Startup maps, local directories, launch sites. We fill the forms; you approve each one.", "on": true},
+    {"id": "apply", "t": "Prepare applications to programs and awards", "d": "We check the rules and draft the application. You send it or tell us to.", "on": true},
+    {"id": "pitch", "t": "Draft pitches to reporters who cover your space", "d": "Written from your words only. Nothing is sent until you approve it.", "on": true}
+  ],
+  "voice": [
+    {"q": "Every bus, bike and scooter in Cyprus, in one app.", "src": "https://stauniverse.tech/", "dom": "stauniverse.tech"},
+    {"q": "Aloya CY builds AI mobility software for Cyprus.", "src": "https://aloya.cy", "dom": "aloya.cy"},
+    {"q": "The rider app is live at app.aloya.cy, free for everyone.", "src": "https://aloya.cy/about", "dom": "aloya.cy"}
+  ],
+  "moves": [
+    {"name": "Cyprus Tech Ecosystem Map", "by": "TechIsland and Dealroom", "url": "https://thetechisland.org/cyprus-tech-ecosystem", "dom": "thetechisland.org", "do": "We prepare the Aloya profile, tagged Mobility and AI, linked to app.aloya.cy. You approve it, then we submit.", "when": "This week"},
+    {"name": "Cyprus Startup Directory", "by": "SFC CY", "url": "https://sfccy.com/startups", "dom": "sfccy.com", "do": "We fill the startup form under Transportation and Mobility, Nicosia. We check for a fee first and ask before paying anything.", "when": "This week"},
+    {"name": "IDEA Innovation Center, 12th cycle", "by": "Bank of Cyprus", "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/", "dom": "ideacy.net", "do": "We check whether a StaUniverse product can apply, then draft your application. The call closes 12 Feb 2027.", "when": "By 15 Dec"}
+  ]
+}

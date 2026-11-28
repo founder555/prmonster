@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>C · The plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#111;--body:#3a3a3a;--muted:#6b6b6b;--line:#ececec;--cream:#F5F3EF;--red:#E8201B;--red-ink:#c91913;--b:18px;--s:14px;--gut:48px;--e:cubic-bezier(.16,1,.3,1);--font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media(max-width:760px){:root{--b:17px;--gut:20px}}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:400 var(--b)/1.55 var(--font);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+a{color:inherit}p{margin:0}h1,h2,h3{margin:0}
+.wrap{max-width:calc(1120px + var(--gut)*2);margin:0 auto;padding:0 var(--gut)}
+.nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px}.nav img{height:26px;width:auto;display:block}.nav .who{font-size:var(--s);color:var(--muted)}
+.steps{list-style:none;margin:8px 0 0;padding:0;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;row-gap:8px;font-size:var(--s);color:var(--muted)}
+.steps li{display:flex;align-items:center;gap:8px}.steps li+li::before{content:"";width:24px;height:1px;background:#dcd9d4;margin:0 14px}
+.steps i{font-style:normal;width:12px;height:14px;line-height:14px;display:inline-grid;place-items:center}
+.steps .ok{color:var(--ink)}.steps .ok i{font-size:0}.steps .ok i::before{content:"";width:10px;height:5px;border:solid var(--red);border-width:0 0 1.5px 1.5px;transform:rotate(-45deg)}
+.steps .on{color:var(--ink);font-weight:600}.steps .on i{color:var(--red)}.steps .on span{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:7px}
+.lt{font-size:clamp(32px,3.6vw,48px);line-height:1.08;letter-spacing:-.03em;font-weight:300;text-wrap:balance}.lt b,.lt .k{font-weight:600}.k{color:var(--red)}
+.sub{margin-top:16px;color:var(--body);max-width:600px}
+.m{color:var(--muted)}.sm{font-size:var(--s);line-height:1.5}
+.q{background:linear-gradient(var(--red),var(--red)) no-repeat 0 100%/100% 1.5px}
+.fav{flex:none;width:18px;height:18px;border-radius:50%;background:var(--cream);display:inline-grid;place-items:center;overflow:hidden;vertical-align:-4px}.fav img{width:14px;height:14px;display:block}
+.srcs{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:var(--s);color:var(--muted)}.srcs a{display:inline-flex;gap:8px;align-items:center;text-decoration:none}.srcs a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 28px;border-radius:999px;border:0;background:var(--red);color:#fff;font:600 var(--b) var(--font);text-decoration:none;cursor:pointer;transition:background-color .2s}.btn:hover{background:var(--red-ink)}
+.tl{font-size:var(--s);color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(17,17,17,.25)}
+.card{border:1px solid var(--line);border-radius:16px;background:#fff}
+.fillin{display:inline;border-bottom:1.5px dashed var(--red);color:var(--ink);outline:0;padding:0 2px;background:#fdf6f5}
+.fillin:empty::before{content:attr(data-ph);color:var(--red)}
+.lock{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.rise{animation:rise .6s var(--e) both}@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px;border-radius:6px}
+.tag{position:fixed;left:16px;bottom:12px;font-size:12px;color:var(--muted);background:#fff;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
+section.hd{text-align:center}section.hd .sub{margin-left:auto;margin-right:auto}
+@media(max-width:760px){section.hd{text-align:left}section.hd .sub{margin-left:0}.steps{column-gap:16px;justify-content:flex-start}.steps li+li::before{display:none}.nav .who{display:none}.tag{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.hd{margin-top:40px}
+.grid{margin-top:40px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:64px;align-items:start}
+.brief{position:sticky;top:24px}
+.brief h2{font-size:var(--s);font-weight:600;color:var(--muted)}
+.brief .own{margin-top:8px;font-size:var(--b);line-height:1.5}
+.brief .rd{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.brief .mn{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.brief .mn p{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.plan{list-style:none;margin:0;padding:0;counter-reset:n}
+.mv{display:grid;grid-template-columns:40px 1fr;gap:0 16px;padding:24px 25px;border-top:1px solid var(--line)}
+.mv:first-child{border-top:0}
+.mv .n{font-size:var(--s);color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.9}
+.mv .st{font-size:var(--s);color:var(--muted)}
+.mv h3{font-size:var(--b);font-weight:600;line-height:1.35;margin-top:4px}
+.mv .w{margin-top:6px;color:var(--body)}
+.mv.cur{border:1px solid var(--ink);border-radius:16px;padding:24px;margin:8px 0;grid-template-columns:40px 1fr}
+.mv.cur .n,.mv.cur .st{color:var(--red)}
+.mv.cur + .mv{border-top:0}
+.mv .pv{margin-top:16px;padding:16px;border-radius:12px;background:#faf9f7;font-size:var(--s);color:var(--body);line-height:1.6}
+.mv .pv b{color:var(--ink);font-weight:600}
+.mv .btn{margin-top:16px}
+.mv.lk h3,.mv.lk .w{color:var(--muted)}
+@media(max-width:900px){.grid{grid-template-columns:1fr;gap:40px}.brief{position:static;order:2}.mv.cur{margin:8px 0;padding:20px}.mv{padding:24px 21px}.mv{grid-template-columns:28px 1fr}.mv.cur .btn{width:100%}}
+</style></head><body><div class="wrap">
+<header class="nav"><img src="https://prmonster.samueladu1970.workers.dev/a/prmonster-logo-transparent-onlight-1200.webp" alt="PRmonster"><span class="who">samuel@aloya.cy</span></header>
+<ol class="steps" aria-label="Progress"><li class="ok"><i>1</i><span>Scan</span></li><li class="ok"><i>2</i><span>Sign in</span></li><li class="ok"><i>3</i><span>Confirm</span></li><li class="on" aria-current="step"><i>4</i><span>Brief</span></li></ol><section class="hd rise"><h1 class="lt">Your next <b>four moves</b><span class="k">.</span></h1>
+<p class="sub">In order. The first is drafted and waiting for you.</p></section>
+<div class="grid"><aside class="brief rise" style="animation-delay:.08s"><h2>Press brief · Aloya CY</h2><p class="own"><span class="q">“Aloya joins the bus, the bike share, the shuttle and the walk into one plan, with one price and one map.”</span></p><span class="srcs"><a href="https://aloya.cy" target="_blank" rel="noopener"><span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=aloya.cy"></span>aloya.cy</a></span>
+<div class="mn"><h2>Already mentions you</h2><p class="sm"><span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=lumo.to"></span><span>Lists Aloya among the transport apps locals use.</span></p><p class="sm"><span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=tourism.com.de"></span><span>Cites aloya.cy for the €1.50 Route 425 airport fare.</span></p></div>
+<div class="rd"><h2>Ready to be pitched?</h2><p class="sm" style="margin-top:8px">All 5 things journalists look for are already public. You’re ready to be pitched.</p></div></aside>
+<ol class="plan rise" style="animation-delay:.16s"><li class="mv cur"><span class="n">01</span><div><p class="st">Now · draft ready</p><h3>Pitch HackerNoon</h3><p class="w sm">HackerNoon is ideal for sharing technical insights on building AI-based mobility software and the engineering behind a unified transport layer.</p>
+<div class="pv"><b>A technical breakdown of Aloya’s mobility layer</b><br>We build AI mobility software for Cyprus, with a goal of creating one trustworthy mobility layer for the whole island.</div>
+<a class="btn" href="/brief-b">Review the pitch</a></div></li><li class="mv"><span class="n">02</span><div><p class="st">This week</p><h3>Publish a technical post on your own site (app.aloya.cy or a linked blog) detailing how you handle real-time roadwork data for Nicosia.</h3><p class="w sm">Creating original, evidence-backed content establishes authority and provides a linkable asset for future media outreach.</p></div></li><li class="mv"><span class="n">03</span><div><p class="st">Next · needs one thing</p><h3>Pitch Sifted</h3><p class="w sm">Sifted covers European startups and would be interested in Aloya&#x27;s mission to transform Cyprus into a regional gateway for AI mobility.</p><p class="sm m" style="margin-top:6px">Needs: Metrics on user adoption or growth since the app went live at app.aloya.cy.</p><span class="srcs"><a href="https://sifted.eu/pitch-your-story" target="_blank" rel="noopener"><span class="fav" aria-hidden="true"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=sifted.eu"></span>sifted.eu</a></span></div></li><li class="mv lk"><span class="n">04</span><div><p class="st lock">On Starter</p><h3>Apply to speak at the 8th Sustainable Mobility &amp; Intelligent Transport Systems Conference</h3><p class="w sm">One more place matched for you, with why it fits and what it needs.</p></div></li></ol></div></div><p class="tag">C · The plan</p>
+<script></script></body></html>

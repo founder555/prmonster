@@ -4,7 +4,8 @@ Newest first. One entry per meaningful change, with its commit hash (and Worker 
 Dates: hand-written entries are EET (UTC+02:00); entries generated from git use the commit date.
 
 ## 2026-11-28 (hand-written, EET)
-- 13:5x docs: HANDOFF.md + this progress log; README points to the handoff. (this commit)
+- 14:2x docs: plans (`docs/plans/`: research 00-16, plans 17-33 incl. `33-app-blueprint.md`, scrubbed `INFRA-LOG.md`) and lab source (`lab/`: prmonster-lab Worker, concept builders, CRAFT.md, brand subset) added with READMEs; ids, third-party people and non-founder emails scrubbed (Sam approved 14:11). No src/, deploy or flag change. (this commit)
+- 13:5x docs: HANDOFF.md + this progress log; README points to the handoff (`316a29a`).
 - 13:43 Rule (Sam): never fake dark mode by inverting colours or the logo; light only until dark mode is designed. App concepts A/B/C called lazy and basic; they are rejected and must be redone at the craft level of the scan flow. Auto dark/invert removed from the concept builder (lab not redeployed).
 - 11:42 GO-LIVE, drafting-only (Sam "Yes" 11:26): foundation + Pitch Desk + Submission Desk merged to main (`447416e`, `90e22a0`, `fd17da8`, `9384fb6`, `7845f39`); migrations 31 (pitch desk, was 25) and 30 applied; flags `APP_APPROVALS_ENABLED`, `PITCH_DESK_ENABLED`, `SUBMISSION_DESK_ENABLED` true, `SUBMISSIONS_LIVE` false; newline-in-input could submit a form, fixed. Worker `158e6112`, rollback `13a4c89d`. Row counts unchanged.
 - 11:40 90-day retention after cancel (Sam "90 days yes" 11:25, decision D10): `customer.subscription.deleted` releases kept data to standard with purge in 90 days; resubscribe restores (`9384fb6`, test/retention.test.ts).

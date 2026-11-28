@@ -1,0 +1,411 @@
+{
+ "ran_at": "2026-11-27T01:34:33.776Z",
+ "llm_calls": 1,
+ "results": [
+  {
+   "place": "appz.com",
+   "destination_id": "1bb17723-4c25-4a1d-84fe-43db790d0a54",
+   "ms": 5568,
+   "state": "stopped",
+   "error": null,
+   "plan": {
+    "destination_id": "1bb17723-4c25-4a1d-84fe-43db790d0a54",
+    "place": "appz.com",
+    "category": "listing_directory",
+    "form_url": "https://appz.com/submit",
+    "final_url": "https://appz.com/submit",
+    "http_status": 200,
+    "title": "Submit Your AI App - appz.com",
+    "fields": [],
+    "stops": [
+     {
+      "code": "login",
+      "detail": "sign-in first (Sign In / Sign in to submit — free)",
+      "approvable": false
+     }
+    ],
+    "questions": [],
+    "drafts_needed": [],
+    "can_fill": 0,
+    "to_ask": 0,
+    "required_total": 0,
+    "verdict": "handoff",
+    "signals": {
+     "captcha": [],
+     "password_fields": 0,
+     "password_confirm": false,
+     "payment": [],
+     "oauth_buttons": [
+      "Sign In",
+      "Sign in to submit — free"
+     ],
+     "login_words": false,
+     "price_snippets": [],
+     "terms_checks": [],
+     "conditions": [],
+     "multi_step": false,
+     "submit_buttons": []
+    },
+    "read_at": "2026-11-27T01:34:19.268Z",
+    "llm_calls": 0,
+    "dry_fill": null
+   },
+   "proofs": [
+    {
+     "id": "4551a580-354b-4b3b-a19e-56f3c73af15b",
+     "submission_id": "df4ee87b-a828-42b2-bc9a-39b7ad562423",
+     "kind": "plan_screenshot",
+     "storage_path": "/workspace/projects/033d1fcd-e6ba-45ac-abf1-4c0051bdda61/work/ui/subdesk/run3/shots/submissions_df4ee87b-a828-42b2-bc9a-39b7ad562423_plan-1795743259268.png",
+     "page_url": "https://appz.com/submit",
+     "http_status": 200
+    }
+   ]
+  },
+  {
+   "place": "LauncHype",
+   "destination_id": "d00cfb2b-de1b-4bd8-8ab5-21b38b4a4f69",
+   "ms": 6197,
+   "state": "stopped",
+   "error": null,
+   "plan": {
+    "destination_id": "d00cfb2b-de1b-4bd8-8ab5-21b38b4a4f69",
+    "place": "LauncHype",
+    "category": "launch_showcase",
+    "form_url": "https://launchype.com/submit",
+    "final_url": "https://launchype.com/login?next=%2Fsubmit",
+    "http_status": 200,
+    "title": "Sign in - LauncHype",
+    "fields": [
+     {
+      "sel": "body > main > section:nth-of-type(2) > div:nth-of-type(2) > div > form > label:nth-of-type(1) > input",
+      "label": "Email",
+      "type": "email",
+      "required": false,
+      "key": "contact_email",
+      "how": "rule",
+      "state": "blocked",
+      "value": null,
+      "source": "brief: owned page https://aloya.cy/about",
+      "question": null,
+      "note": "sign-in form: the customer signs in; we read the real form after that"
+     },
+     {
+      "sel": "body > main > section:nth-of-type(2) > div:nth-of-type(2) > div > form > label:nth-of-type(2) > span:nth-of-type(2) > input",
+      "label": "Password Forgot password?",
+      "type": "password",
+      "required": false,
+      "key": null,
+      "how": "none",
+      "state": "blocked",
+      "value": null,
+      "source": null,
+      "question": null,
+      "note": "password: account or sign-in, customer only"
+     }
+    ],
+    "stops": [
+     {
+      "code": "login",
+      "detail": "sign-in first (Sign in / Sign in / Continue with Google)",
+      "approvable": false
+     },
+     {
+      "code": "conditions",
+      "detail": "the place asks for something back: Add our badge and upvote 3 other products.",
+      "approvable": true
+     }
+    ],
+    "questions": [],
+    "drafts_needed": [],
+    "can_fill": 0,
+    "to_ask": 0,
+    "required_total": 0,
+    "verdict": "handoff",
+    "signals": {
+     "captcha": [],
+     "password_fields": 1,
+     "password_confirm": false,
+     "payment": [],
+     "oauth_buttons": [
+      "Sign in",
+      "Sign in",
+      "Continue with Google"
+     ],
+     "login_words": true,
+     "price_snippets": [],
+     "terms_checks": [],
+     "conditions": [
+      "Add our badge and upvote 3 other products."
+     ],
+     "multi_step": false,
+     "submit_buttons": []
+    },
+    "read_at": "2026-11-27T01:34:25.376Z",
+    "llm_calls": 0,
+    "dry_fill": null
+   },
+   "proofs": [
+    {
+     "id": "24da0927-fda2-41b2-8849-cfdbeb053579",
+     "submission_id": "274fa043-bbb8-4d2e-ab58-945712602f66",
+     "kind": "plan_screenshot",
+     "storage_path": "/workspace/projects/033d1fcd-e6ba-45ac-abf1-4c0051bdda61/work/ui/subdesk/run3/shots/submissions_274fa043-bbb8-4d2e-ab58-945712602f66_plan-1795743265376.png",
+     "page_url": "https://launchype.com/login?next=%2Fsubmit",
+     "http_status": 200
+    }
+   ]
+  },
+  {
+   "place": "PWA Directory",
+   "destination_id": "c1642e07-2bbf-4661-943b-25b809629681",
+   "ms": 7899,
+   "state": "needs_input",
+   "error": null,
+   "plan": {
+    "destination_id": "c1642e07-2bbf-4661-943b-25b809629681",
+    "place": "PWA Directory",
+    "category": "listing_directory",
+    "form_url": "https://pwa.directory/submit",
+    "final_url": "https://pwa.directory/submit",
+    "http_status": 200,
+    "title": "Submit your PWA — free or Fast-Track review — PWA Directory",
+    "fields": [
+     {
+      "sel": "#_R_qslubtb_-url",
+      "label": "YOUR APP'S ADDRESS",
+      "type": "text",
+      "required": true,
+      "key": "website_url",
+      "how": "rule",
+      "state": "fill",
+      "value": "https://aloya.cy",
+      "source": "scan: the customer's own URL",
+      "question": null,
+      "note": "proposed from the brief; the customer approves it with the submission"
+     },
+     {
+      "sel": "#_R_qslubtb_-name",
+      "label": "APP NAME",
+      "type": "text",
+      "required": true,
+      "key": "product_name",
+      "how": "rule",
+      "state": "fill",
+      "value": "Aloya CY",
+      "source": "brief: subject",
+      "question": null,
+      "note": "proposed from the brief; the customer approves it with the submission"
+     },
+     {
+      "sel": "#_R_qslubtb_-category",
+      "label": "CATEGORY",
+      "type": "select-one",
+      "required": false,
+      "key": "category",
+      "how": "rule",
+      "state": "fill",
+      "value": "Shopping & Travel",
+      "source": "brief: firm.profile.segments",
+      "question": null,
+      "note": "proposed from the brief; the customer approves it with the submission",
+      "options": [
+       {
+        "value": "Productivity",
+        "text": "Productivity"
+       },
+       {
+        "value": "Social & Communication",
+        "text": "Social & Communication"
+       },
+       {
+        "value": "Music & Audio",
+        "text": "Music & Audio"
+       },
+       {
+        "value": "Video & Streaming",
+        "text": "Video & Streaming"
+       },
+       {
+        "value": "Development Tools",
+        "text": "Development Tools"
+       },
+       {
+        "value": "Design & Creative",
+        "text": "Design & Creative"
+       },
+       {
+        "value": "Finance & Business",
+        "text": "Finance & Business"
+       },
+       {
+        "value": "Education",
+        "text": "Education"
+       },
+       {
+        "value": "Games & Entertainment",
+        "text": "Games & Entertainment"
+       },
+       {
+        "value": "Health & Fitness",
+        "text": "Health & Fitness"
+       },
+       {
+        "value": "News & Reading",
+        "text": "News & Reading"
+       },
+       {
+        "value": "Shopping & Travel",
+        "text": "Shopping & Travel"
+       },
+       {
+        "value": "Utilities",
+        "text": "Utilities"
+       },
+       {
+        "value": "Food & Drink",
+        "text": "Food & Drink"
+       },
+       {
+        "value": "Photography",
+        "text": "Photography"
+       },
+       {
+        "value": "__other__",
+        "text": "Other — I'll name it"
+       }
+      ]
+     },
+     {
+      "sel": "#_R_qslubtb_-email",
+      "label": "YOUR EMAIL (FOR THE REVIEW OUTCOME)",
+      "type": "email",
+      "required": true,
+      "key": "contact_email",
+      "how": "rule",
+      "state": "fill",
+      "value": "samuel@aloya.cy",
+      "source": "brief: owned page https://aloya.cy/about",
+      "question": null,
+      "note": "proposed from the brief; the customer approves it with the submission"
+     },
+     {
+      "sel": "#_R_qslubtb_-description",
+      "label": "SHORT DESCRIPTION",
+      "type": "textarea",
+      "required": false,
+      "key": "short_description",
+      "how": "rule",
+      "state": "needs_draft",
+      "value": null,
+      "source": "pitch desk",
+      "question": null,
+      "note": "waits for the approved short description from the pitch desk (max 300 chars)"
+     },
+     {
+      "sel": "#_R_qslubtb_-screenshots",
+      "label": "Screenshot URLs (one per line, hosted on your domain)",
+      "type": "textarea",
+      "required": false,
+      "key": "screenshot",
+      "how": "rule",
+      "state": "skip",
+      "value": null,
+      "source": null,
+      "question": null,
+      "note": "optional, no approved data"
+     },
+     {
+      "sel": "#_R_qslubtb_-message",
+      "label": "Anything else we should know",
+      "type": "textarea",
+      "required": false,
+      "key": null,
+      "how": "none",
+      "state": "skip",
+      "value": null,
+      "source": null,
+      "question": null,
+      "note": "optional, no approved data"
+     },
+     {
+      "sel": "#_R_qslubtb_-ref-channel",
+      "label": "Reference channel",
+      "type": "text",
+      "required": false,
+      "key": null,
+      "how": "none",
+      "state": "skip",
+      "value": null,
+      "source": null,
+      "question": null,
+      "note": "optional, no approved data"
+     }
+    ],
+    "stops": [
+     {
+      "code": "fee",
+      "detail": "prices on the page: $19.99 | Pay $19.99 · Submit fast-track | $19.99 one-time. We pick the free option only; any paid tier needs your yes",
+      "approvable": true
+     }
+    ],
+    "questions": [],
+    "drafts_needed": [
+     "short_description"
+    ],
+    "can_fill": 4,
+    "to_ask": 0,
+    "required_total": 3,
+    "verdict": "needs_draft",
+    "signals": {
+     "captcha": [],
+     "password_fields": 0,
+     "password_confirm": false,
+     "payment": [],
+     "oauth_buttons": [],
+     "login_words": false,
+     "price_snippets": [
+      "$19.99",
+      "Pay $19.99 · Submit fast-track"
+     ],
+     "terms_checks": [],
+     "conditions": [],
+     "multi_step": false,
+     "submit_buttons": [
+      "✓ We write the whole listing",
+      "Pay $19.99 · Submit fast-track",
+      "Submit for review"
+     ]
+    },
+    "read_at": "2026-11-27T01:34:32.818Z",
+    "llm_calls": 1,
+    "dry_fill": {
+     "filled": [
+      "#_R_qslubtb_-url",
+      "#_R_qslubtb_-name",
+      "#_R_qslubtb_-category",
+      "#_R_qslubtb_-email"
+     ],
+     "failed": []
+    }
+   },
+   "proofs": [
+    {
+     "id": "3d055862-0418-4d0a-9a3e-4f9ee63a2e9f",
+     "submission_id": "5a0445fa-ef3d-487c-bcfd-599c34b58abd",
+     "kind": "plan_screenshot",
+     "storage_path": "/workspace/projects/033d1fcd-e6ba-45ac-abf1-4c0051bdda61/work/ui/subdesk/run3/shots/submissions_5a0445fa-ef3d-487c-bcfd-599c34b58abd_plan-1795743272818.png",
+     "page_url": "https://pwa.directory/submit",
+     "http_status": 200
+    },
+    {
+     "id": "7a4ddcd8-54cf-4887-bfee-ca29a7b75581",
+     "submission_id": "5a0445fa-ef3d-487c-bcfd-599c34b58abd",
+     "kind": "dry_run_filled",
+     "storage_path": "/workspace/projects/033d1fcd-e6ba-45ac-abf1-4c0051bdda61/work/ui/subdesk/run3/shots/submissions_5a0445fa-ef3d-487c-bcfd-599c34b58abd_filled-1795743273451.png",
+     "page_url": "https://pwa.directory/submit",
+     "confirmation_text": "dry run: 4 filled, 0 failed, submit not pressed"
+    }
+   ]
+  }
+ ]
+}
