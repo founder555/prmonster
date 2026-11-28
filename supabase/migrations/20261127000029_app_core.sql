@@ -307,9 +307,11 @@ begin
   for r in update mandates set revoked_at = now(), revoked_reason = coalesce(p_reason, 'stopped')
             where subject_id = p_subject and revoked_at is null returning consent_id loop
     v_m := v_m + 1;
-    insert into consent_records (subject_id, user_id, contact_hash, purpose, channel, action, source, policy_version, country, evidence)
+    -- created_at = clock_timestamp(): consent_active() reads the newest row by created_at, so the revocation must sort
+    -- after the grant even when both happen in one transaction (now() would tie and fall back to a random uuid order).
+    insert into consent_records (subject_id, user_id, contact_hash, purpose, channel, action, source, policy_version, country, evidence, created_at)
     select c.subject_id, c.user_id, c.contact_hash, c.purpose, c.channel, 'revoked', 'stop_subject', c.policy_version, c.country,
-           jsonb_build_object('reason', p_reason, 'actor', p_actor, 'granted_id', c.id)
+           jsonb_build_object('reason', p_reason, 'actor', p_actor, 'granted_id', c.id), greatest(clock_timestamp(), c.created_at + interval '1 millisecond')
       from consent_records c where c.id = r.consent_id and c.action = 'granted';
     get diagnostics v_n = row_count; v_c := v_c + v_n;
   end loop;
