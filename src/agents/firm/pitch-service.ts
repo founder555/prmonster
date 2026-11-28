@@ -61,9 +61,10 @@ export async function loadWriterInput(db: Db, o: Any) {
 /** The customer's other Pitch Desk drafts (newest first, live ones only), so a new draft opens differently. Best effort. */
 export async function otherDrafts(db: Db, o: Any): Promise<OtherDraft[]> {
   try {
-    const rows = await db.select<Any>("outreach", `subject_id=eq.${o.subject_id}&origin=eq.pitch_desk&select=id,place,place_type,subject_line,draft,state&order=created_at.desc&limit=12`);
+    const rows = await db.select<Any>("outreach", `subject_id=eq.${o.subject_id}&origin=eq.pitch_desk&select=id,place,place_type,subject_line,draft,guard,state&order=created_at.desc&limit=12`);
     return rows.filter((r) => r.id !== o.id && ["awaiting_approval", "approved", "queued", "sent"].includes(r.state) && Array.isArray(r.draft?.parts))
-      .map((r) => ({ place: String(r.place?.name ?? r.place_type), type: r.place_type, subject_line: r.subject_line ?? null, opening: openingOf({ parts: r.draft.parts }) })).slice(0, 8);
+      .map((r) => ({ place: String(r.place?.name ?? r.place_type), type: r.place_type, subject_line: r.subject_line ?? null, opening: openingOf({ parts: r.draft.parts }),
+        angle: r.guard?.plan?.angle ?? null, lead: r.guard?.plan?.lead ?? null })).slice(0, 8);
   } catch { return []; }
 }
 export function writerInputFrom(content: Any, voice: VoiceLine[], place: Place, scanId: string | null, today: string) {
@@ -92,11 +93,37 @@ export async function saveDraft(db: Db, id: string, r: WriterResult) {
     return { state: "failed", reason: r.reason };
   }
   const x = r.rendered;
+  // The plan's angle and lead go on the row so the customer's next draft takes a different one (otherDrafts).
+  const lead = r.plan?.lead_fact ? r.facts?.find((f) => f.id === r.plan!.lead_fact)?.text ?? null : null;
+  const plan = r.plan ? { angle: r.plan.angle, readers: r.plan.readers, lead } : null;
   const [u] = await db.update<Any>("outreach", `id=eq.${id}&state=eq.draft`, {
     state: "awaiting_approval", subject_line: x.subject_line, body: x.body, draft: { parts: x.parts, placeholders: x.placeholders }, claims: x.claims,
-    guard: { ...r.guard, turns: r.turns, llm_calls: r.llm_calls, tokens: r.tokens }, last_error: null,
+    guard: { ...r.guard, plan, turns: r.turns, llm_calls: r.llm_calls, tokens: r.tokens }, last_error: null,
   });
+  if (u && r.guard.questions?.length) await askGapQuestions(db, u, r.guard.questions);
   return { state: u?.state ?? "awaiting_approval" };
+}
+
+/**
+ * Gaps the draft could not fill (its [placeholders]) become questions in the customer's queue (customer_questions, asked by
+ * the Interviewer), so the answer can fill the draft before approval. Best effort: never more than 4 open questions per
+ * scan, never the same question twice.
+ */
+export async function askGapQuestions(db: Db, o: Any, gaps: { part: string; need: string; question: string }[]) {
+  try {
+    if (!o?.scan_id) return 0;
+    const open = await db.select<Any>("customer_questions", `scan_id=eq.${o.scan_id}&state=eq.open&select=id,question`);
+    let room = Math.max(0, 4 - open.length); let n = 0;
+    const [b] = o.brief_id ? await db.select<Any>("briefs", `id=eq.${o.brief_id}&select=version`) : [];
+    for (const g of gaps) {
+      if (room <= 0) break;
+      const q = String(g.question ?? "").trim().slice(0, 300); if (!q || open.some((x) => String(x.question).toLowerCase() === q.toLowerCase())) continue;
+      await db.insert("customer_questions", { scan_id: o.scan_id, brief_version: b?.version ?? 1, asked_by: "interviewer", question: q, kind: "text",
+        why: `Your draft for ${String(o.place?.name ?? "this place")} has a gap here (${String(g.need ?? "").slice(0, 120)}). Your answer fills it before you approve.` });
+      open.push({ id: "", question: q }); room--; n++;
+    }
+    return n;
+  } catch { return 0; }
 }
 
 export async function draftPitch(db: Db, env: Env, step: any, id: string) {

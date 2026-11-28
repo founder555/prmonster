@@ -48,27 +48,27 @@ export function partsFor(type: PlaceType, questions?: string[]): PartSpec[] {
     case "directory_listing": return [
       { key: "name", label: "Name", maxWords: 6, required: true, kind: "short" },
       { key: "tagline", label: "Tagline", maxWords: 12, required: true, kind: "short" },
-      { key: "short_description", label: "Short description", maxWords: 45, minWords: 12, required: true, kind: "body" },
-      { key: "long_description", label: "Long description", maxWords: 130, minWords: 30, required: true, kind: "body" },
+      { key: "short_description", label: "Short description", maxWords: 45, required: true, kind: "body" },
+      { key: "long_description", label: "Long description", maxWords: 130, required: true, kind: "body" },
       { key: "category", label: "Category", maxWords: 6, required: true, kind: "short" },
       { key: "contact", label: "Website and contact", maxWords: 20, required: false, kind: "short" },
     ];
     case "saas_showcase": return [
       { key: "name", label: "Name", maxWords: 6, required: true, kind: "short" },
       { key: "tagline", label: "Tagline", maxWords: 10, required: true, kind: "short" },
-      { key: "description", label: "Description", maxWords: 90, minWords: 25, required: true, kind: "body" },
-      { key: "maker_comment", label: "Maker's first comment", maxWords: 120, minWords: 30, required: true, kind: "body" },
+      { key: "description", label: "Description", maxWords: 90, required: true, kind: "body" },
+      { key: "maker_comment", label: "Maker's first comment", maxWords: 120, required: true, kind: "body" },
     ];
     case "journalist_email": return [
       { key: "subject_line", label: "Subject line", maxWords: 10, required: true, kind: "subject" },
-      { key: "body", label: "Email", maxWords: 150, minWords: 60, required: true, kind: "body" },
+      { key: "body", label: "Email", maxWords: 150, required: true, kind: "body" },
     ];
     case "podcast_guest": return [
       { key: "subject_line", label: "Subject line", maxWords: 10, required: true, kind: "subject" },
-      { key: "body", label: "Guest request", maxWords: 170, minWords: 70, required: true, kind: "body" },
+      { key: "body", label: "Guest request", maxWords: 170, required: true, kind: "body" },
     ];
     case "program_application": return (questions?.length ? questions : DEFAULT_PROGRAM_QUESTIONS).slice(0, 8)
-      .map((q, i) => ({ key: `q${i + 1}`, label: q, maxWords: 110, minWords: 8, required: true, kind: "body" as const }));
+      .map((q, i) => ({ key: `q${i + 1}`, label: q, maxWords: 110, required: true, kind: "body" as const }));
   }
 }
 
@@ -197,7 +197,9 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
         const lead = t.toLowerCase();
         const statesSelf = /^(we|i|our|my|us)\b/.test(lead) || subj.some((n) => n && lead.startsWith(n));
         const offerOrAsk = /\?$/.test(t) || /^(i|we)(['’]d| would| can| could| am happy| are happy| am glad| are glad)\b/.test(lead) || /^(best|thanks|thank you|regards|kind regards|warm regards)\b/.test(lead);
-        if (statesSelf && !offerOrAsk) bad("this connective line states something about the customer; make it a claim with sources, or a placeholder");
+        // The name itself (a directory's Name field, a sign-off name) states nothing.
+        const bareName = subj.includes(lead.replace(/[.,;:!?]+$/, "").trim());
+        if (statesSelf && !offerOrAsk && !bareName) bad("this connective line states something about the customer; make it a claim with sources, or a placeholder");
         return;
       }
       // claim
@@ -222,8 +224,9 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
     });
     const text = partText(p);
     const n = (text.match(/[A-Za-z0-9'’]+/g) ?? []).length;
-    if (n > spec.maxWords) out.push({ part: spec.key, seg: -1, reason: `${spec.label} has ${n} words; at most ${spec.maxWords}`, hard: false });
-    if (spec.minWords && n < spec.minWords) out.push({ part: spec.key, seg: -1, reason: `${spec.label} has ${n} words; at least ${spec.minWords}`, hard: false });
+    // A subject line over its limit is a hard problem (an editor sees it cut off); other parts over their ceiling are style notes.
+    // There is no minimum (2026-11-28): thin sources make shorter copy, never filler.
+    if (n > spec.maxWords) out.push({ part: spec.key, seg: -1, reason: `${spec.label} has ${n} words; at most ${spec.maxWords}`, hard: spec.kind === "subject" });
     if (/[\u2012-\u2015]|\s-{1,2}\s/.test(text)) out.push({ part: spec.key, seg: dashSeg(p), reason: "uses a dash; use a full stop, comma or colon", hard: true });
     if (spec.kind !== "short") for (const issue of lint(undash(text), spec.kind === "subject" ? "pitch_subject" : "pitch_body")) out.push({ part: spec.key, seg: -1, reason: `copy desk: ${issue}`, hard: false });
   }
@@ -232,7 +235,7 @@ export function guardDraft(d: DraftIn, g: GuardCtx): Problem[] {
 const dashSeg = (p: { segments: Segment[] }) => Math.max(0, p.segments.findIndex((s) => /[\u2012-\u2015]|\s-{1,2}\s/.test(String(s.text ?? ""))));
 export const isBreak = (s: { text: string }) => /^\s*(\\n|\n)+\s*$/.test(String(s.text ?? ""));
 export const partText = (p: { segments: Segment[] }) => p.segments.map((s) => (isBreak(s) ? "\n\n" : String(s.text ?? "").trim())).filter(Boolean).join(" ")
-  .replace(/ ?\n\n ?/g, "\n\n").replace(/(\n\n)+/g, "\n\n").trim();
+  .replace(/ ?\n\n ?/g, "\n\n").replace(/(\n\n)+/g, "\n\n").replace(/(\]) +([?.!,;:])/g, "$1$2").trim();
 
 /** Drops every segment with a hard problem. Returns the kept draft and what was dropped, or null when a required part is left empty. */
 export function salvage(d: DraftIn, problems: Problem[], specs: PartSpec[]) {
@@ -288,7 +291,7 @@ export function checkEdit(before: Rendered, edits: { key: string; text: string }
 }
 
 /** A draft already written for the same customer at another place (its subject line and opening), so the next one reads differently. */
-export interface OtherDraft { place: string; type: PlaceType; subject_line: string | null; opening: string }
+export interface OtherDraft { place: string; type: PlaceType; subject_line: string | null; opening: string; angle?: string | null; lead?: string | null }
 /** The opening line of a rendered draft: the email body or podcast request after the greeting, else the tagline or first answer. */
 export function openingOf(r: { parts: { key: string; text: string }[] }): string {
   const p = r.parts.find((x) => x.key === "body") ?? r.parts.find((x) => x.key === "tagline") ?? r.parts.find((x) => x.key !== "subject_line" && x.key !== "name") ?? r.parts[0];
@@ -312,9 +315,22 @@ ${others.slice(0, 8).map((o) => `- ${o.place} (${o.type.replace(/_/g, " ")})${o.
 ` : "";
 const TEMPLATE_LINE = `Never use these template phrases (an editor stops reading at them): ${TEMPLATE_PHRASES.slice(0, 40).map((x) => `"${x}"`).join(", ")}.`;
 
+/**
+ * Sense check (2026-11-28, after Sam's read of v4: "Most are just repetitions that don't make sense"). Made-up examples
+ * only (a bakery), never a customer's facts. The writer and the Copy Desk both get it.
+ */
+export const SENSE_RULES = `SENSE CHECK (every sentence must pass; examples are a made-up bakery, never reuse its facts)
+- No circular sentence: it must not explain a thing by itself. Bad: "We bake bread in Leeds, where our bread is baked." Good: "We bake in Leeds."
+- No restating: a sentence that says what an earlier sentence or another part already said, in other words, is cut. Bad: tagline "Bread before 7am", then description "Get your bread early, before 7am." Good: description "Order by 10pm and it is on your step at dawn."
+- No awkward stacking: one idea per sentence, no list of everything the product touches. Bad: "Crumb bakes, delivers, plans and serves bread, rolls and cakes for homes, offices and cafes." Good: "Crumb delivers bread to homes before 7am."
+- No framing the facts do not carry: no "for anyone who", "a chance to hear", "for readers following" unless our notes on the place say exactly that.
+- No empty bridge: cut lines that only announce the next line ("Here is what we do.", "That is why we built it.").
+- Subject lines: at most 10 words, one idea, no colon label.
+- Short is fine. When the facts run out, stop. Never pad to fill space.`;
+
 /** The writer's instructions for one place: type rules, parts, house style essentials, and the numbered source pack. */
-export function writerPrompt(place: Place, subject: { name: string; lead?: string | null; voice: "we" | "I" }, pack: Source[], specs: PartSpec[], today: string, others: OtherDraft[] = []) {
-  const parts = specs.map((s) => `- ${s.key}: ${s.label} (${s.minWords ? `${s.minWords} to ` : "up to "}${s.maxWords} words)`).join("\n");
+export function writerPrompt(place: Place, subject: { name: string; lead?: string | null; voice: "we" | "I" }, pack: Source[], specs: PartSpec[], today: string, others: OtherDraft[] = [], plan = "") {
+  const parts = specs.map((s) => `- ${s.key}: ${s.label} (up to ${s.maxWords} words; a ceiling, not a target)`).join("\n");
   const lines = pack.map((s) => `${s.ref} [${s.kind === "voice_line" ? "approved voice line" : s.kind === "self_supplied" ? "customer's own file" : "public evidence"}${s.url ? `, ${s.url}` : ""}]: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
   return `You are the Pitch Desk at PRmonster, a PR firm. You draft text the customer will read and approve before anything is sent. You never send anything.
 ${today}
@@ -346,7 +362,7 @@ HOW TO BUILD EACH PART: a list of segments, each a sentence or a short phrase.
 
 SOURCES (the only facts you may use):
 ${lines}
-${othersBlock(others)}
+${othersBlock(others)}${plan ? `\n${plan}\n${SENSE_RULES}\n` : ""}
 If submit_draft returns problems, fix exactly those and call submit_draft again with the whole draft.`;
 }
 
@@ -359,9 +375,9 @@ export const DRAFT_SCHEMA = { type: "object", additionalProperties: false, requi
 const packLines = (pack: Source[]) => pack.map((s) => `${s.ref}: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
 
 /** The Copy Desk agent (AGENTS.copy_desk, journalist copy chief) rewrites a guarded draft for engagement, keeping refs and facts. */
-export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[], others: OtherDraft[] = []) {
+export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[], others: OtherDraft[] = [], plan = "") {
   const a = AGENTS.copy_desk;
-  const parts = specs.map((s) => `- ${s.key}: ${s.label} (${s.minWords ? `${s.minWords} to ` : "up to "}${s.maxWords} words)`).join("\n");
+  const parts = specs.map((s) => `- ${s.key}: ${s.label} (up to ${s.maxWords} words; a ceiling, not a target)`).join("\n");
   const system = `You are the ${a.title} at PRmonster. ${a.mission}
 Here you edit a ${place.type.replace(/_/g, " ")} for ${place.name} before the customer (${subject.name}${subject.lead ? `, ${subject.lead}` : ""}) approves it. Make it read like the best copy the person on the other side sees: a reader should want to keep going after the first line. Open with what the reader gets or what is new (in a long description: what the product does for its users), never with a definition of the company and never with a minor or future detail. Cut any fact that is said twice.
 WHO IS ON THE OTHER SIDE: ${place.name}${place.url ? ` (${place.url})` : ""}. Why it fits (our research): ${place.fit_reason ?? "not stated"}. How it takes submissions: ${place.access ?? "not stated"}.
@@ -370,6 +386,9 @@ READ IT AS THEIR EDITOR, THEN FIX WHAT FAILS:
 2. Angle: is there one line that only makes sense for this place (its beat, its audience, its format)? If not, use WHY IT FITS to write it from the sources.
 3. Human: does it sound like a person who knows them wrote it? Cut mail-merge lines, stacked hedges, "our platform", and words copied from the sources where they read stiff. Keep plans as plans in plain words ("wants to", "is building", "next").
 4. Short: cut every sentence that repeats or does not earn its place.
+5. Sense: read each sentence alone, as a stranger would. Cut or rewrite any that fails the SENSE CHECK below.
+${SENSE_RULES}
+${plan ? `${plan}\nKeep the plan's angle and each part's job; never move a fact into a second part.` : ""}
 ${TEMPLATE_LINE}
 ${LANGUAGE_RULE}
 ${PITCH_CRAFT[place.type]}

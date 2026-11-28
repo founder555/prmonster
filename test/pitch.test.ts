@@ -63,7 +63,7 @@ const place: Place = placeFromBrief(content, { index: 1 })!;
 const specs = partsFor(place.type);
 const g = { pack, place, subjectNames: ["Aloya CY", "Samuel Adu-Berekorang"], specs };
 const seg = (text: string, kind: any = "claim", sources: string[] = []) => ({ text, kind, sources });
-const body = (segs: any[]): DraftIn => ({ parts: [{ key: "subject_line", segments: [seg("Every bus and bike in Cyprus in one app", "claim", ["V1"])] }, { key: "body", segments: segs }] });
+const body = (segs: any[]): DraftIn => ({ parts: [{ key: "subject_line", segments: [seg("Cyprus gets one free rider app", "claim", ["V1", "V2"])] }, { key: "body", segments: segs }] });
 const good = body([seg("Hello Cyprus Mail,", "connective"), seg("\\n", "connective"),
   seg("The rider app is live at app.aloya.cy, free for everyone.", "claim", ["V2"]), seg("Every bus, bike and scooter in Cyprus, in one app.", "claim", ["V1"]),
   seg("Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app is designed and built.", "claim", ["E1"]), seg("The project began in 2025 as AURA CY.", "claim", ["E2"]),
@@ -183,7 +183,7 @@ const sv = salvage(mixed, guardDraft(mixed, g), specs)!;
 assert.equal(sv.dropped.length, 1); assert.match(sv.dropped[0].reason, /40000/);
 const out = render(sv.draft, specs, pack);
 assert.ok(!/40,000/.test(out.body)); assert.match(out.body, /^Hello Cyprus Mail,\n\nThe rider app/);
-assert.equal(out.subject_line, "Every bus and bike in Cyprus in one app");
+assert.equal(out.subject_line, "Cyprus gets one free rider app");
 assert.equal(out.placeholders.length, 1);
 assert.ok(out.claims.every((c) => c.sources.length && c.sources.every((s) => s.quote)), "every claim shows its sources with a quote");
 assert.equal(salvage(body([seg("Hi,", "connective"), seg("No source here at all.", "claim", [])]), guardDraft(body([seg("Hi,", "connective"), seg("No source here at all.", "claim", [])]), g), specs), null, "nothing sourced left -> rejected");
@@ -193,7 +193,10 @@ const bodies: any[] = []; let script: (b: any, n: number) => any = () => ({});
 // The Copy Desk and claim-check calls are JSON-schema calls (not tool calls); answered here unless a test overrides them.
 let copyReply: (b: any) => any = (b) => JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):\n")[1]);
 let claimReply: (b: any) => any = () => ({ items: [] });
-const jsonMsg = (b: any) => { const n = b.response_format?.json_schema?.name; return n === "pitch_copy_desk" ? { content: JSON.stringify(copyReply(b)) } : n === "pitch_claim_check" ? { content: JSON.stringify(claimReply(b)) } : null; };
+// The angle planner (2026-11-28): one json call before the writer; a plan with no facts allocated unless a test sets one.
+let planReply: (b: any) => any = () => ({ places: [{ place: "Cyprus Mail", angle: "Riders get one app", readers: "Cyprus readers", lead_fact: "", parts: [], gaps: [] }] });
+const jsonMsg = (b: any) => { const n = b.response_format?.json_schema?.name; return n === "pitch_copy_desk" ? { content: JSON.stringify(copyReply(b)) } : n === "pitch_claim_check" ? { content: JSON.stringify(claimReply(b)) }
+  : n === "pitch_plan" ? { content: JSON.stringify(planReply(b)) } : null; };
 const server = http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { const parsed = JSON.parse(b); bodies.push(parsed);
   const msg = jsonMsg(parsed) ?? script(parsed, bodies.length);
   res.writeHead(200, { "content-type": "application/json" });
@@ -209,20 +212,24 @@ const input = writerInputFrom(content, voice, place, null, "Today is 27 November
 assert.equal(input.subject.voice, "we"); assert.equal(input.subject.lead, "Samuel Adu-Berekorang");
 
 // 1. invented metric first, fixed on the second call; then the Copy Desk rewrite and the claim check.
-script = (_b, n) => n === 1 ? call(mixed) : call(good);
+script = (_b, n) => n === 2 ? call(mixed) : call(good); // n counts every request; 1 is the plan
 copyReply = (b) => { const d = JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):\n")[1]);
   d.parts[1].segments[2] = seg("You can ride with it today at app.aloya.cy, free for everyone.", "claim", ["V2"]);
   d.parts[0].segments = [seg("Aloya CY app hits 50,000 riders", "claim", ["V1"])]; // invented number: the subject keeps the writer's version
   return d; };
 claimReply = (b) => ({ items: JSON.parse(b.messages[1].content).filter((x: any) => /AURA CY/.test(x.text)).map((x: any) => ({ part: x.part, seg: x.seg, verdict: "unsupported", problem: "test flag", fix: "" })) });
 let r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(bodies.length, 4, "two writer calls (hard problem, then accepted; style never costs a writer turn), Copy Desk, claim check");
+assert.equal(bodies.length, 5, "the angle plan, two writer calls (hard problem, then accepted; style never costs a writer turn), Copy Desk, claim check");
+assert.equal(bodies[0].response_format.json_schema.name, "pitch_plan"); assert.equal(bodies[0].model, "smart"); assert.match(bodies[0].messages[0].content, /planning editor/);
+bodies.shift();
 assert.deepEqual(bodies[0].tool_choice, { type: "function", function: { name: "submit_draft" } }, "submit_draft forced");
 assert.match(JSON.stringify(bodies[1].messages), /numbers not in the cited sources/, "guard problems go back to the model");
 assert.match(bodies[0].messages[0].content, /V1 \[approved voice line/); assert.match(bodies[0].messages[0].content, /Never call a person/);
 assert.equal(bodies[2].response_format.json_schema.name, "pitch_copy_desk"); assert.match(bodies[2].messages[0].content, /Copy Desk/);
 assert.equal(bodies[3].response_format.json_schema.name, "pitch_claim_check"); assert.equal(bodies[3].model, "smart");
-assert.ok(r.ok); assert.equal(r.llm_calls, 4); assert.equal(gates, 4, "every inference passes llm_gate");
+assert.ok(r.ok); assert.equal(r.llm_calls, 5); assert.equal(gates, 5, "every inference passes llm_gate (the planner too)");
+assert.equal(r.plan?.angle, "Riders get one app"); assert.ok(r.facts!.length > 3, "the pack split into facts"); assert.match(bodies[0].messages[0].content, /THE PLAN \(the planning editor chose this/); assert.match(bodies[0].messages[0].content, /SENSE CHECK/);
+assert.deepEqual(r.usage!.map((u) => u.stage), ["plan", "writer", "writer", "copy_desk", "claim_check"]);
 assert.ok(!/40,000|50,000/.test(r.rendered!.body + r.rendered!.subject_line));
 assert.match(r.rendered!.body, /You can ride with it today/, "Copy Desk rewrite kept"); assert.deepEqual(r.guard.copy_desk?.kept_writer, ["subject_line"], "part failing the hard checks keeps the writer's version");
 assert.ok(!/AURA CY/.test(r.rendered!.body), "unsupported line dropped by the claim check"); assert.equal(r.guard.claim_check?.flagged[0].action, "dropped"); assert.equal(r.guard.passed, false);
@@ -232,12 +239,12 @@ copyReply = (b) => JSON.parse(b.messages[1].content.split("DRAFT TO EDIT (JSON):
 // 2. never fixes it: after PITCH_MAX_TURNS calls the bad segment is dropped, the rest kept.
 bodies.length = 0; script = () => call(mixed);
 r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(bodies.length, 5, "3 writer calls, then Copy Desk and claim check on the salvaged draft"); assert.ok(r.ok); assert.equal(r.guard.passed, false); assert.equal(r.guard.dropped.length, 1);
+assert.equal(bodies.length, 6, "plan, 3 writer calls, then Copy Desk and claim check on the salvaged draft"); assert.ok(r.ok); assert.equal(r.guard.passed, false); assert.equal(r.guard.dropped.length, 1);
 
 // 3. nothing sourced: rejected.
 bodies.length = 0; script = () => call(body([seg("Hi,", "connective"), seg("We are the best transit app in Europe.", "claim", [])]));
 r = await runPitchWriter(input, meterDb, env, step);
-assert.equal(r.ok, false); assert.equal(r.reason, "guard_rejected"); assert.equal(bodies.length, 3, "no polish calls for a rejected draft");
+assert.equal(r.ok, false); assert.equal(r.reason, "guard_rejected"); assert.equal(bodies.length, 4, "plan + 3 writer calls, no polish calls for a rejected draft");
 
 // 4. the meter refuses: no model call, no draft.
 bodies.length = 0; const closedDb: any = { rpc: async () => [{ ok: false, reason: "daily_cap" }] };

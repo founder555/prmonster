@@ -35,7 +35,8 @@ export const jobFor = (key: string) => PART_JOBS[key] ?? QUESTION_JOB;
 // ---------------- words ----------------
 const STOP = new Set(("a an the and or but of to in on at for from by with as is are was were be been being it its it's this that these those we our us you your i my me they their them he she his her " +
   "has have had do does did can will would could should may might not no so if than then there here about into over under up out also just very more most all any each every one who what which when where why how " +
-  "hi hello dear thanks thank regards best now today new get got use used using make made way like via per across").split(" "));
+  "hi hello dear thanks thank regards best now today new get got use used using make made way like via per across " +
+  "before after around between during within without until since against among through while").split(" "));
 const stem = (w: string) => { let x = w.toLowerCase().replace(/[’']s$/, ""); if (x.length > 4) x = x.replace(/(ies)$/, "y").replace(/(ing|ed|es|s)$/, ""); return x; };
 /** Content-word stems of a text, without the names of the customer, its lead and the place (they appear everywhere). */
 export function contentStems(text: string, names: string[] = []): string[] {
@@ -77,7 +78,7 @@ export function sentencesOf(text: string): string[] {
  * content words are 80%+ inside the other's), keeping every ref that states it. The fact text is the clearest member
  * (the shortest with all the merged content). Facts with no content words (a bare "5796 Likes") stay, as numbers.
  */
-export function factsFrom(pack: Source[], names: string[] = [], max = 40): Fact[] {
+export function factsFrom(pack: Source[], names: string[] = [], max = 60): Fact[] {
   const out: Fact[] = [];
   for (const s of pack) for (const sent of sentencesOf(s.text)) {
     const st = uniq(contentStems(sent, names)); if (!st.length) continue;
@@ -178,7 +179,7 @@ export function planPrompt(targets: PlanTarget[], facts: Fact[], subject: { name
   const system = `You are the planning editor at PRmonster, a PR firm. Before anyone writes, you decide for each place below the ONE angle that suits that place's readers, and which facts go in which part. Writers then use only the facts you give each part.
 RULES
 - One angle per place: one sentence naming the story or benefit THIS place's readers care about (from "who reads it"), and "readers": who they are, in a few words. The angle comes from the facts; never invent an audience need, a problem, a result or a number the facts do not state.
-- lead_fact: the one fact id that opens the draft. Across the places below${prior.length ? " and the drafts already written" : ""}, use a different angle and, when the facts allow it, a different lead fact for each place.
+- lead_fact: the one fact id that opens the draft (the body's first fact; a subject line may preview it). Across the places below${prior.length ? " and the drafts already written" : ""}, use a different angle and, when the facts allow it, a different lead fact for each place.
 - Allocate fact ids to parts. Each fact at most ONCE per place (one part, one time). Each part keeps to its job. A subject line may preview the lead fact (the body then tells it once). Labels (name, category, contact) take no facts unless the part needs a link or email.
 - Facts that say nearly the same thing count as one: pick one of them, never both.
 - Fewer is better: give a part only the facts it needs (often one or two). Leave out facts that do not serve the angle.
@@ -210,10 +211,13 @@ export function checkPlan(raw: any, targets: PlanTarget[], facts: Fact[], prior:
     const parts = t.specs.map((s) => {
       const rp = (Array.isArray(r.parts) ? r.parts : []).find((p: any) => String(p?.key) === s.key);
       const fs: string[] = [];
-      for (const id of (rp?.facts ?? []).map(String)) { if (!byId.has(id) || sameAsUsed(id)) continue; used.push(id); fs.push(id); }
+      // A subject line is a headline: it previews a fact the body then tells once, so its facts do not use up the fact.
+      const head = s.kind === "subject";
+      for (const id of (rp?.facts ?? []).map(String)) { if (!byId.has(id) || (!head && sameAsUsed(id)) || fs.includes(id)) continue; if (!head) used.push(id); fs.push(id); }
       return { key: s.key, job: jobFor(s.key), facts: fs };
     });
     let lead = byId.has(String(r.lead_fact ?? "")) ? String(r.lead_fact) : null;
+    // The lead fact is told in the body (or the first prose part), even when the subject line previews it.
     if (lead && !used.includes(lead)) {
       const first = parts.find((p) => !["subject_line", "name", "category", "contact"].includes(p.key));
       if (first && !sameAsUsed(lead)) { first.facts.unshift(lead); used.push(lead); }
@@ -252,3 +256,41 @@ ${lines}
 /** Placeholder text for a gap, as the draft shows it. */
 export const gapPlaceholder = (g: Gap) => `[${g.need.replace(/^\[|\]$/g, "") || "add the missing detail"}]`;
 export function typeHasProse(t: PlaceType) { return t !== "program_application"; }
+
+// ---------------- wiring helpers (2026-11-28) ----------------
+/** What the writer is told when its draft repeats itself (the one retry the hard repeat check allows). */
+export function repeatNote(rs: Repeat[]): string {
+  return `problems (the draft repeats itself; a reader notices): \n${rs.map((r) => `- ${r.part}: "${r.text}" says again what ${r.earlier.part} already says ("${r.earlier.text}")${r.why === "same_fact" ? ` (same fact ${r.fact})` : ""}`).join("\n")}
+Say each fact once in the whole draft. Cut the later line, or give that part a different fact the plan allows, or make it shorter. A short part is fine; never pad. Submit the whole draft again.`;
+}
+/**
+ * The last repeat pass on a finished draft: every later sentence that repeats an earlier one is dropped, unless it is the
+ * only claim left in its part (then it stays and is reported in `left`).
+ */
+export function dropRepeats<D extends { parts: { key: string; segments: (SegLike & { sources: string[] })[] }[] }>(d: D, facts: Fact[], names: string[] = []) {
+  const rs = repeats(d, facts, names);
+  const dropped: Repeat[] = []; const left: Repeat[] = [];
+  const parts = d.parts.map((p) => {
+    const mine = rs.filter((r) => r.part === p.key);
+    if (!mine.length) return p;
+    const content = (i: number) => p.segments[i].kind === "claim"; // a part left with only a [placeholder] would read as empty
+    const idx = new Set(mine.map((r) => r.seg));
+    const keepsContent = p.segments.some((_, i) => !idx.has(i) && content(i));
+    if (!keepsContent) { left.push(...mine); return p; }
+    dropped.push(...mine);
+    return { ...p, segments: p.segments.filter((_, i) => !idx.has(i)) };
+  });
+  return { draft: { ...d, parts } as D, dropped, left };
+}
+/** Gap questions for the customer (the Interviewer's queue): plan gaps whose part kept its placeholder, plus any other placeholder. */
+export function gapQuestions(plan: PlacePlan | null | undefined, parts: { key: string; segments: { text: string; kind: string }[] }[], labels: Record<string, string> = {}): Gap[] {
+  const out: Gap[] = [];
+  for (const p of parts) for (const s of p.segments) {
+    if (s.kind !== "placeholder") continue;
+    const need = String(s.text).replace(/^\[|\]$/g, "").trim();
+    const g = plan?.gaps.find((x) => x.part === p.key && !out.includes(x));
+    if (g) out.push(g);
+    else out.push({ part: p.key, need, question: `${labels[p.key] ? `For "${labels[p.key]}": ` : ""}can you tell us ${need.replace(/^(add |the )/i, "").replace(/\.$/, "")}?` });
+  }
+  return out;
+}
