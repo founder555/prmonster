@@ -57,7 +57,8 @@ T.scans[1].id = "22222222-2222-4222-8222-222222222222"; T.outreach.filter((o) =>
 user = { id: "owner" };
 let r = await get("/brief"); assert.equal(r.status, 302); assert.equal(r.headers.get("location"), `/app/brief/${T.scans[0].id}`);
 r = await get(`/brief/${T.scans[0].id}`); assert.equal(r.status, 200); let h = await r.text();
-assert.ok(h.includes('window.__HIST=[{"v":1,"when":"25 Nov, 15:00"},{"v":2,"when":"26 Nov, 23:21"}]'), "versions in the owner's time zone");
+assert.ok(h.includes('{"v":1,"when":"25 Nov, 15:00","at":') && h.includes('{"v":2,"when":"26 Nov, 23:21","at":'), "versions in the owner's time zone (server fallback)");
+assert.ok(h.includes("Intl.DateTimeFormat") && h.includes("(window.__HIST||[])"), "versions re-rendered in the viewer's local time");
 assert.ok(!h.includes('class="steps"') && !h.includes("COVER + DOSSIER + PLACES_S + BUY"), "no step bar, no subscribe block");
 assert.equal((await get(`/brief/${T.scans[1].id}`)).status, 404, "not the owner");
 user = { id: "other" }; assert.equal((await get(`/brief/${T.scans[0].id}`)).status, 404, "not the owner");

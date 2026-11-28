@@ -23,6 +23,10 @@ const fmt = (iso: string, tz?: string | null) => {
   return s.replace(/^(\d+ \w+),? /, "$1, ");
 };
 
+// Version times in the viewer's own zone (same "26 Nov, 21:21" shape); the server's fmt stays as the fallback.
+export const LOCAL_WHEN = ";(function(h){try{var f=new Intl.DateTimeFormat(\"en-GB\",{day:\"numeric\",month:\"short\",hour:\"2-digit\",minute:\"2-digit\",hour12:false});" +
+  "h.forEach(function(x){var d=new Date(x.at);if(x.at&&!isNaN(d))x.when=f.format(d).replace(/^(\\d+ \\w+),? /,\"$1, \");});}catch(e){}})(window.__HIST||[])";
+
 export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: currentUser }) {
   const r = new Hono<{ Bindings: Env }>();
   r.use("*", async (c, next) => { if (c.env.APP_APPROVALS_ENABLED !== "true" || c.env.PITCH_DESK_ENABLED !== "true") return c.notFound(); await next(); });
@@ -44,8 +48,8 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const [s] = await db.select<Any>("scans", `id=eq.${id}&owner_user_id=eq.${u.id}&select=id,timezone`);
     if (!s) return c.notFound();
     const vs = await db.select<Any>("briefs", `scan_id=eq.${id}&select=version,created_at&order=version.asc&limit=100`);
-    const hist = vs.map((v) => ({ v: v.version, when: fmt(v.created_at, s.timezone) }));
-    return c.html(appBriefPage.replace("__APP_HIST__", () => inlineJson(hist)), 200, PRIV);
+    const hist = vs.map((v) => ({ v: v.version, when: fmt(v.created_at, s.timezone), at: v.created_at }));
+    return c.html(appBriefPage.replace("__APP_HIST__", () => inlineJson(hist) + LOCAL_WHEN), 200, PRIV);
   });
 
   r.get("/review", async (c) => {
