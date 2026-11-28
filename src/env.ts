@@ -32,6 +32,7 @@ export interface Env {
   BILLING_ENABLED?: string; STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string;
   // App approvals queue + stop switch routes (/api/app): off unless APP_APPROVALS_ENABLED="true" (var). Default off.
   APP_APPROVALS_ENABLED?: string;
+  PITCH_DESK_ENABLED?: string;        // Pitch Desk (drafts for approval; never sends). Default off; needs migration 25.
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

@@ -4,6 +4,7 @@ import { api } from "./routes/api";
 import { v3 } from "./routes/v3";
 import { billing } from "./routes/billing";
 import { appRoutes } from "./routes/app";
+import { pitches } from "./routes/pitches";
 import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
@@ -17,6 +18,7 @@ app.use("*", async (c, next) => {
 app.route("/api/v3", v3);
 app.route("/api/billing", billing);
 app.route("/api/app", appRoutes);
+app.route("/api/pitches", pitches);
 app.route("/api", api);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).

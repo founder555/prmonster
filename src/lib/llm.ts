@@ -7,7 +7,7 @@ export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto" | "
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 export interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ContentPart[] }
 export interface JsonRequest { alias: Alias; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; maxTokens?: number; neverDowngrade?: boolean; timeoutMs?: number }
-export interface LlmResult<T> { data: T; model: string | null; downgraded: boolean }
+export interface LlmResult<T> { data: T; model: string | null; downgraded: boolean; usage?: { prompt: number; completion: number } }
 export class LlmNotConfigured extends Error { constructor() { super("starouter_not_configured"); } }
 
 export interface Llm {
@@ -32,14 +32,15 @@ export class StaRouter implements Llm {
         }),
       });
       if (!r.ok) throw new Error(`starouter_${r.status}`);
-      const body = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: unknown };
-      if (this.meter) { const u = usageOf(body); await this.meter.tokens(u.prompt, u.completion); }
+      const body = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: unknown; model?: string };
+      const u = usageOf(body);
+      if (this.meter) await this.meter.tokens(u.prompt, u.completion);
       const content = body.choices?.[0]?.message?.content;
       if (!content) throw new Error("starouter_empty");
       // A model sometimes returns slightly broken JSON (an unterminated string, seen 2026-11-25 on the brief editor): jsonrepair
       // fixes syntax only; the caller still checks the fields it needs.
       let data: T; try { data = JSON.parse(content) as T; } catch (e) { try { data = JSON.parse(jsonrepair(content)) as T; console.error("llm_json_repaired", req.schemaName, String(e).slice(0, 120)); } catch { throw e; } }
-      return { data, model: r.headers.get("x-starouter-model"), downgraded: r.headers.get("x-starouter-downgraded") === "true" };
+      return { data, model: r.headers.get("x-starouter-model") ?? body.model ?? null, downgraded: r.headers.get("x-starouter-downgraded") === "true", usage: u };
     } finally { clearTimeout(t); }
   }
 }
