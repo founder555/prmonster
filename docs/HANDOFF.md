@@ -278,6 +278,8 @@ Non-secret vars: `SUPABASE_URL`, `STAROUTER_BASE_URL`.
 
 ## 9. What's live now
 
+- 2026-11-28 (Worker `95401a96`): app screens for signed-in owners at `/app/brief/:id` (scan id), `/app/brief` and `/app/review` (lab app1 design; only Brief and Review tabs active). Review reads the owner's Pitch Desk drafts; approve marks approved only (`/api/pitches/:id/approve`), nothing sends. Not linked from sign-in yet. Version times use `scans.timezone` (UTC when unset, as for Aloya).
+
 Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in drafting-only mode. Place Bank crons running (verify, missions, seed, harvest) inside their budgets. Billing in Stripe test mode with prices, portal and webhook configured. Production row counts at go-live: 95 scans, 72 briefs, 45 claimed scans, 0 outreach, 2 subscriptions (test).
 
 ## 10. Branches not merged and lab work
@@ -353,6 +355,8 @@ Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in 
 
 | Live version | Rolls back to | Change |
 |---|---|---|
+| `95401a96` | `72f38354` | App Brief + Review for owners (11-28) |
+| `72f38354` | `158e6112` | Brief embed fix (11-28) |
 | `158e6112` | `13a4c89d` | Go-live drafting-only (11-28) |
 | `13a4c89d` | `7a899d87` | Billing on, test mode (rolling back keeps secrets but `BILLING_ENABLED` would be false) |
 | `7a899d87` | `ce5c1aa4` | Stripe, flag off |
