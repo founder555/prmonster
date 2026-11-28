@@ -1,0 +1,480 @@
+{
+ "brief": [
+  "/app-brief",
+  []
+ ],
+ "brief-full": [
+  "/app-brief",
+  [
+   [
+    "wait",
+    1500
+   ],
+   [
+    "full"
+   ]
+  ]
+ ],
+ "brief-u2": [
+  "/app-brief?u=2",
+  [
+   [
+    "wait",
+    500
+   ]
+  ]
+ ],
+ "brief-u2-full": [
+  "/app-brief?u=2",
+  [
+   [
+    "wait",
+    1500
+   ],
+   [
+    "full"
+   ]
+  ]
+ ],
+ "brief-play": [
+  "/app-brief",
+  [
+   [
+    "click",
+    "#lnext"
+   ],
+   [
+    "wait",
+    2600
+   ],
+   [
+    "click",
+    "#lnext"
+   ],
+   [
+    "wait",
+    400
+   ],
+   [
+    "eval",
+    "scrollTo(0,0)"
+   ],
+   [
+    "wait",
+    2400
+   ]
+  ]
+ ],
+ "brief-hist": [
+  "/app-brief?u=3",
+  [
+   [
+    "click",
+    "#vhb"
+   ],
+   [
+    "wait",
+    400
+   ]
+  ]
+ ],
+ "brief-answer": [
+  "/app-brief",
+  [
+   [
+    "click",
+    ".qk .qi"
+   ],
+   [
+    "eval",
+    "document.querySelector('.qk .qi').value='About 1,200 riders planned trips in October 2026.'"
+   ],
+   [
+    "click",
+    ".qk .nx"
+   ],
+   [
+    "wait",
+    300
+   ],
+   [
+    "click",
+    ".qk .qsk"
+   ],
+   [
+    "click",
+    ".qk .qsk"
+   ],
+   [
+    "click",
+    ".qk .qsk"
+   ],
+   [
+    "wait",
+    6500
+   ],
+   [
+    "snap",
+    "running"
+   ],
+   [
+    "wait",
+    8000
+   ],
+   [
+    "eval",
+    "scrollTo(0,0)"
+   ],
+   [
+    "wait",
+    1500
+   ]
+  ]
+ ],
+ "r1": [
+  "/review-1",
+  []
+ ],
+ "r1-line": [
+  "/review-1?line=3",
+  [
+   [
+    "wait",
+    900
+   ]
+  ]
+ ],
+ "r1-tap": [
+  "/review-1?tap=2",
+  [
+   [
+    "wait",
+    700
+   ]
+  ]
+ ],
+ "r1-idea": [
+  "/review-1?skip=directory,pwa,journalist,podcast,showcase",
+  []
+ ],
+ "r1-approve": [
+  "/review-1",
+  [
+   [
+    "key",
+    "a"
+   ],
+   [
+    "wait",
+    400
+   ],
+   [
+    "snap",
+    "mid"
+   ],
+   [
+    "wait",
+    2200
+   ]
+  ]
+ ],
+ "r2": [
+  "/review-2",
+  []
+ ],
+ "r2-email": [
+  "/review-2?skip=directory,pwa",
+  []
+ ],
+ "r2-idea": [
+  "/review-2?skip=directory,pwa,journalist,podcast,showcase",
+  []
+ ],
+ "r2-seal": [
+  "/review-2",
+  [
+   [
+    "key",
+    "ArrowRight"
+   ],
+   [
+    "wait",
+    250
+   ],
+   [
+    "snap",
+    "a"
+   ],
+   [
+    "wait",
+    700
+   ],
+   [
+    "snap",
+    "b"
+   ],
+   [
+    "wait",
+    1800
+   ]
+  ]
+ ],
+ "r2-src": [
+  "/review-2?skip=directory,pwa",
+  [
+   [
+    "click",
+    ".mb .ln:not(.plain)"
+   ],
+   [
+    "wait",
+    1200
+   ]
+  ]
+ ],
+ "r3": [
+  "/review-3",
+  []
+ ],
+ "r3-pen": [
+  "/review-3?id=journalist",
+  []
+ ],
+ "r3-lock": [
+  "/review-3",
+  [
+   [
+    "key",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "snap",
+    "mid"
+   ],
+   [
+    "wait",
+    1800
+   ]
+  ]
+ ],
+ "r3-open": [
+  "/review-3?open=journalist",
+  [
+   [
+    "wait",
+    700
+   ]
+  ]
+ ],
+ "r3-full": [
+  "/review-3?id=program",
+  [
+   [
+    "full"
+   ]
+  ]
+ ],
+ "r2-seal-rm": [
+  "/review-2",
+  [
+   [
+    "key",
+    "ArrowRight"
+   ],
+   [
+    "wait",
+    600
+   ]
+  ]
+ ],
+ "r1-rm": [
+  "/review-1?line=2",
+  [
+   [
+    "key",
+    "a"
+   ],
+   [
+    "wait",
+    700
+   ]
+  ]
+ ],
+ "brief-app": [
+  "/app-brief",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "brief-v2": [
+  "/app-brief",
+  [
+   [
+    "wait",
+    1000
+   ]
+  ]
+ ],
+ "r1-v2": [
+  "/review-1",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "r2-v2": [
+  "/review-2",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "r3-v2": [
+  "/review-3",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "r1-src-v2": [
+  "/review-1?tap=2",
+  [
+   [
+    "wait",
+    1200
+   ]
+  ]
+ ],
+ "r2-land-v2": [
+  "/review-2",
+  [
+   [
+    "key",
+    "ArrowRight"
+   ],
+   [
+    "wait",
+    1750
+   ]
+  ]
+ ],
+ "r3-done-v2": [
+  "/review-3?skip=directory,pwa,journalist,podcast,showcase,program",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "r2-done-v2": [
+  "/review-2?skip=directory,pwa,journalist,podcast,showcase,program",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "rv-list": [
+  "/review",
+  []
+ ],
+ "rv-item": [
+  "/review?open=directory&tap=2",
+  [
+   [
+    "wait",
+    800
+   ]
+  ]
+ ],
+ "rv-fall": [
+  "/review?open=directory",
+  [
+   [
+    "click",
+    "#ok"
+   ],
+   [
+    "wait",
+    1650
+   ]
+  ]
+ ],
+ "rv": [
+  "/review?line=1",
+  [
+   [
+    "wait",
+    900
+   ]
+  ]
+ ],
+ "rv-done": [
+  "/review?skip=directory,pwa,journalist,podcast,showcase,program",
+  [
+   [
+    "wait",
+    400
+   ]
+  ]
+ ],
+ "rv-show": [
+  "/review?open=showcase",
+  [
+   [
+    "wait",
+    600
+   ]
+  ]
+ ],
+ "rv-afterfall": [
+  "/review?open=directory",
+  [
+   [
+    "click",
+    "#ok"
+   ],
+   [
+    "wait",
+    3200
+   ]
+  ]
+ ],
+ "rv-folder": [
+  "/review?skip=directory,pwa",
+  [
+   [
+    "click",
+    "#fold"
+   ],
+   [
+    "wait",
+    700
+   ]
+  ]
+ ],
+ "rv-open": [
+  "/review?open=journalist",
+  [
+   [
+    "wait",
+    600
+   ]
+  ]
+ ]
+}

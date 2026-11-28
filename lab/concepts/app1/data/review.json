@@ -1,0 +1,1072 @@
+{
+ "subject": {
+  "name": "Aloya CY",
+  "site": "aloya.cy",
+  "person": "Samuel Adu-Berekorang"
+ },
+ "items": [
+  {
+   "id": "directory",
+   "kind": "listing",
+   "type": "Directory listing",
+   "cta": "Approve listing",
+   "place": "Cyprus Tech Ecosystem Map",
+   "place_full": "Cyprus Tech Ecosystem Map (TechIsland & Dealroom)",
+   "url": "https://thetechisland.org/cyprus-tech-ecosystem",
+   "dom": "thetechisland.org",
+   "why": "TechIsland’s directory is the live database for Cyprus tech startups, AI products, and innovators.",
+   "how": "Use an @aloya.cy email to claim or add the Aloya profile. Tag it Mobility/Transport plus AI. Link to app.aloya.cy.",
+   "to": null,
+   "angle": "A Nicosia-built AI mobility product for Cyprus, now live and free for riders.",
+   "subject": null,
+   "parts": [
+    {
+     "key": "name",
+     "label": "Name",
+     "paras": [
+      [
+       {
+        "t": "Aloya CY",
+        "k": "c",
+        "refs": [
+         1,
+         2
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "tagline",
+     "label": "Tagline",
+     "paras": [
+      [
+       {
+        "t": "AI mobility software for Cyprus",
+        "k": "c",
+        "refs": [
+         1,
+         3
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "short_description",
+     "label": "Short description",
+     "paras": [
+      [
+       {
+        "t": "Find every bus, bike and scooter in Cyprus in one app.",
+        "k": "c",
+        "refs": [
+         4,
+         5,
+         3
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "long_description",
+     "label": "Long description",
+     "paras": [
+      [
+       {
+        "t": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app and site are designed and built.",
+        "k": "c",
+        "refs": [
+         2
+        ]
+       },
+       {
+        "t": "Aloya CY is a StaUniverse product.",
+        "k": "c",
+        "refs": [
+         2,
+         6
+        ]
+       },
+       {
+        "t": "The project was renamed in 2026.",
+        "k": "c",
+        "refs": [
+         7
+        ]
+       },
+       {
+        "t": "Native iOS and Android apps are on the way.",
+        "k": "c",
+        "refs": [
+         8
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "category",
+     "label": "Category",
+     "paras": [
+      [
+       {
+        "t": "Mobility/Transport, AI",
+        "k": "n",
+        "refs": []
+       }
+      ]
+     ]
+    },
+    {
+     "key": "contact",
+     "label": "Website and contact",
+     "paras": [
+      [
+       {
+        "t": "The rider app is live and free at app.aloya.cy.",
+        "k": "c",
+        "refs": [
+         9,
+         7,
+         8,
+         10
+        ]
+       },
+       {
+        "t": "Contact: samuel@aloya.cy.",
+        "k": "c",
+        "refs": [
+         6
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus."
+    },
+    {
+     "n": 2,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app and this site are designed and built. Aloya CY is a StaUniverse product."
+    },
+    {
+     "n": 3,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    },
+    {
+     "n": 4,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 5,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 6,
+     "own": false,
+     "label": "Legal notice",
+     "url": "https://aloya.cy/legal",
+     "dom": "aloya.cy/legal",
+     "quote": "aloya.cy is published by Aloya CY, Nicosia, Cyprus. Aloya CY is a StaUniverse product. Contact: samuel@aloya.cy."
+    },
+    {
+     "n": 7,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "2025, AURA CY: The project begins under its first name, AURA CY. 2026, Aloya CY: Renamed Aloya CY and built in Nicosia. Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 8,
+     "own": false,
+     "label": "Aloya, on the web today",
+     "url": "https://aloya.cy/download",
+     "dom": "aloya.cy/download",
+     "quote": "The full rider app runs in your browser at app.aloya.cy. Native iOS and Android apps are on the way."
+    },
+    {
+     "n": 9,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 10,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    }
+   ],
+   "checks": [],
+   "gaps": 0,
+   "checked": 10,
+   "drafted": "Sat 28 Nov",
+   "sim_send": true
+  },
+  {
+   "id": "pwa",
+   "kind": "form",
+   "type": "Listing form",
+   "cta": "Approve listing",
+   "place": "PWA Directory",
+   "place_full": "PWA Directory",
+   "url": "https://pwa.directory/submit",
+   "dom": "pwa.directory",
+   "why": "A directory of web apps you can install. Aloya runs in the browser, so it fits.",
+   "how": null,
+   "to": null,
+   "angle": null,
+   "subject": null,
+   "parts": [
+    {
+     "key": "website",
+     "label": "Website",
+     "paras": [
+      [
+       {
+        "t": "https://aloya.cy",
+        "k": "v",
+        "refs": [],
+        "src": "The link you scanned",
+        "src_url": "https://aloya.cy"
+       }
+      ]
+     ]
+    },
+    {
+     "key": "name",
+     "label": "Name",
+     "paras": [
+      [
+       {
+        "t": "Aloya CY",
+        "k": "v",
+        "refs": [],
+        "src": "Your brief",
+        "src_url": null
+       }
+      ]
+     ]
+    },
+    {
+     "key": "category",
+     "label": "Category",
+     "paras": [
+      [
+       {
+        "t": "Shopping & Travel",
+        "k": "v",
+        "refs": [],
+        "src": "Your brief, closest option on their list",
+        "src_url": null
+       }
+      ]
+     ]
+    },
+    {
+     "key": "email",
+     "label": "Email",
+     "paras": [
+      [
+       {
+        "t": "samuel@aloya.cy",
+        "k": "v",
+        "refs": [],
+        "src": "Your About page",
+        "src_url": "https://aloya.cy/about"
+       }
+      ]
+     ]
+    },
+    {
+     "key": "short_description",
+     "label": "Short description",
+     "paras": [
+      [
+       {
+        "t": "Find every bus, bike and scooter in Cyprus in one app.",
+        "k": "c",
+        "refs": [
+         2,
+         3,
+         1
+        ]
+       }
+      ]
+     ],
+     "reused": true
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    },
+    {
+     "n": 2,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 3,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    }
+   ],
+   "checks": [],
+   "gaps": 0,
+   "checked": null,
+   "drafted": "Fri 27 Nov",
+   "read_at": "Fri 27 Nov, 03:34",
+   "skipped": [
+    "Screenshot urls (one per line, hosted on your domain)",
+    "Anything else we should know",
+    "Reference channel"
+   ],
+   "paid": "The page offers a paid fast track, $19.99 once. We chose the free listing. Paying is only ever your call.",
+   "sim_send": true
+  },
+  {
+   "id": "journalist",
+   "kind": "email",
+   "type": "Email to a newsroom",
+   "cta": "Approve email",
+   "place": "in-cyprus",
+   "place_full": "in-cyprus (Philenews English)",
+   "url": "https://in-cyprus.philenews.com",
+   "dom": "in-cyprus.philenews.com",
+   "why": "Philenews' English edition, in-cyprus, often covers Cyprus bus routes and public transport fares. It also reports on park-and-ride plans and transit policy.",
+   "how": "Find the newsroom email on the in-cyprus contact page. Pitch a data-led local angle, such as bus coverage gaps, instead of a product launch.",
+   "to": "in-cyprus newsroom",
+   "angle": "Cyprus riders can now see every bus, bike and scooter on the island in one free web app built in Nicosia.",
+   "subject": {
+    "key": "subject_line",
+    "label": "Subject line",
+    "paras": [
+     [
+      {
+       "t": "Cyprus transit web app is live and free",
+       "k": "c",
+       "refs": [
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     ]
+    ]
+   },
+   "parts": [
+    {
+     "key": "body",
+     "label": "Email",
+     "paras": [
+      [
+       {
+        "t": "Hi,",
+        "k": "n",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "The rider app is live at app.aloya.cy and free for everyone.",
+        "k": "c",
+        "refs": [
+         1,
+         2,
+         3,
+         4
+        ]
+       },
+       {
+        "t": "It brings together every bus, bike and scooter in Cyprus into one app.",
+        "k": "c",
+        "refs": [
+         5,
+         6,
+         7
+        ]
+       },
+       {
+        "t": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app is designed and built.",
+        "k": "c",
+        "refs": [
+         8
+        ]
+       }
+      ],
+      [
+       {
+        "t": "local data angle, such as bus coverage gaps",
+        "k": "gap",
+        "q": "What figures can you share from the app, such as the routes or areas riders search most or where bus coverage is thin?",
+        "refs": []
+       },
+       {
+        "t": "Could I walk you through the route data?",
+        "k": "n",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "Thanks, Samuel Adu-Berekorang",
+        "k": "n",
+        "refs": []
+       }
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 2,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "2025, AURA CY: The project begins under its first name, AURA CY. 2026, Aloya CY: Renamed Aloya CY and built in Nicosia. Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 3,
+     "own": false,
+     "label": "Aloya, on the web today",
+     "url": "https://aloya.cy/download",
+     "dom": "aloya.cy/download",
+     "quote": "The full rider app runs in your browser at app.aloya.cy. Native iOS and Android apps are on the way."
+    },
+    {
+     "n": 4,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 5,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 6,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 7,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    },
+    {
+     "n": 8,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app and this site are designed and built. Aloya CY is a StaUniverse product."
+    }
+   ],
+   "checks": [
+    {
+     "part": "subject_line",
+     "was": "Cyprus transit web app is now live and free",
+     "why": "“now” implies a recent launch the quotes do not give",
+     "now": "Cyprus transit web app is live and free"
+    }
+   ],
+   "gaps": 1,
+   "checked": 7,
+   "drafted": "Sat 28 Nov",
+   "sim_send": true
+  },
+  {
+   "id": "program",
+   "kind": "application",
+   "type": "Application",
+   "cta": "Approve application",
+   "place": "IDEA Innovation Center",
+   "place_full": "IDEA Innovation Center, 12th Cycle",
+   "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/",
+   "dom": "ideacy.net",
+   "why": "Bank of Cyprus runs this startup incubator and accelerator. It offers early-stage Cypriot tech ventures like Aloya CY €20,000 in seed funding. It also offers 9 months of mentoring and workspace.",
+   "how": "Read IDEA’s rules before you apply. Check if a product under an existing parent company (StaUniverse) can apply. Then apply before 12 Feb 2027.",
+   "to": null,
+   "angle": "An early-stage Nicosia AI mobility venture with a live, free rider app seeking seed support to grow.",
+   "subject": null,
+   "parts": [
+    {
+     "key": "q1",
+     "label": "What does your company do, in one or two sentences?",
+     "paras": [
+      [
+       {
+        "t": "Aloya CY builds AI mobility software for Cyprus.",
+        "k": "c",
+        "refs": [
+         1,
+         2
+        ]
+       },
+       {
+        "t": "Its app aims to bring every bus, bike and scooter in Cyprus together in one place.",
+        "k": "c",
+        "refs": [
+         3,
+         4,
+         2
+        ]
+       },
+       {
+        "t": "eligibility as a StaUniverse product",
+        "k": "gap",
+        "q": "Is Aloya CY a separate company from StaUniverse, or a product within it?",
+        "refs": []
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q2",
+     "label": "What problem do you solve, and for whom?",
+     "paras": [
+      [
+       {
+        "t": "the problem solved and who has it",
+        "k": "gap",
+        "q": "What problem do riders in Cyprus face today that Aloya solves, and who feels it most?",
+        "refs": []
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "label": "Who is on the team?",
+     "paras": [
+      [
+       {
+        "t": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the software is designed and built.",
+        "k": "c",
+        "refs": [
+         5
+        ]
+       },
+       {
+        "t": "Samuel is a software engineer and founder at StaUniverse.",
+        "k": "c",
+        "refs": [
+         6
+        ]
+       },
+       {
+        "t": "other team members beyond Samuel",
+        "k": "gap",
+        "q": "Who else works on Aloya CY, and what does each person do?",
+        "refs": []
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q4",
+     "label": "What stage are you at, and what have you done so far?",
+     "paras": [
+      [
+       {
+        "t": "Work started in 2025 under the name AURA CY, before the project was renamed Aloya CY and built in Nicosia in 2026.",
+        "k": "c",
+        "refs": [
+         7
+        ]
+       },
+       {
+        "t": "The rider app is live at app.aloya.cy and is free for everyone.",
+        "k": "c",
+        "refs": [
+         8,
+         7,
+         9,
+         10
+        ]
+       },
+       {
+        "t": "Native iOS and Android apps are on the way.",
+        "k": "c",
+        "refs": [
+         9
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q5",
+     "label": "Why do you want to join this program?",
+     "paras": [
+      [
+       {
+        "t": "what the program would change",
+        "k": "gap",
+        "q": "What would IDEA’s funding, mentoring and workspace let you do in the next nine months that you can’t do now?",
+        "refs": []
+       }
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus."
+    },
+    {
+     "n": 2,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    },
+    {
+     "n": 3,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 4,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 5,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app and this site are designed and built. Aloya CY is a StaUniverse product."
+    },
+    {
+     "n": 6,
+     "own": false,
+     "label": "Samuel Adu, Software Developer | AI | Web3 | Technical Support | Vuneli",
+     "url": "https://cy.linkedin.com/in/samueladuberekorangx",
+     "dom": "cy.linkedin.com/in/samueladuberekorangx",
+     "quote": "Samuel Adu Founder at StaUniverse, Building Foundational Platforms in AI, Web3 & SaaS, Software Engineer, Technical Support Nicosia, Cyprus (CY) 500 connections, 538 followers"
+    },
+    {
+     "n": 7,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "2025, AURA CY: The project begins under its first name, AURA CY. 2026, Aloya CY: Renamed Aloya CY and built in Nicosia. Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 8,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 9,
+     "own": false,
+     "label": "Aloya, on the web today",
+     "url": "https://aloya.cy/download",
+     "dom": "aloya.cy/download",
+     "quote": "The full rider app runs in your browser at app.aloya.cy. Native iOS and Android apps are on the way."
+    },
+    {
+     "n": 10,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    }
+   ],
+   "checks": [
+    {
+     "part": "q1",
+     "was": "The app combines every bus, bike and scooter in Cyprus at aloya.cy.",
+     "why": "drops the 'starts with' hedge; the app lives at app.aloya.cy, not aloya.cy",
+     "now": "Its app aims to bring every bus, bike and scooter in Cyprus together in one place."
+    }
+   ],
+   "gaps": 4,
+   "checked": 7,
+   "drafted": "Sat 28 Nov",
+   "sim_send": true
+  },
+  {
+   "id": "podcast",
+   "kind": "email",
+   "type": "Guest request",
+   "cta": "Approve request",
+   "place": "Made in Cyprus Podcast",
+   "place_full": "Made In Cyprus Podcast",
+   "url": "https://podcasts.apple.com/gb/podcast/made-in-cyprus-big-biz-stories-from-a-tiny-island/id1736452132",
+   "dom": "podcasts.apple.com",
+   "why": "This active podcast is in English. It focuses on Cypriot founders, builders and people with new ideas who solve problems on the island.",
+   "how": "Send [podcast host] at Factory 39 a short note about your founder story. Tell him why one person is building a Cyprus-wide bus, bike, and scooter planner.",
+   "to": "[podcast host], Made in Cyprus Podcast",
+   "angle": "A Nicosia founder building one planner for every bus, bike and scooter across Cyprus.",
+   "subject": {
+    "key": "subject_line",
+    "label": "Subject line",
+    "paras": [
+     [
+      {
+       "t": "The Nicosia founder building a transport app",
+       "k": "c",
+       "refs": [
+        1
+       ]
+      }
+     ]
+    ]
+   },
+   "parts": [
+    {
+     "key": "body",
+     "label": "Guest request",
+     "paras": [
+      [
+       {
+        "t": "Hi Martin,",
+        "k": "n",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "The project began in 2025 under the name AURA CY.",
+        "k": "c",
+        "refs": [
+         2
+        ]
+       },
+       {
+        "t": "I lead Aloya CY from Nicosia, where we design and build the app.",
+        "k": "c",
+        "refs": [
+         1
+        ]
+       },
+       {
+        "t": "the founder's personal reason for building it",
+        "k": "gap",
+        "q": "Why did you personally decide to build a Cyprus-wide bus, bike and scooter planner?",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "Our goal is to bring every bus, bike and scooter in Cyprus into one app.",
+        "k": "c",
+        "refs": [
+         3,
+         4,
+         5
+        ]
+       },
+       {
+        "t": "Could we record an episode about building mobility tools on the island?",
+        "k": "n",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "Best,",
+        "k": "n",
+        "refs": []
+       }
+      ],
+      [
+       {
+        "t": "Samuel Adu-Berekorang",
+        "k": "n",
+        "refs": []
+       }
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app and this site are designed and built. Aloya CY is a StaUniverse product."
+    },
+    {
+     "n": 2,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "2025, AURA CY: The project begins under its first name, AURA CY. 2026, Aloya CY: Renamed Aloya CY and built in Nicosia. Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 3,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 4,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 5,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    }
+   ],
+   "checks": [],
+   "gaps": 1,
+   "checked": 8,
+   "drafted": "Sat 28 Nov",
+   "sim_send": true
+  },
+  {
+   "id": "showcase",
+   "kind": "listing",
+   "type": "Showcase listing",
+   "cta": "Approve listing",
+   "place": "software.gallery",
+   "place_full": "software.gallery",
+   "url": "https://software.gallery/submit",
+   "dom": "software.gallery",
+   "why": null,
+   "how": "Submit via the submission form at https://software.gallery/submit; paste an App Store or website link, check the filled-in details, and confirm your email. Cost: Free",
+   "to": null,
+   "angle": "One app for every bus, bike and scooter in Cyprus, usable now in the browser.",
+   "subject": null,
+   "parts": [
+    {
+     "key": "name",
+     "label": "Name",
+     "paras": [
+      [
+       {
+        "t": "Aloya",
+        "k": "c",
+        "refs": [
+         1
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "tagline",
+     "label": "Tagline",
+     "paras": [
+      [
+       {
+        "t": "Every bus, bike and scooter in Cyprus in one app",
+        "k": "c",
+        "refs": [
+         2,
+         1,
+         3
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "description",
+     "label": "Description",
+     "paras": [
+      [
+       {
+        "t": "The full rider app runs in your browser at app.aloya.cy, free for everyone.",
+        "k": "c",
+        "refs": [
+         4,
+         5,
+         6,
+         7
+        ]
+       },
+       {
+        "t": "Native iOS and Android apps are on the way.",
+        "k": "c",
+        "refs": [
+         6
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "maker_comment",
+     "label": "Maker’s first comment",
+     "paras": [
+      [
+       {
+        "t": "the moment or frustration that led to building it",
+        "k": "gap",
+        "q": "What moment or frustration getting around Cyprus made you decide to build Aloya?",
+        "refs": []
+       },
+       {
+        "t": "What should we improve first?",
+        "k": "n",
+        "refs": []
+       }
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "own": false,
+     "label": "StaUniverse",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Aloya: Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 2,
+     "own": true,
+     "label": "Your words",
+     "url": "https://stauniverse.tech/",
+     "dom": "stauniverse.tech",
+     "quote": "Every bus, bike and scooter in Cyprus, in one app."
+    },
+    {
+     "n": 3,
+     "own": false,
+     "label": "Cyprus, moving smarter",
+     "url": "https://aloya.cy",
+     "dom": "aloya.cy",
+     "quote": "Aloya CY builds AI mobility software for Cyprus. It starts with one app for every bus, bike, scooter and taxi."
+    },
+    {
+     "n": 4,
+     "own": true,
+     "label": "Your words",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 5,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "2025, AURA CY: The project begins under its first name, AURA CY. 2026, Aloya CY: Renamed Aloya CY and built in Nicosia. Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    },
+    {
+     "n": 6,
+     "own": false,
+     "label": "Aloya, on the web today",
+     "url": "https://aloya.cy/download",
+     "dom": "aloya.cy/download",
+     "quote": "The full rider app runs in your browser at app.aloya.cy. Native iOS and Android apps are on the way."
+    },
+    {
+     "n": 7,
+     "own": false,
+     "label": "Aloya, made in Nicosia",
+     "url": "https://aloya.cy/about",
+     "dom": "aloya.cy/about",
+     "quote": "Live on the web: The rider app is live at app.aloya.cy, free for everyone."
+    }
+   ],
+   "checks": [],
+   "gaps": 1,
+   "checked": 5,
+   "drafted": "Sat 28 Nov",
+   "sim_send": true
+  }
+ ]
+}
