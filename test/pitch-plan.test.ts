@@ -47,7 +47,7 @@ const cp2 = checkPlan(raw, [{ place, specs }], facts, [{ place: "Other", angle: 
 assert.ok(cp2.warnings.some((w) => /same lead fact/.test(w)) && cp2.warnings.some((w) => /angle close/.test(w)), "same angle or lead as an earlier draft is reported");
 const pp = planPrompt([{ place, specs }], facts, { name: "Crumb" }, [{ place: "Other", angle: "A", lead: null }]);
 assert.match(pp.system, /One angle per place/); assert.match(pp.user, /DRAFTS ALREADY WRITTEN/); assert.match(pp.system, /Each fact at most ONCE/);
-const pb = planBlock(pl, facts); assert.match(pb, /ANGLE: Bread before work/); assert.match(pb, /GAP: write one \[placeholder\]/); assert.match(pb, /ceilings, not targets/);
+const pb = planBlock(pl, facts); assert.match(pb, /ANGLE: Bread before work/); assert.match(pb, /GAP \(one customer result\): write this placeholder exactly "\[How many homes did you deliver to last month\?\]"/); assert.match(pb, /ceilings, not targets/);
 
 // ---------- prompts: plan + sense check, made-up examples only ----------
 assert.match(SENSE_RULES, /No circular sentence/); assert.match(SENSE_RULES, /No restating/); assert.match(SENSE_RULES, /at most 10 words/);
@@ -77,7 +77,7 @@ const rep: DraftIn = { parts: [
   { key: "name", segments: [seg("Crumb", "claim", ["E1"])] },
   { key: "tagline", segments: [seg("Bread at your door before 7am", "claim", ["V1"])] },
   { key: "short_description", segments: [seg("Crumb bakes overnight and delivers before 7am across Leeds.", "claim", ["E1"]), seg("Get fresh bread at your door before 7am.", "claim", ["V1"])] },
-  { key: "long_description", segments: [seg("Every night Crumb bakes and then delivers across Leeds before 7am.", "claim", ["E1"]), seg("[one customer result]", "placeholder")] },
+  { key: "long_description", segments: [seg("Every night Crumb bakes and then delivers across Leeds before 7am.", "claim", ["E1"]), seg("[How many homes did you deliver to last month?]", "placeholder")] },
   { key: "category", segments: [seg("Food", "claim", ["E1"])] },
 ] };
 const rs = repeats(rep, facts, names);
@@ -129,7 +129,7 @@ const clean: DraftIn = { parts: [
   { key: "name", segments: [seg("Crumb", "claim", ["E1"])] },
   { key: "tagline", segments: [seg("Bread at your door before 7am", "claim", ["V1"])] },
   { key: "short_description", segments: [seg("Your first month of delivery is free.", "claim", ["E2"])] },
-  { key: "long_description", segments: [seg("Ana Peeters, a night-shift nurse, founded Crumb in 2025.", "claim", ["E3"]), seg("[one customer result]", "placeholder")] },
+  { key: "long_description", segments: [seg("Ana Peeters, a night-shift nurse, founded Crumb in 2025.", "claim", ["E3"]), seg("[How many homes did you deliver to last month?]", "placeholder")] },
   { key: "category", segments: [seg("Food", "claim", ["E1"])] },
 ] };
 const reset = () => { bodies.length = 0; w = 0; };

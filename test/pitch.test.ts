@@ -66,8 +66,8 @@ const seg = (text: string, kind: any = "claim", sources: string[] = []) => ({ te
 const body = (segs: any[]): DraftIn => ({ parts: [{ key: "subject_line", segments: [seg("Cyprus gets one free rider app", "claim", ["V1", "V2"])] }, { key: "body", segments: segs }] });
 const good = body([seg("Hello Cyprus Mail,", "connective"), seg("\\n", "connective"),
   seg("The rider app is live at app.aloya.cy, free for everyone.", "claim", ["V2"]), seg("Every bus, bike and scooter in Cyprus, in one app.", "claim", ["V1"]),
-  seg("Samuel Adu-Berekorang leads Aloya CY from Nicosia, where the app is designed and built.", "claim", ["E1"]), seg("The project began in 2025 as AURA CY.", "claim", ["E2"]),
-  seg("[one measured result: riders per month]", "placeholder"), seg("\\n", "connective"), seg("Would a short call help?", "connective"), seg("Best, Samuel Adu-Berekorang", "connective")]);
+  seg("I lead Aloya CY from Nicosia, where the app is designed and built.", "claim", ["E1"]), seg("The project began in 2025 as AURA CY.", "claim", ["E2"]),
+  seg("[How many riders use it each month?]", "placeholder"), seg("\\n", "connective"), seg("Would a short call help?", "connective"), seg("Best, Samuel Adu-Berekorang", "connective")]);
 const hard = (d: DraftIn) => guardDraft(d, g).filter((p) => p.hard);
 assert.deepEqual(hard(good), [], JSON.stringify(hard(good)));
 const one = (s: any) => hard(body([s])).map((p) => p.reason).join(" | ");
@@ -84,7 +84,7 @@ assert.match(one(seg("The rider app is live at app.aloya.cy, free for everyone, 
 assert.match(one(seg("We help 500 riders.", "connective")), /connective line may not carry numbers/);
 assert.match(one(seg("We solve this for riders across Cyprus.", "connective")), /states something about the customer/);
 assert.match(one(seg("He leads Aloya CY from Nicosia.", "claim", ["E1"])), /gendered pronoun/);
-assert.match(one(seg("the riders' numbers", "placeholder")), /placeholder must be one \[bracketed note\]/);
+assert.match(one(seg("the riders' numbers", "placeholder")), /placeholder must be one \[bracketed question\]/);
 assert.ok(guardDraft({ parts: [] }, g).some((p) => p.hard && /missing part/.test(p.reason)));
 assert.ok(guardDraft(body([...good.parts[1].segments, seg("Riders love it \u2014 truly.", "claim", ["V1"])]), g).some((p) => /dash/.test(p.reason)), "dash flagged");
 // A fact only in our summary ("founded") has no number, name or link to catch: the claim check judges its meaning; the pack never carries the summary.

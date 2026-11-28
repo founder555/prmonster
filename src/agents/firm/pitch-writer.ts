@@ -10,6 +10,7 @@ import { AGENTS } from "./catalog";
 import { applyClaimCheck, CLAIM_SCHEMA, claimCheckPrompt, copyDeskPrompt, DRAFT_SCHEMA, editorRead, guardDraft, isBreak, partsFor, partText, render, salvage, writerPrompt,
   type ClaimVerdict, type DraftIn, type GuardCtx, type OtherDraft, type PartSpec, type Place, type Problem, type Rendered, type Source } from "./pitch-desk";
 import { firstSentence, sameShape, templatePhrases } from "./copy-style";
+import { normalizeDraft, outletLanguage, type OutletLanguage } from "./pitch-sense";
 import { checkPlan, dropRepeats, factsFrom, gapQuestions, PLAN_SCHEMA, planBlock, planPrompt, repeatNote, repeats, type Fact, type Gap, type PlacePlan, type PlanTarget, type PriorAngle, type Repeat } from "./pitch-plan";
 
 /**
@@ -49,6 +50,8 @@ export interface WriterResult {
   writer?: Rendered;
   /** The angle plan this draft followed, and the facts it was allocated from. */
   plan?: PlacePlan | null; facts?: { id: string; text: string; refs: string[] }[];
+  /** The language the draft is written in (v6): the outlet's publishing language when known, else English (null). */
+  language?: OutletLanguage | null;
   /** Tokens and the model StaRouter routed to, per stage (for cost comparisons). */
   usage?: { stage: string; model: string | null; prompt: number; completion: number }[];
 }
@@ -83,7 +86,8 @@ export async function planPitches(targets: PlanTarget[], pack: Source[], subject
 export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step: any): Promise<WriterResult> {
   const specs = partsFor(input.place.type, input.place.questions);
   const subjectNames = [input.subject.name, input.subject.lead ?? ""].filter(Boolean);
-  const gctx = { pack: input.pack, place: input.place, subjectNames, specs };
+  const language = outletLanguage(input.place, input.pack);
+  const gctx: GuardCtx = { pack: input.pack, place: input.place, subjectNames, specs };
   const meter = new LlmMeter(db, input.scanId, "compose");
   const llm = new StaRouter(env.STAROUTER_API_KEY ?? "", env.STAROUTER_BASE_URL || undefined, 120_000, meter);
   const usage: NonNullable<WriterResult["usage"]> = [];
@@ -101,13 +105,16 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
     plan = pl.plans[0]; facts = pl.facts; planWarnings = pl.warnings; planError = pl.error;
   }
   if (!facts.length) facts = factsFrom(input.pack, subjectNames);
+  // v6 sense rules on every check from here (first person, trivia opener, exact name, placeholder questions, language).
+  gctx.sense = { type: input.place.type, name: input.subject.name, lead: input.subject.lead ?? null, angle: plan?.angle ?? null, language };
+  const norm = (d: DraftIn) => normalizeDraft(d, { name: input.subject.name, lead: input.subject.lead ?? null, type: input.place.type });
 
   const submit = createTool({
     name: "submit_draft", description: "Submit the whole draft. Returns 'accepted' or the problems to fix.", parameters: SUBMIT,
     handler: async (args: any, { network }: Tool.Options<WriterState>) => {
       const st = network!.state.data;
       if (args && typeof args === "object" && "__parse_error" in args) return "error: your submit_draft call arrived cut off. Call it again with the whole draft.";
-      const d = asDraft(args);
+      const d = norm(asDraft(args));
       const problems = guardDraft(d, gctx);
       st.last = d; st.problems = problems;
       // Hard (fact) problems go back; style is the Copy Desk's job after the writer, so it never costs a writer turn.
@@ -122,7 +129,7 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
     },
   });
 
-  const system = writerPrompt(input.place, input.subject, input.pack, specs, input.today, input.others ?? [], planBlock(plan, facts));
+  const system = writerPrompt(input.place, input.subject, input.pack, specs, input.today, input.others ?? [], planBlock(plan, facts), language);
   const lifecycle: any = {
     onStart: async ({ network, prompt, history }: any) => {
       infer++;
@@ -143,31 +150,33 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
   const st: WriterState = (run?.state ?? network.state).data;
   try { await step.run("pitch-llm-tokens", () => meter.tokens(st.tokens.p, st.tokens.c)); } catch { /* metering is best effort */ }
   const base = { turns: Math.max(st.turns, infer), llm_calls: planCalls + infer - (st.capped ? 1 : 0), tokens: st.tokens };
-  const planOut = { plan, facts: facts.map((f) => ({ id: f.id, text: f.text, refs: f.refs })), usage };
+  const planOut = { plan, facts: facts.map((f) => ({ id: f.id, text: f.text, refs: f.refs })), usage, language };
   let writerDraft: DraftIn | null = st.draft; let dropped: { part: string; text: string; reason: string }[] = [];
   if (!writerDraft) {
     if (!st.last) return { ok: false, reason: st.capped ? `llm_capped:${st.capped}` : "no_draft", ...base, ...planOut, guard: { passed: false, dropped: [], warnings: [] } };
     const kept = salvage(st.last, st.problems, specs);
     if (!kept) return { ok: false, reason: "guard_rejected", ...base, ...planOut, guard: { passed: false, dropped: [], warnings: st.problems.map((p) => `${p.part}: ${p.reason}`) } };
     // Re-check the kept draft: only soft (style) problems may remain.
-    const left = guardDraft(kept.draft, gctx).filter((p) => p.hard);
+    // A whole-part sense note (the email never names the product, the wrong language) is reported, not fatal, once turns run out.
+    const left = guardDraft(kept.draft, gctx).filter((p) => p.hard && !(p.seg < 0 && p.reason.startsWith("sense:")));
     if (left.length) return { ok: false, reason: "guard_rejected", ...base, ...planOut, guard: { passed: false, dropped: kept.dropped, warnings: left.map((p) => `${p.part}: ${p.reason}`) } };
     writerDraft = kept.draft; dropped = kept.dropped;
   }
   const atWriter = repeats(writerDraft, facts, subjectNames).length;
   const post = input.writerOnly ? { draft: writerDraft, copy: { ran: false, kept_writer: [] as string[], reasons: [] as string[], repeat_reverted: [] as string[] }, claim: { ran: false, checked: 0, flagged: [] as { part: string; text: string; problem: string; action: string; fix?: string }[] } }
-    : await polish(writerDraft, input, gctx, specs, meter, env, step, base, { plan, facts, usage, llm });
+    : await polish(writerDraft, input, gctx, specs, meter, env, step, base, { plan, facts, usage, llm, language, norm });
   // 3. The last repeat pass: later repeats left after the Copy Desk and the claim fixes are dropped (never a part's only line).
   const dr = dropRepeats(post.draft, facts, subjectNames);
-  const final = dr.draft;
-  const warnings = guardDraft(final, gctx).filter((p) => !p.hard).map((p) => `${p.part}: ${p.reason}`);
+  const final = norm(dr.draft);
+  const warnings = guardDraft(final, gctx).filter((p) => !p.hard || p.reason.startsWith("sense:")).map((p) => `${p.part}: ${p.reason}`);
   const rendered = render(final, specs, input.pack);
   const editor = editorRead(rendered, input.others ?? [], subjectNames, input.place.type);
   warnings.push(...editor.template.map((t) => `editor: template phrase ${t}`), ...editor.same_opening.map((p) => `editor: opens like the draft for ${p}`), ...editor.same_subject.map((p) => `editor: subject line like the draft for ${p}`),
     ...dr.left.map((r) => `repeat left: ${r.part} "${r.text}" repeats ${r.earlier.part}`), ...planWarnings.map((w) => `plan: ${w}`));
   const questions = gapQuestions(plan, final.parts, Object.fromEntries(specs.map((x) => [x.key, x.label])));
   return { ok: true, rendered, writer: render(writerDraft, specs, input.pack), ...base, ...planOut,
-    guard: { passed: dropped.length === 0 && !post.claim.flagged.some((f) => f.action === "dropped") && !dr.left.length,
+    // A line cut for being off its field's job is the fix working, not a failed check.
+    guard: { passed: dropped.length === 0 && !post.claim.flagged.some((f) => f.action === "dropped" && !/^off the field's job/.test(f.problem)) && !dr.left.length,
       dropped: [...dropped, ...post.claim.flagged.filter((f) => f.action === "dropped").map((f) => ({ part: f.part, text: f.text, reason: `claim check: ${f.problem}` })), ...dr.dropped.map((r) => ({ part: r.part, text: r.text, reason: `repeats ${r.earlier.part}: "${r.earlier.text}"` }))],
       warnings, copy_desk: post.copy, claim_check: post.claim, editor,
       repeats: { writer_retry: st.repeatSent, at_writer: atWriter, dropped: dr.dropped, left: dr.left, copy_desk_reverted: post.copy.repeat_reverted },
@@ -195,17 +204,18 @@ export function worseRead(key: string, c: { segments: { text: string }[] }, w: {
  * check keeps the draft that passed the hard checks and says so in guard.claim_check.error.
  */
 export async function polish(writerDraft: DraftIn, input: WriterInput, gctx: GuardCtx, specs: PartSpec[], meter: LlmMeter, env: Env, step: any, base: { llm_calls: number; tokens: { p: number; c: number } },
-  ctx: { plan?: PlacePlan | null; facts?: Fact[]; usage?: WriterResult["usage"]; llm?: StaRouter } = {}) {
+  ctx: { plan?: PlacePlan | null; facts?: Fact[]; usage?: WriterResult["usage"]; llm?: StaRouter; language?: OutletLanguage | null; norm?: (d: DraftIn) => DraftIn } = {}) {
+  const norm = ctx.norm ?? ((d: DraftIn) => d);
   const llm = ctx.llm ?? new StaRouter(env.STAROUTER_API_KEY ?? "", env.STAROUTER_BASE_URL || undefined, 120_000, meter);
   const facts = ctx.facts ?? []; const names = gctx.subjectNames;
   const copy: { ran: boolean; kept_writer: string[]; reasons: string[]; repeat_reverted: string[]; error?: string } = { ran: false, kept_writer: [], reasons: [], repeat_reverted: [] };
   let draft = writerDraft;
   try {
-    const pr = copyDeskPrompt(input.place, input.subject, writerDraft, specs, input.pack, input.others ?? [], planBlock(ctx.plan, facts));
+    const pr = copyDeskPrompt(input.place, input.subject, writerDraft, specs, input.pack, input.others ?? [], planBlock(ctx.plan, facts), ctx.language ?? null);
     const r: any = await step.run("pitch-copy-desk", () => llm.json<DraftIn>({ alias: AGENTS.copy_desk.alias, schemaName: "pitch_copy_desk", schema: DRAFT_SCHEMA as any, maxTokens: 6000, timeoutMs: 120_000,
       messages: [{ role: "system", content: pr.system }, { role: "user", content: pr.user }] }));
     base.llm_calls++; ctx.usage?.push({ stage: "copy_desk", model: r?.model ?? null, prompt: r?.usage?.prompt ?? 0, completion: r?.usage?.completion ?? 0 });
-    const rewrite = asDraft(r?.data);
+    const rewrite = norm(asDraft(r?.data));
     const probs = guardDraft(rewrite, gctx).filter((p) => p.hard);
     // Per part: the rewrite when it passes the hard checks and the editor's read (no template phrase or same-shape opening
     // the writer's version did not have), else the writer's version of that part.
@@ -228,7 +238,7 @@ export async function polish(writerDraft: DraftIn, input: WriterInput, gctx: Gua
   } catch (e) { copy.error = String((e as Error)?.message ?? e).slice(0, 160); }
   const claim: { ran: boolean; checked: number; flagged: { part: string; text: string; problem: string; action: string; fix?: string }[]; error?: string } = { ran: false, checked: 0, flagged: [] };
   try {
-    const pr = claimCheckPrompt(draft, input.pack, input.place);
+    const pr = claimCheckPrompt(draft, input.pack, input.place, { specs, angle: ctx.plan?.angle ?? null, language: ctx.language ?? null });
     const r: any = await step.run("pitch-claim-check", () => llm.json<{ items: ClaimVerdict[] }>({ alias: "smart", schemaName: "pitch_claim_check", schema: CLAIM_SCHEMA as any, maxTokens: 3000, timeoutMs: 120_000,
       messages: [{ role: "system", content: pr.system }, { role: "user", content: pr.user }] }));
     base.llm_calls++; ctx.usage?.push({ stage: "claim_check", model: r?.model ?? null, prompt: r?.usage?.prompt ?? 0, completion: r?.usage?.completion ?? 0 });

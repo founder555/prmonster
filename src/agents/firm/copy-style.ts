@@ -81,7 +81,7 @@ export const PITCH_CRAFT: Record<"journalist_email" | "directory_listing" | "saa
 };
 
 /** One language per draft (2026-11-27): an editor notices a pitch that switches language mid-sentence. */
-export const LANGUAGE_RULE = `LANGUAGE: write the whole draft in one language, greeting and sign-off included. Use English unless our notes on the place (WHY IT FITS, HOW TO GET IN) say it publishes in another language and the sources include text in that language; then write all of it in that language, translating common terms too ("fair use rules", not the English phrase). Never mix two languages in one draft. Names of people, products, places and outlets keep the exact form a source uses.`;
+export const LANGUAGE_RULE = `LANGUAGE: write the whole draft in one language, greeting and sign-off included. Use the language named in LANGUAGE FOR THIS DRAFT (the outlet's publishing language when we know it, else English), translating common terms too ("fair use rules", not the English phrase). Never mix two languages in one draft. Names of people, products, places and outlets keep the exact form a source uses.`;
 
 /**
  * Template phrases (2026-11-27): the openers, pleasantries and hype words that make a pitch read like a mail merge. An editor

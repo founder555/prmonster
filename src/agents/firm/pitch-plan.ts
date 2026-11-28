@@ -1,5 +1,6 @@
 import { distance } from "fastest-levenshtein";
 import type { PartSpec, Place, PlaceType, Source } from "./pitch-desk";
+import { angleIsHistory, isTrivia, placeholderQuestion } from "./pitch-sense";
 
 /**
  * Pitch Desk angle planner and repetition check (2026-11-27, after Sam's read of v4: "Most are just repetitions that
@@ -183,7 +184,8 @@ RULES
 - Allocate fact ids to parts. Each fact at most ONCE per place (one part, one time). Each part keeps to its job. A subject line may preview the lead fact (the body then tells it once). Labels (name, category, contact) take no facts unless the part needs a link or email.
 - Facts that say nearly the same thing count as one: pick one of them, never both.
 - Fewer is better: give a part only the facts it needs (often one or two). Leave out facts that do not serve the angle.
-- When a part's job needs information the facts lack (a result, a reason, a team member, why this program), give that part no padding facts; add a gap: what is missing in a few words, and one plain question the customer can answer (it goes to them before the draft is final). Never fill a gap with a fact already used in another part.
+- Never lead with trivia: a rename, a former name or a founding date is background, never the lead_fact, unless the angle is that story. Leave out facts that are true but off the place's subject (a personal holiday in a business pitch) unless the angle is about them.
+- When a part's job needs information the facts lack (a result, a reason, a team member, why this program), give that part no padding facts; add a gap: what is missing in a few words, and one plain question the customer can answer (the draft shows that question as its placeholder). Never give a part both a fact and a gap for the same thing (it goes to them before the draft is final). Never fill a gap with a fact already used in another part.
 - Example of the craft (a made-up bakery; never reuse its facts): facts F1 "bakes overnight and delivers before 7am", F2 "based in Leeds", F3 "free delivery for the first month", F4 "founded by two night-shift nurses". For a local news desk: angle "shift workers in Leeds get bread before they leave", lead F1; body F1, F2. For a directory: tagline F1; short_description F3; long_description F4, F2. For a startup program: Why join gets a gap ("what the program would change", question "What would this program let you do in the next six months that you can't do now?").
 Return one entry per place, in order, with "place" set to the place name exactly as given.`;
   const user = `CUSTOMER: ${subject.name}${subject.lead ? ` (led by ${subject.lead})` : ""}
@@ -217,6 +219,17 @@ export function checkPlan(raw: any, targets: PlanTarget[], facts: Fact[], prior:
       return { key: s.key, job: jobFor(s.key), facts: fs };
     });
     let lead = byId.has(String(r.lead_fact ?? "")) ? String(r.lead_fact) : null;
+    // v6: trivia (a rename, a founding date) never leads unless the angle is that story; it moves to the end of its part.
+    const history = angleIsHistory(String(r.angle ?? ""));
+    if (!history) {
+      for (const p of parts) if (p.key !== "subject_line") p.facts.sort((a, b) => Number(isTrivia(byId.get(a)!.text)) - Number(isTrivia(byId.get(b)!.text)));
+      if (lead && isTrivia(byId.get(lead)!.text)) {
+        const first = parts.find((p) => !["subject_line", "name", "category", "contact"].includes(p.key));
+        const alt = first?.facts.find((id) => !isTrivia(byId.get(id)!.text)) ?? null;
+        warnings.push(`${t.place.name}: lead fact ${lead} is trivia (a rename or a date)${alt ? `; led with ${alt} instead` : "; no lead"}`);
+        lead = alt;
+      }
+    }
     // The lead fact is told in the body (or the first prose part), even when the subject line previews it.
     if (lead && !used.includes(lead)) {
       const first = parts.find((p) => !["subject_line", "name", "category", "contact"].includes(p.key));
@@ -241,7 +254,7 @@ export function planBlock(plan: PlacePlan | null | undefined, facts: Fact[]): st
   const lines = plan.parts.map((p) => {
     const fs = p.facts.map((id) => byId.get(id)).filter(Boolean) as Fact[];
     const gap = plan.gaps.find((g) => g.part === p.key);
-    return `- ${p.key} (job: ${p.job}): ${fs.length ? fs.map((f) => `${f.id} "${f.text}" [cite ${f.refs.join(", ")}]`).join("; ") : "no facts"}${gap ? `; GAP: write one [placeholder] "[${gap.need}]"` : ""}`;
+    return `- ${p.key} (job: ${p.job}): ${fs.length ? fs.map((f) => `${f.id} "${f.text}" [cite ${f.refs.join(", ")}]`).join("; ") : "no facts"}${gap ? `; GAP (${gap.need}): write this placeholder exactly "${gapPlaceholder(gap)}", unless a line you write already answers it` : ""}`;
   }).join("\n");
   return `THE PLAN (the planning editor chose this; follow it):
 ANGLE: ${plan.angle || "not set"}${plan.readers ? ` (readers: ${plan.readers})` : ""}
@@ -254,7 +267,7 @@ ${lines}
 }
 
 /** Placeholder text for a gap, as the draft shows it. */
-export const gapPlaceholder = (g: Gap) => `[${g.need.replace(/^\[|\]$/g, "") || "add the missing detail"}]`;
+export const gapPlaceholder = (g: Gap) => { const q = String(g.question ?? "").trim().replace(/^\[|\]$/g, ""); return `[${/\?$/.test(q) ? q : `${q || g.need || "What should go here"}?`}]`; };
 export function typeHasProse(t: PlaceType) { return t !== "program_application"; }
 
 // ---------------- wiring helpers (2026-11-28) ----------------
@@ -284,12 +297,15 @@ export function dropRepeats<D extends { parts: { key: string; segments: (SegLike
 }
 /** Gap questions for the customer (the Interviewer's queue): plan gaps whose part kept its placeholder, plus any other placeholder. */
 export function gapQuestions(plan: PlacePlan | null | undefined, parts: { key: string; segments: { text: string; kind: string }[] }[], labels: Record<string, string> = {}): Gap[] {
-  const out: Gap[] = [];
+  const out: Gap[] = []; const usedGaps = new Set<Gap>();
   for (const p of parts) for (const s of p.segments) {
     if (s.kind !== "placeholder") continue;
     const need = String(s.text).replace(/^\[|\]$/g, "").trim();
-    const g = plan?.gaps.find((x) => x.part === p.key && !out.includes(x));
-    if (g) out.push(g);
+    const g = plan?.gaps.find((x) => x.part === p.key && !usedGaps.has(x)); if (g) usedGaps.add(g);
+    // v6: the placeholder is itself the question to the customer.
+    const q = placeholderQuestion(s.text);
+    if (q) out.push({ part: p.key, need: g?.need ?? need, question: q });
+    else if (g) out.push(g);
     else out.push({ part: p.key, need, question: `${labels[p.key] ? `For "${labels[p.key]}": ` : ""}can you tell us ${need.replace(/^(add |the )/i, "").replace(/\.$/, "")}?` });
   }
   return out;
