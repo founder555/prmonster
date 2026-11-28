@@ -17,4 +17,12 @@ export const EVENTS = {
   harvestRequested: "prmonster/harvest.requested",
   pictureRequested: "prmonster/picture.requested",
   recomposeRequested: "prmonster/brief.recompose_requested",
+  // App foundation (blueprint 33 §4): stop switch and the approval queue.
+  subjectStopped: "prmonster/subject.stopped",
+  subjectResumed: "prmonster/subject.resumed",
+  approvalRequested: "prmonster/approval.requested",
+  approvalDecided: "prmonster/approval.decided",
 } as const;
+
+/** Every function that works for one subject lists this in cancelOn: a stop ends its running and sleeping runs. */
+export const STOP_CANCEL = { event: EVENTS.subjectStopped, if: "async.data.subject_id == event.data.subject_id" } as const;
