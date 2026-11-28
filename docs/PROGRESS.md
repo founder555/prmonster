@@ -4,6 +4,7 @@ Newest first. One entry per meaningful change, with its commit hash (and Worker 
 Dates: hand-written entries are EET (UTC+02:00); entries generated from git use the commit date.
 
 ## 2026-11-28 (hand-written, EET)
+- 14:4x fix(brief): signed-in owner brief failed ("We could not reach PRmonster.") because migration 26 added `subjects.active_scan_id`, making the `scans`→`subjects` embed in `src/routes/brief10.ts` ambiguous (PostgREST PGRST201, reproduced with service role). Now `subjects!scans_subject_id_fkey(...)`; it was the only bare scans/subjects embed in src/. New guard test/embeds.test.ts (in npm test). Sam approved 14:31. No flag, secret or migration change. (this commit)
 - 14:2x docs: plans (`docs/plans/`: research 00-16, plans 17-33 incl. `33-app-blueprint.md`, scrubbed `INFRA-LOG.md`) and lab source (`lab/`: prmonster-lab Worker, concept builders, CRAFT.md, brand subset) added with READMEs; ids, third-party people and non-founder emails scrubbed (Sam approved 14:11). No src/, deploy or flag change. (this commit)
 - 13:5x docs: HANDOFF.md + this progress log; README points to the handoff (`316a29a`).
 - 13:43 Rule (Sam): never fake dark mode by inverting colours or the logo; light only until dark mode is designed. App concepts A/B/C called lazy and basic; they are rejected and must be redone at the craft level of the scan flow. Auto dark/invert removed from the concept builder (lab not redeployed).

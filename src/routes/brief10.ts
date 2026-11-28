@@ -86,7 +86,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   const C: Any = b?.content ?? null;
   if (!C || C.schema_version !== 3 || !C.firm) return { firm: false as const };
   const F: Any = C.firm;
-  const [sc] = await db.select<Any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subjects(display_name,primary_url,kind)`);
+  const [sc] = await db.select<Any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subjects!scans_subject_id_fkey(display_name,primary_url,kind)`);
   const subject: string = C.subject ?? sc?.subjects?.display_name ?? scan.input_raw;
   const site: string | null = sc?.subjects?.primary_url ?? (String(sc?.input_normalized ?? "").startsWith("http") ? sc.input_normalized : null);
   const siteHost = host(site);
