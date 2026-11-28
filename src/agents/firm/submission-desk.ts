@@ -124,6 +124,9 @@ export async function planOnPage(page: PageLike, place: PlaceRow, data: SubjectD
   return { plan, scan };
 }
 
+/** Text typed into a field. Outside a textarea a newline is an Enter key press, which submits the form implicitly, so it becomes a space. */
+export const typedValue = (type: string, v: string) => (type === "textarea" || type === "richtext" ? v : v.replace(/[\r\n]+/g, " "));
+
 /** Types the planned values into the open page. Never clicks submit, never ticks acceptance boxes unless the stop was approved. */
 export async function fillOnPage(page: PageLike, plan: SubmissionPlan, approvedStops: string[] = []): Promise<{ filled: string[]; failed: string[] }> {
   const filled: string[] = []; const failed: string[] = [];
@@ -133,7 +136,7 @@ export async function fillOnPage(page: PageLike, plan: SubmissionPlan, approvedS
       if (f.type === "select-one" || f.type === "select-multiple" || f.type === "select") await page.select(f.sel, f.value);
       else if (f.type.endsWith("_group")) await page.click(`${f.sel}[value="${f.value.replace(/"/g, '\\"')}"]`);
       else if (f.type === "file") { failed.push(f.sel); continue; }
-      else { await page.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(f.sel)}); if (el) { el.focus(); el.value = ""; } })()`); await page.type(f.sel, f.value, { delay: 5 }); }
+      else { await page.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(f.sel)}); if (el) { el.focus(); el.value = ""; } })()`); await page.type(f.sel, typedValue(f.type, f.value), { delay: 5 }); }
       filled.push(f.sel);
     } catch { failed.push(f.sel); }
   }

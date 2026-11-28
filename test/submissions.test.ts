@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { FORM_SCAN_JS, approvalPayload, detectStops, guessKey, planFields, type FormControl, type FormScan, type SubjectData } from "../src/agents/firm/submit-form.ts";
-import { liveGate, runExecute, runPlan, subjectDataFromBrief, type DeskDeps, type PageLike } from "../src/agents/firm/submission-desk.ts";
+import { liveGate, runExecute, typedValue, runPlan, subjectDataFromBrief, type DeskDeps, type PageLike } from "../src/agents/firm/submission-desk.ts";
 import { sha256Hex } from "../src/lib/crypto.ts";
 
 // ---- the in-page reader is valid JavaScript (it runs through page.evaluate as a string)
@@ -136,4 +136,8 @@ const formScan = scanOf([ctl({ name: "name", label: "App name", required: true }
   const why2 = await liveGate({ ...sub, plan: { ...plan, stops: [plan.stops[1]] }, approved_payload_hash: await sha256Hex(approvalPayload({ ...plan, stops: [plan.stops[1]] })), stops_approved: [] }, { id: "m", subject_id: "s", scopes: ["list_submit"], revoked_at: null }, { SUBMISSIONS_LIVE: "true" });
   assert.deepEqual(why2, ["stop not approved: fee"]);
 }
+// a newline typed into a one-line input is an Enter press (implicit submit): flattened; textareas keep it
+assert.equal(typedValue("text", "line one\nline two\r\n"), "line one line two ");
+assert.equal(typedValue("email", "a@b.co\n"), "a@b.co ");
+assert.equal(typedValue("textarea", "a\nb"), "a\nb");
 console.log("submissions.test: ok");
