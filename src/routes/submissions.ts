@@ -17,6 +17,7 @@ import { inngest } from "../inngest/client";
 import { SUBMISSION_EVENTS } from "../inngest/submissions";
 import { approvalPayload, HANDOFF_ONLY, type SubjectKey } from "../agents/firm/submit-form";
 import { debugOk } from "./api";
+import { closeItemCard } from "../lib/approvals";
 
 export const submissions = new Hono<{ Bindings: Env }>();
 const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
@@ -78,6 +79,7 @@ submissions.post("/:id/approve", async (c) => {
   const missing = [...present].filter((code) => !want.includes(code as string)); if (missing.length) return c.json({ error: "stops_need_approval", stops: plan.stops.filter((x: any) => missing.includes(x.code)) }, 409, PRIVATE);
   const hash = await sha256Hex(approvalPayload(plan));
   await db.update("submissions", `id=eq.${id}&approved_at=is.null`, { approved_at: new Date().toISOString(), approved_by: a.userId, approved_payload_hash: hash, stops_approved: want.filter((x) => present.has(x)), state: "approved", updated_at: new Date().toISOString() });
+  await closeItemCard(db, "submission", id, "approved", a.userId);
   await audit(db, { actor: `user:${a.userId}`, action: "submission.approve", entity: "submissions", entity_id: id, scan_id: s.scan_id, detail: { hash, stops: want } });
   await inngest.send({ name: SUBMISSION_EVENTS.run, data: { submission_id: id }, id: `subrun-${id}` });
   return c.json({ id, state: "approved", payload_hash: hash }, 200, PRIVATE);

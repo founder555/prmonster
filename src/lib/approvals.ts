@@ -102,3 +102,37 @@ export async function voidPendingApprovals(db: Pick<QueueDb, "update">, subjectI
   const rows = await db.update<ApprovalRow>("approvals", `subject_id=eq.${subjectId}&state=eq.pending`, { state: "voided", reason: reason || "stopped" });
   return rows.length;
 }
+
+// ---- Phase 2: the desks write their own cards (docs/plans/34-phase2-plan.md §2.3) ---------------------------------
+export interface ItemDb { insert<T = any>(t: string, rows: unknown): Promise<T[]>; update<T = any>(t: string, q: string, p: unknown): Promise<T[]>; rpc?<T = any>(fn: string, a: Record<string, unknown>): Promise<T> }
+const TYPE_LINE: Record<string, string> = { directory_listing: "a directory listing", saas_showcase: "a showcase listing", journalist_email: "an email to a newsroom",
+  podcast_guest: "a guest request", program_application: "an application", submission: "a submission" };
+/**
+ * A desk finished a draft: write the pending card (the expiry timer and the digest read it), move its match to
+ * awaiting_approval and log one customer-safe event. Idempotent: a second call for the same pending item is a no-op
+ * (approvals_one_pending_uq, 23505); a stopped subject (PM002) or a plan without the feature (PM007) writes no card.
+ * Never throws: a missing card is caught by the next dispatch, a lost draft is not.
+ */
+export async function requestItemApproval(db: ItemDb, send: Send | null | undefined, it: { subjectId: string; kind: "outreach" | "submission"; refId: string;
+  payloadHash: string; matchId?: string | null; routeKind?: string | null; title?: string | null; type?: string | null; desk: "pitch" | "submission"; expiresAt?: string | null }) {
+  try {
+    const row = await requestApproval(db as QueueDb, send ?? (async () => null), { subjectId: it.subjectId, kind: it.kind, refId: it.refId, payloadHash: it.payloadHash,
+      matchId: it.matchId ?? null, routeKind: it.routeKind ?? null, title: it.title ?? undefined, expiresAt: it.expiresAt ?? null, requestedBy: `desk:${it.desk}` });
+    if (it.matchId) await db.update("matches", `id=eq.${it.matchId}&state=in.(queued,proposed,drafting)`, { state: "awaiting_approval" }).catch(() => []);
+    const name = String(it.title ?? "").slice(0, 120);
+    await db.rpc?.("append_subject_event", { p_subject: it.subjectId, p_kind: "approval", p_actor: `desk:${it.desk}`, p_visible: true,
+      p_message: `${it.desk === "pitch" ? "The Pitch Desk" : "The Submission Desk"} drafted ${TYPE_LINE[it.type ?? it.kind] ?? "an item"}${name ? ` for ${name}` : ""}. It waits for you in Review.`,
+      p_refs: { approval_id: row.id, kind: it.kind, ref_id: it.refId, match_id: it.matchId ?? null } }).catch(() => null);
+    return { ok: true as const, id: row.id };
+  } catch (e: any) {
+    if (e?.code === "23505") return { ok: true as const, id: null, already: true };
+    return { ok: false as const, error: String(e?.code ?? e?.message ?? e).slice(0, 120) };
+  }
+}
+/** The item was decided on its own screen (/app/review uses /api/pitches): close its pending card the same way. */
+export async function closeItemCard(db: ItemDb, kind: "outreach" | "submission", refId: string, state: "approved" | "rejected", userId: string | null, hash?: string | null) {
+  try {
+    return (await db.update("approvals", `kind=eq.${kind}&ref_id=eq.${refId}&state=eq.pending${hash ? `&payload_hash=eq.${hash}` : ""}`,
+      { state, decided_by: userId, decided_at: new Date().toISOString(), via: "app" })).length;
+  } catch { return 0; }
+}

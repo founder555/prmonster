@@ -36,7 +36,7 @@ const trigger = (o: any, old?: any) => { o.body_hash = hash(o); if (old && old.b
 T.outreach.forEach((o) => trigger(o));
 const db: any = {
   select: async (t: string, q: string) => (T[t] ?? []).filter((r) => match(r, q)).map((r) => ({ ...r })),
-  insert: async (t: string, row: any) => { (T[t] ??= []).push(row); return [row]; },
+  insert: async (t: string, row: any) => { if (t === "approvals") row.state ??= "pending"; (T[t] ??= []).push(row); return [row]; }, // approvals.state defaults to pending in the DB
   update: async (t: string, q: string, p: any) => { const out: any[] = []; for (const r of T[t] ?? []) if (match(r, q)) { const old = { ...r }; Object.assign(r, p); if (t === "outreach") trigger(r, old); out.push({ ...r }); } return out; },
 };
 let user: any = null; const sent: any[] = [];
@@ -78,7 +78,9 @@ const edr = await post("/33333333-3333-4333-8333-333333333333/edit", { parts: [{
 assert.equal(ed.status, "awaiting_approval"); assert.equal(ed.placeholders.length, 0);
 const ap: any = await (await post("/33333333-3333-4333-8333-333333333333/approve", { body_hash: ed.body_hash })).json();
 assert.equal(ap.status, "approved"); assert.equal(T.outreach[0].state, "approved"); assert.equal(T.outreach[0].approved_hash, T.outreach[0].body_hash); assert.equal(ap.sends, false);
-assert.equal(sent.length, 0, "approve sends nothing");
+// Phase 2: the edit asks for a new approval card (an internal Inngest event); nothing outbound is queued or sent.
+assert.deepEqual(sent.map((e: any) => e.name).filter((n: string) => n !== "prmonster/approval.requested"), [], "approve sends nothing");
+assert.ok(T.approvals?.some((a: any) => a.ref_id === "33333333-3333-4333-8333-333333333333" && a.state === "approved"), "approving on the Review screen closes the card");
 D = dataOf(await (await get("/review")).text());
 assert.equal(D.items.find((i: any) => i.id === "33333333-3333-4333-8333-333333333333").st, "approved", "approved drafts land in the Approved folder");
 assert.equal(T.outreach[2].state, "awaiting_approval", "other owners' drafts untouched");

@@ -21,6 +21,7 @@ import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-clus
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 import { placeFunctions } from "./places";
+import { briefRewriteAllowed } from "../lib/autodraft";
 import { detectCountry, type LocSource } from "../lib/locate";
 import { extractFile, getUpload, mimeFor } from "../lib/files";
 import { reverseImageSearch, signedUploadUrl } from "../lib/reverse";
@@ -106,6 +107,14 @@ export async function locateScan(db: Db, scanId: string, extra: LocSource[] = []
 const notesAsSources = (lines: string[]): LocSource[] => lines.map((l) => { const m = l.match(/\| "([\s\S]*)" \| (\S+)\s*$/); return m && /^https?:/.test(m[2]) ? { url: m[2], text: m[1] } : null; }).filter((x): x is LocSource => !!x);
 
 /** One agent task: think-act-observe turns until it finishes or hits its turn budget. */
+
+/** Phase 2: tell the desks a subject's live brief changed (match-plan listens, debounced per subject). Never fails the run. */
+async function briefUpdated(step: any, scanId: string, cause: string, briefId?: string | null) {
+  const sid = await step.run(`brief-updated-${cause}`, async () => { try { const { db } = deps("exa:free_scan", scanId);
+    const [s] = await db.select<{ subject_id: string | null }>("scans", `id=eq.${scanId}&select=subject_id`); return s?.subject_id ?? null; } catch { return null; } });
+  if (sid) await step.sendEvent(`brief-updated-${cause}-send`, { name: EVENTS.briefUpdated, data: { subject_id: sid, scan_id: scanId, brief_id: briefId ?? null, cause } });
+}
+
 export const agentRun = inngest.createFunction(
   { id: "agent-run", name: "Agent task", retries: 2, concurrency: [{ limit: 5 }], timeouts: { finish: "25m" }, triggers: [{ event: EVENTS.agentRun }],
     onFailure: async ({ event, error }) => { const db = new Db(getRuntimeEnv()); const id = (event.data as any)?.event?.data?.task_id;
@@ -518,6 +527,7 @@ export const firmScan = inngest.createFunction(
     // "Email me when it's ready": one email with a sign-in link that opens the brief (lib/notify.ts). Never fails the scan.
     await step.run("notify", async () => { const { db, env } = deps("exa:free_scan", scanId);
       try { return await sendReadyEmail(env, db, scanId); } catch (e) { console.error("notify_failed", String(e).slice(0, 200)); return { sent: false, reason: "error" }; } });
+    await briefUpdated(step, scanId, "scan", brief.briefId);
     return { scanId, brief };
   },
 );
@@ -527,6 +537,14 @@ export const firmRescore = inngest.createFunction(
   { id: "firm-rescore", name: "Rescore after answers", retries: 2, concurrency: [{ limit: 1, key: "event.data.scan_id" }], timeouts: { finish: "40m" }, triggers: [{ event: EVENTS.answersProvided }] },
   async ({ event, step }) => {
     const scanId = (event.data as { scan_id: string }).scan_id;
+    // [S7] A paying subject's brief is rewritten at most brief_rewrites_per_day times a UTC day; past it the answers wait
+    // for the next day (free briefs are not capped). Answers are never dropped.
+    for (let i = 0; i < 3; i++) {
+      const ok = await step.run(`rewrite-cap-${i}`, async () => { const { db } = deps("exa:free_scan", scanId);
+        const [sc] = await db.select<any>("scans", `id=eq.${scanId}&select=subject_id`); return briefRewriteAllowed(db, sc?.subject_id); });
+      if (ok) break;
+      const next = new Date(); next.setUTCHours(24, 5, 0, 0); await step.sleepUntil(`rewrite-cap-wait-${i}`, next);
+    }
     const ctx = await step.run("load", async () => {
       const { db } = deps("exa:free_scan", scanId);
       const [b] = await db.select<any>("briefs", `scan_id=eq.${scanId}&select=content,version&order=version.desc&limit=1`);
@@ -586,6 +604,7 @@ export const firmRescore = inngest.createFunction(
       try { await usageEvent(db, scanId, "Model calls and research spend after the rescore", { phase: "rescore" }); } catch (e) { console.error("usage_event_failed", String(e).slice(0, 200)); }
       await scanEvent(db, scanId, "result", "result", "Rescored", { brief_id: brief.briefId, score: brief.score, places: brief.places, version: brief.version });
       await scanEvent(db, scanId, "state", "rescore", "Rescored with your answers", { version: brief.version }); });
+    await briefUpdated(step, scanId, "rescore", brief.briefId);
     return brief;
   },
 );
@@ -737,6 +756,7 @@ export const firmRecompose = inngest.createFunction(
     await step.run("done", async () => { const { db } = deps("exa:free_scan", scanId);
       if (questions) try { await usageEvent(db, scanId, "Model calls and research spend after the questions re-run", { phase: "questions" }); } catch { /* reporting only */ }
       await scanEvent(db, scanId, "progress", "recompose", "Brief rewritten from the team's findings", { brief_id: brief.briefId, version: brief.version, score: brief.score, reclassified: !!reclassify, questions_expired: ctx.expired }); });
+    await briefUpdated(step, scanId, "recompose", brief.briefId);
     return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy, questions_before: questionsBefore, questions_after: questionsAfter };
   },
 );

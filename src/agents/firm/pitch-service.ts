@@ -4,6 +4,8 @@ import { sha256Hex } from "../../lib/crypto";
 import { clock, todayLine } from "../../lib/datecheck";
 import { CHANNEL, checkEdit, openingOf, placeFromBrief, sourcePack, type OtherDraft, type Place, type Rendered, type Source, type VoiceLine } from "./pitch-desk";
 import { runPitchWriter, type WriterResult } from "./pitch-writer";
+import { closeItemCard, requestItemApproval, type Send } from "../../lib/approvals";
+import { routeKindOf } from "../../lib/routes";
 
 /**
  * Pitch Desk records. A draft is one outreach row: created in state draft, filled by the pitch-draft Inngest function and
@@ -86,8 +88,12 @@ export function leadFrom(content: Any): string | null {
   return null;
 }
 
+export async function draftCard(db: Db, o: Any, send?: Send | null) {
+  return requestItemApproval(db, send, { subjectId: o.subject_id, kind: "outreach", refId: o.id, payloadHash: o.body_hash, matchId: o.match_id ?? null,
+    routeKind: routeKindOf(o.place?.channel_type), title: o.place?.name ?? null, type: o.place_type, desk: "pitch" });
+}
 /** Saves a writer result on the row: awaiting_approval with the draft, or failed with the reason. */
-export async function saveDraft(db: Db, id: string, r: WriterResult) {
+export async function saveDraft(db: Db, id: string, r: WriterResult, send?: Send | null) {
   if (!r.ok || !r.rendered) {
     await db.update("outreach", `id=eq.${id}&state=eq.draft`, { state: "failed", last_error: r.reason ?? "failed", guard: { ...r.guard, turns: r.turns, llm_calls: r.llm_calls } });
     return { state: "failed", reason: r.reason };
@@ -101,6 +107,8 @@ export async function saveDraft(db: Db, id: string, r: WriterResult) {
     guard: { ...r.guard, plan, turns: r.turns, llm_calls: r.llm_calls, tokens: r.tokens }, last_error: null,
   });
   if (u && r.guard.questions?.length) await askGapQuestions(db, u, r.guard.questions);
+  // Phase 2: every finished draft gets its card in the one approval queue (and its match moves to awaiting_approval).
+  if (u?.state === "awaiting_approval") await draftCard(db, u, send);
   return { state: u?.state ?? "awaiting_approval" };
 }
 
@@ -126,14 +134,14 @@ export async function askGapQuestions(db: Db, o: Any, gaps: { part: string; need
   } catch { return 0; }
 }
 
-export async function draftPitch(db: Db, env: Env, step: any, id: string) {
+export async function draftPitch(db: Db, env: Env, step: any, id: string, send?: Send | null) {
   const [o] = await step.run("load-pitch", () => db.select<Any>("outreach", `id=eq.${id}&origin=eq.pitch_desk&select=${COLS}`));
   if (!o) return { skipped: "not_found" };
   if (o.state !== "draft") return { skipped: `state_${o.state}` };
   const input = await step.run("load-sources", () => loadWriterInput(db, o));
   if (!input.pack.length) return step.run("save-failed", () => saveDraft(db, id, { ok: false, reason: "no_sources", turns: 0, llm_calls: 0, tokens: { p: 0, c: 0 }, guard: { passed: false, dropped: [], warnings: [] } }));
   const r = await runPitchWriter(input, db, env, step);
-  return step.run("save-draft", () => saveDraft(db, id, r));
+  return step.run("save-draft", () => saveDraft(db, id, r, send));
 }
 
 /** What the review page shows: the draft, each claim with its sources, the hash the approval must match. */
@@ -153,10 +161,11 @@ export async function approvePitch(db: Db, userId: string, o: Any, body: Any) {
   const now = new Date().toISOString();
   const [u] = await db.update<Any>("outreach", `id=eq.${o.id}&state=eq.awaiting_approval&body_hash=eq.${o.body_hash}`, { state: "approved", approved_at: now, approved_by: userId, approved_hash: o.body_hash });
   if (!u) return { status: 409 as const, error: "changed_meanwhile" };
+  await closeItemCard(db, "outreach", o.id, "approved", userId, o.body_hash);
   return { status: 200 as const, view: pitchView(u) };
 }
 
-export async function editPitch(db: Db, o: Any, body: Any) {
+export async function editPitch(db: Db, o: Any, body: Any, send?: Send | null) {
   if (!["awaiting_approval", "approved"].includes(o.state)) return { status: 409 as const, error: `not_editable:${o.state}` };
   const edits: { key: string; text: string }[] = Array.isArray(body?.parts) ? body.parts.slice(0, 12).map((p: Any) => ({ key: String(p?.key ?? ""), text: String(p?.text ?? "") })) : [];
   if (!edits.length) return { status: 422 as const, error: "no_edits" };
@@ -175,11 +184,15 @@ export async function editPitch(db: Db, o: Any, body: Any) {
     guard: { ...(o.guard ?? {}), customer_claims: [...(o.guard?.customer_claims ?? []).filter((c: Any) => !edited.has(c.part)), ...r.own] },
     approved_at: null, approved_by: null, approved_hash: null,
   });
+  // The edit changed body_hash: the old card went stale (outreach_stale_approvals); the new words get a new card.
+  if (u?.state === "awaiting_approval" && u.body_hash !== o.body_hash) await draftCard(db, u, send);
   return { status: 200 as const, view: pitchView(u ?? o) };
 }
 
 export async function rejectPitch(db: Db, o: Any, body: Any) {
   if (["sent", "queued", "cancelled"].includes(o.state)) return { status: 409 as const, error: `not_rejectable:${o.state}` };
+  await closeItemCard(db, "outreach", o.id, "rejected", null);
+  if (o.match_id) await db.update("matches", `id=eq.${o.match_id}`, { state: "skipped" }).catch(() => []);
   const [u] = await db.update<Any>("outreach", `id=eq.${o.id}`, { state: "cancelled", rejected_at: new Date().toISOString(), reject_reason: String(body?.reason ?? "").slice(0, 500) || null, approved_at: null, approved_by: null, approved_hash: null });
   return { status: 200 as const, view: pitchView(u ?? o) };
 }

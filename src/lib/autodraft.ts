@@ -1,0 +1,238 @@
+/**
+ * Phase 2 autodrafts (docs/plans/34-phase2-plan.md §2; Sam approved S1, S2, S7 defaults 2026-12-01 14:30).
+ *   runMatchPlan   builds a subject's matches from its live brief: the places the brief's team named (opportunities, in the
+ *                  brief's plan order) plus verified Place Bank rows the brief matched (destinations). No LLM, no Exa.
+ *   runDispatch    takes the top queued matches up to today's cap and starts one draft per match: verified listings with a
+ *                  form go to the Submission Desk (dry run), the rest to the Pitch Desk; journalists only on a plan with
+ *                  journalist_pitching (Pro). The desks then write the approval card (pitch-service.saveDraft,
+ *                  submission-desk.runPlan). DRAFTING ONLY: nothing here sends or submits; SUBMISSIONS_LIVE is untouched.
+ * Dedupe: matches are unique per (subject, place); a match is claimed (proposed/queued -> drafting) before any work; the
+ * draft row carries match_id (unique while live, migration 32) and operation_key match:<id>; Inngest events carry id
+ * match:<id>; a place that already has a live draft or open submission is skipped.
+ * Caps: plan_limits drafts_per_day / drafts_per_month via usage_consume; StaRouter's global day cap (llm_caps.daily) is
+ * respected by leaving room for DRAFT_LLM_CALLS per draft; the per-scan cap stays enforced by LlmMeter at call time.
+ */
+import { routeKindOf, routeRank, type Difficulty, type RouteKind } from "./routes";
+import { CHANNEL, placeFromBrief } from "../agents/firm/pitch-desk";
+import { sha256Hex } from "./crypto";
+
+type Any = Record<string, any>;
+export interface AutoDb {
+  select<T = any>(t: string, q: string): Promise<T[]>;
+  insert<T = any>(t: string, rows: unknown): Promise<T[]>;
+  update<T = any>(t: string, q: string, p: unknown): Promise<T[]>;
+  rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T>;
+}
+export type Send = (e: { name: string; data: Record<string, unknown>; id?: string }) => Promise<unknown>;
+
+export const PITCH_EVENT = "prmonster/pitch.requested";
+export const SUBMISSION_PLAN_EVENT = "prmonster/submissions.plan";
+/** Same set the Submission Desk route accepts (routes/submissions.ts SHOWABLE). */
+export const FORM_CATEGORIES = new Set(["listing_directory", "launch_showcase", "review_platform", "marketplace", "community", "award", "gallery_exhibition"]);
+/** Measured on the v5 drafts: about 4 StaRouter calls per pitch draft; 5 leaves room for the angle plan. */
+export const DRAFT_LLM_CALLS = 5;
+export const MAX_MATCHES_PER_PLAN = 60;
+export const MAX_BANK_PER_PLAN = 40;
+
+/** AUTODRAFT_SUBJECTS: empty/unset = nobody (default), "*" = every paying subject, else a comma list of subject ids. */
+export function allowlisted(env: { AUTODRAFT_SUBJECTS?: string }, subjectId: string): boolean {
+  const v = String(env.AUTODRAFT_SUBJECTS ?? "").trim();
+  if (!v) return false; if (v === "*") return true;
+  return v.split(",").map((s) => s.trim().toLowerCase()).includes(subjectId.toLowerCase());
+}
+
+export const normUrl = (u: unknown) => String(u ?? "").trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+
+export interface MatchSeed {
+  destination_id: string | null; opportunity_id: string | null; route_kind: RouteKind; difficulty: Difficulty | null;
+  rank: number; reason: string | null; created_by: string; url: string | null; category: string | null;
+}
+export interface DestRow { id: string; category?: string | null; channel_type?: string | null; verify_status?: string | null; do_not_misroute?: boolean | null;
+  pay_to_play?: boolean | null; open_state?: string | null; difficulty?: Difficulty | null; submit_url?: string | null }
+export const usableDest = (d: DestRow | undefined) => !!d && d.verify_status === "verified" && !d.do_not_misroute && !d.pay_to_play && d.open_state !== "closed";
+
+/**
+ * Seeds from the brief. Order: places the brief's plan (strategy.destinations) names, in that order; then the rest of the
+ * team's places; then verified Place Bank rows the brief matched. Journalists are seeded too (they wait as 'proposed'
+ * until a plan allows them). Pure.
+ */
+export function seedsFromBrief(content: Any, dests: Map<string, DestRow>): MatchSeed[] {
+  const plan: Any[] = content?.strategy?.destinations ?? []; const team: Any[] = content?.firm?.places?.team ?? []; const bank: Any[] = content?.firm?.places?.bank ?? [];
+  const planOrder = new Map<string, number>(); plan.forEach((d, i) => { const u = normUrl(d?.url); if (u && !planOrder.has(u)) planOrder.set(u, i); });
+  const out: MatchSeed[] = []; const seen = new Set<string>();
+  const teamSorted = team.filter((t) => t?.id).map((t, i) => ({ t, k: planOrder.get(normUrl(t.url)) ?? 1000 + i })).sort((a, b) => a.k - b.k);
+  for (const { t } of teamSorted) {
+    const key = `o:${t.id}`; if (seen.has(key)) continue; seen.add(key);
+    const cat = t.category ?? t.channel_type ?? null;
+    out.push({ destination_id: null, opportunity_id: String(t.id), route_kind: routeKindOf(cat), difficulty: null, rank: out.length + 1, reason: t.why ?? t.fit_reason ?? null,
+      created_by: "desk:match-plan", url: t.url ?? null, category: cat });
+  }
+  let nBank = 0;
+  for (const b of bank) {
+    if (!b?.id || nBank >= MAX_BANK_PER_PLAN) continue;
+    const d = dests.get(String(b.id)); if (!usableDest(d)) continue;
+    const key = `d:${b.id}`; if (seen.has(key)) continue; seen.add(key);
+    if (out.some((o) => o.url && normUrl(o.url) === normUrl(b.url))) continue; // the team already named this place
+    const cat = d!.category ?? d!.channel_type ?? b.category ?? null;
+    out.push({ destination_id: String(b.id), opportunity_id: null, route_kind: routeKindOf(cat), difficulty: d!.difficulty ?? null, rank: out.length + 1, reason: b.how_to ?? null,
+      created_by: "desk:match-plan", url: b.url ?? null, category: cat }); nBank++;
+  }
+  return out.slice(0, MAX_MATCHES_PER_PLAN);
+}
+
+/** The subject's live brief: newest version of its active scan (set by anchor_subject or migration 32's backfill). */
+export async function liveBrief(db: AutoDb, subjectId: string): Promise<{ scanId: string; brief: Any } | null> {
+  const [s] = await db.select<Any>("subjects", `id=eq.${subjectId}&select=id,active_scan_id`);
+  if (!s?.active_scan_id) return null;
+  const [b] = await db.select<Any>("briefs", `scan_id=eq.${s.active_scan_id}&select=id,scan_id,version,content&order=version.desc&limit=1`);
+  return b ? { scanId: s.active_scan_id, brief: b } : null;
+}
+
+export async function runMatchPlan(db: AutoDb, subjectId: string): Promise<{ created: number; existing: number; skipped?: string }> {
+  const live = await liveBrief(db, subjectId); if (!live) return { created: 0, existing: 0, skipped: "no_live_brief" };
+  const ids = (live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[];
+  const dests = new Map<string, DestRow>();
+  for (let i = 0; i < ids.length && i < 400; i += 100) {
+    const rows = await db.select<DestRow>("destinations", `id=in.(${ids.slice(i, i + 100).join(",")})&select=id,category,channel_type,verify_status,do_not_misroute,pay_to_play,open_state,difficulty,submit_url`);
+    for (const r of rows) dests.set(r.id, r);
+  }
+  const seeds = seedsFromBrief(live.brief.content, dests);
+  const have = await db.select<Any>("matches", `subject_id=eq.${subjectId}&select=destination_id,opportunity_id&limit=1000`);
+  const haveD = new Set(have.map((h) => h.destination_id).filter(Boolean)); const haveO = new Set(have.map((h) => h.opportunity_id).filter(Boolean));
+  const fresh = seeds.filter((s) => !(s.destination_id && haveD.has(s.destination_id)) && !(s.opportunity_id && haveO.has(s.opportunity_id)));
+  let created = 0;
+  for (const s of fresh) {
+    try {
+      await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: s.opportunity_id, route_kind: s.route_kind, difficulty: s.difficulty,
+        rank: s.rank, reason: s.reason ? String(s.reason).slice(0, 500) : null, state: "queued", created_by: s.created_by });
+      created++;
+    } catch (e: any) {
+      // PM007: a journalist match cannot be queued without the plan feature; keep it proposed (it never drafts).
+      if (e?.code === "PM007") { await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: s.opportunity_id, route_kind: s.route_kind,
+        difficulty: s.difficulty, rank: s.rank, reason: s.reason ? String(s.reason).slice(0, 500) : null, state: "proposed", created_by: s.created_by }).then(() => { created++; }, () => {}); continue; }
+      if (e?.code === "23505") continue; // raced with another plan run
+      throw e;
+    }
+  }
+  return { created, existing: seeds.length - fresh.length };
+}
+
+export interface QueueMatch { id: string; route_kind: RouteKind; difficulty: Difficulty | null; route_rank?: number | null; rank?: number | null; state: string;
+  destination_id: string | null; opportunity_id: string | null; created_at?: string }
+export type Route = "submission" | "pitch";
+/** A verified listing with a form goes to the Submission Desk; everything else to the Pitch Desk. */
+export function routeFor(m: QueueMatch, dest: DestRow | undefined, submissionDeskOn: boolean): Route {
+  if (submissionDeskOn && m.route_kind === "listing" && m.destination_id && usableDest(dest) && dest!.submit_url && FORM_CATEGORIES.has(String(dest!.category ?? dest!.channel_type ?? ""))) return "submission";
+  return "pitch";
+}
+/** Today's picks: route order (easy listings first, journalists last), skip busy places, journalists only when allowed. Pure. */
+export function pickForToday(queue: QueueMatch[], o: { left: number; journalists: boolean; busy: (m: QueueMatch) => boolean }) {
+  const sorted = [...queue].sort((a, b) => ((a.route_rank ?? routeRank(a.route_kind, a.difficulty)) - (b.route_rank ?? routeRank(b.route_kind, b.difficulty))) ||
+    ((a.rank ?? 1e9) - (b.rank ?? 1e9)) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  const pick: QueueMatch[] = []; const skipped: { id: string; why: string }[] = [];
+  for (const m of sorted) {
+    if (pick.length >= Math.max(0, o.left)) break;
+    if (!["queued", "proposed"].includes(m.state)) continue;
+    if (m.route_kind === "journalist" && !o.journalists) { skipped.push({ id: m.id, why: "journalist_pro_only" }); continue; }
+    if (o.busy(m)) { skipped.push({ id: m.id, why: "already_drafted" }); continue; }
+    pick.push(m);
+  }
+  return { pick, skipped };
+}
+
+const todayUtc = (now: Date) => now.toISOString().slice(0, 10);
+const monthUtc = (now: Date) => `${now.toISOString().slice(0, 7)}-01`;
+const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
+
+/** Drafts left today: min(day cap - used today, month cap - used this month, StaRouter day room / DRAFT_LLM_CALLS). */
+export async function draftsLeft(db: AutoDb, subjectId: string, plan: string, now = new Date()) {
+  const lim = await db.select<Any>("plan_limits", `plan=eq.${plan}&key=in.(drafts_per_day,drafts_per_month)&select=key,value`);
+  const cap = (k: string) => { const r = lim.find((x) => x.key === k); return r ? num(r.value) : 0; }; // no cap row = no autodrafts (fail closed)
+  const used = await db.select<Any>("usage_counters", `subject_id=eq.${subjectId}&key=in.(drafts_per_day,drafts_per_month)&period_start=in.(${todayUtc(now)},${monthUtc(now)})&select=key,period_start,used`);
+  const u = (k: string, p: string) => num(used.find((x) => x.key === k && String(x.period_start).slice(0, 10) === p)?.used ?? 0);
+  const [day] = await db.select<Any>("llm_usage_day", `day=eq.${todayUtc(now)}&select=calls`);
+  const [llmCap] = await db.select<Any>("llm_caps", "key=eq.daily&select=value");
+  const llmRoom = Math.floor(Math.max(0, num(llmCap?.value ?? 3000) - num(day?.calls ?? 0)) / DRAFT_LLM_CALLS);
+  const dayLeft = cap("drafts_per_day") - u("drafts_per_day", todayUtc(now)); const monthLeft = cap("drafts_per_month") - u("drafts_per_month", monthUtc(now));
+  return { left: Math.max(0, Math.min(dayLeft, monthLeft, llmRoom)), dayLeft, monthLeft, llmRoom };
+}
+
+/** AUTODRAFT_SUBMISSION_ROUTE: listings go to the Submission Desk only when "true" (and SUBMISSION_DESK_ENABLED). Default off,
+ * because /app/review does not show submission plans yet: until it does, listings are drafted by the Pitch Desk
+ * (directory_listing drafts), which Review shows. */
+export interface DispatchEnv { AUTODRAFT_SUBJECTS?: string; PITCH_DESK_ENABLED?: string; SUBMISSION_DESK_ENABLED?: string; AUTODRAFT_SUBMISSION_ROUTE?: string }
+export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subjectId: string, now = new Date()) {
+  if (!allowlisted(env, subjectId)) return { skipped: "not_allowlisted" };
+  if (env.PITCH_DESK_ENABLED !== "true") return { skipped: "pitch_desk_off" };
+  const stopped = await db.select<Any>("kill_switches", `active=is.true&or=(scope.eq.global,and(scope.eq.tenant,key.eq.${subjectId}))&select=key`);
+  if (stopped.length) return { skipped: "stopped" };
+  const plan = await db.rpc<string | null>("subject_plan", { p_subject: subjectId });
+  if (!plan) return { skipped: "no_active_plan" };
+  const live = await liveBrief(db, subjectId); if (!live) return { skipped: "no_live_brief" };
+  const room = await draftsLeft(db, subjectId, plan, now);
+  if (room.left <= 0) return { skipped: "cap_reached", ...room };
+  const journalists = (await db.rpc<boolean>("plan_allows", { p_subject: subjectId, p_key: "journalist_pitching" })) === true;
+  const queue = await db.select<QueueMatch>("matches", `subject_id=eq.${subjectId}&state=in.(queued,proposed)&select=id,route_kind,difficulty,route_rank,rank,state,destination_id,opportunity_id,created_at&order=route_rank.asc,rank.asc&limit=100`);
+  if (!queue.length) return { skipped: "nothing_queued" };
+  // Busy places: a live Pitch Desk draft for the same place, or an open submission for the same destination.
+  const out = await db.select<Any>("outreach", `subject_id=eq.${subjectId}&origin=eq.pitch_desk&state=not.in.(failed,cancelled)&select=destination,place,match_id&limit=500`);
+  const subs = await db.select<Any>("submissions", `subject_id=eq.${subjectId}&state=not.in.(failed,cancelled)&select=destination_id,match_id&limit=500`);
+  const busyUrl = new Set(out.flatMap((o) => [normUrl(o.destination), normUrl(o.place?.url)]).filter(Boolean));
+  const busyMatch = new Set([...out, ...subs].map((x) => x.match_id).filter(Boolean)); const busyDest = new Set(subs.map((s) => s.destination_id));
+  const destIds = [...new Set(queue.map((q) => q.destination_id).filter(Boolean))] as string[];
+  const dests = new Map<string, DestRow & { official_url?: string | null }>();
+  for (let i = 0; i < destIds.length; i += 100) for (const r of await db.select<DestRow & { official_url?: string | null }>("destinations", `id=in.(${destIds.slice(i, i + 100).join(",")})&select=id,category,channel_type,verify_status,do_not_misroute,pay_to_play,open_state,difficulty,submit_url,official_url`)) dests.set(r.id, r);
+  const team: Any[] = live.brief.content?.firm?.places?.team ?? []; const bank: Any[] = live.brief.content?.firm?.places?.bank ?? [];
+  const urlOf = (m: QueueMatch) => m.opportunity_id ? team.find((t) => String(t.id) === m.opportunity_id)?.url : (bank.find((b) => String(b.id) === m.destination_id)?.url ?? dests.get(m.destination_id!)?.official_url);
+  const busy = (m: QueueMatch) => busyMatch.has(m.id) || (!!m.destination_id && busyDest.has(m.destination_id)) || (!!urlOf(m) && busyUrl.has(normUrl(urlOf(m))));
+  // Pick in route order past the cap: an item skipped below (place gone, Pro only) leaves its slot to the next one.
+  const { pick, skipped } = pickForToday(queue, { left: queue.length, journalists, busy });
+  const started: { match_id: string; route: Route; id: string }[] = []; let stopReason: string | null = null;
+  for (const m of pick) {
+    if (started.length >= room.left) break;
+    // Claim the match first: a second dispatch run (or a retry) finds it drafting and moves on.
+    const claimed = await db.update<Any>("matches", `id=eq.${m.id}&state=in.(queued,proposed)`, { state: "drafting" });
+    if (!claimed.length) { skipped.push({ id: m.id, why: "claimed_elsewhere" }); continue; }
+    const route = routeFor(m, m.destination_id ? dests.get(m.destination_id) : undefined, env.SUBMISSION_DESK_ENABLED === "true" && env.AUTODRAFT_SUBMISSION_ROUTE === "true");
+    let place: ReturnType<typeof placeFromBrief> = null;
+    if (route === "pitch") {
+      const url = urlOf(m); const cat = m.destination_id ? dests.get(m.destination_id)?.category : undefined;
+      place = placeFromBrief(live.brief.content, { url: url ? String(url) : undefined, category: cat ?? undefined });
+      if (!place) { await db.update("matches", `id=eq.${m.id}`, { state: "blocked", blocked_reason: "place_not_in_brief" }); skipped.push({ id: m.id, why: "place_not_in_brief" }); continue; }
+      // Some "other" routes (community, newsletter, contributed article) are drafted as an email to an editor, which the
+      // plan gate treats as journalist pitching: Pro only, so never start one the DB would refuse at save time.
+      if (place.type === "journalist_email" && !journalists) { await db.update("matches", `id=eq.${m.id}`, { state: "proposed", blocked_reason: "journalist_pro_only" }).catch(() => []);
+        skipped.push({ id: m.id, why: "journalist_pro_only" }); continue; }
+    }
+    const dayR = (await db.rpc<Any[]>("usage_consume", { p_subject: subjectId, p_key: "drafts_per_day", p_n: 1, p_period_start: todayUtc(now) }))?.[0];
+    const monR = dayR?.ok ? (await db.rpc<Any[]>("usage_consume", { p_subject: subjectId, p_key: "drafts_per_month", p_n: 1, p_period_start: monthUtc(now) }))?.[0] : null;
+    if (!dayR?.ok || !monR?.ok) { await db.update("matches", `id=eq.${m.id}&state=eq.drafting`, { state: "queued" }); stopReason = (monR ?? dayR)?.reason ?? "limit_reached"; break; }
+    try {
+      if (route === "submission") {
+        const [row] = await db.insert<Any>("submissions", { scan_id: live.scanId, subject_id: subjectId, destination_id: m.destination_id, mode: "dry_run", state: "planning",
+          approved_fields: {}, created_by: "desk:dispatch", match_id: m.id });
+        await send({ name: SUBMISSION_PLAN_EVENT, data: { submission_id: row.id, match_id: m.id }, id: `match:${m.id}` });
+        started.push({ match_id: m.id, route, id: row.id });
+      } else {
+        if (!place) continue;
+        const destination = place.url ?? place.name;
+        const [o] = await db.insert<Any>("outreach", { subject_id: subjectId, scan_id: live.scanId, brief_id: live.brief.id, origin: "pitch_desk", channel: CHANNEL[place.type],
+          destination, recipient_hash: await sha256Hex(`place:${destination.toLowerCase()}`), body: "", state: "draft", place, place_type: place.type,
+          operation_key: `match:${m.id}`, match_id: m.id });
+        await send({ name: PITCH_EVENT, data: { outreach_id: o.id, match_id: m.id }, id: `match:${m.id}` });
+        started.push({ match_id: m.id, route, id: o.id });
+      }
+    } catch (e: any) {
+      if (e?.code === "23505" || e?.code === "PM007") { await db.update("matches", `id=eq.${m.id}`, { state: e.code === "PM007" ? "proposed" : "blocked", blocked_reason: e.code === "PM007" ? "journalist_pro_only" : "duplicate" }); skipped.push({ id: m.id, why: e.code }); continue; }
+      await db.update("matches", `id=eq.${m.id}&state=eq.drafting`, { state: "queued" }); throw e;
+    }
+  }
+  return { plan, left_before: room.left, started, skipped, stop: stopReason };
+}
+
+/** [S7] Brief rewrites a day. Free subjects (no plan) are not capped, so the free brief flow is unchanged. */
+export async function briefRewriteAllowed(db: Pick<AutoDb, "rpc">, subjectId: string | null | undefined, now = new Date()): Promise<boolean> {
+  if (!subjectId) return true;
+  const r = (await db.rpc<Any[]>("usage_consume", { p_subject: subjectId, p_key: "brief_rewrites_per_day", p_n: 1, p_period_start: todayUtc(now) }))?.[0];
+  return !r || r.ok || r.reason === "no_active_plan";
+}

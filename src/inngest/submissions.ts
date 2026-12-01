@@ -21,6 +21,7 @@ export function deskDeps(env: any): DeskDeps {
     browser: () => { if (!env.BROWSER) throw new Error("no_browser_binding"); return launchCf(env.BROWSER); },
     store: (path, bytes, type) => putUpload(env, path, bytes, type),
     meter: async (ms) => { await meterDay(db, { browser_ms: ms }); },
+    send: (e) => inngest.send(e),
   };
 }
 

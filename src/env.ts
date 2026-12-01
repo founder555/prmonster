@@ -35,6 +35,9 @@ export interface Env {
   PITCH_DESK_ENABLED?: string;        // Pitch Desk (drafts for approval; never sends). Default off; needs migration 25.
   SUBMISSION_DESK_ENABLED?: string;   // Submission Desk endpoints + Inngest functions (default off)
   SUBMISSIONS_LIVE?: string;          // pressing submit at all (default off: dry runs only)
+  AUTODRAFT_SUBJECTS?: string;        // Phase 2 autodrafts: unset/empty = nobody, "*" = every paying subject, else subject ids (comma list)
+  AUTODRAFT_SUBMISSION_ROUTE?: string; // "true" = verified form listings go to the Submission Desk (dry run); default Pitch Desk
+  APPROVAL_DIGEST_ENABLED?: string;   // Phase 2 daily approval digest email (Resend now, Novu later). Default off.
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

@@ -230,6 +230,7 @@ All in `supabase/migrations/`. No `schema_migrations` table exists; status comes
 | 29 | app_core | applied 11-28 11:23 |
 | 30 | submission_desk (edited: no duplicate mandates) | applied 11-28 ~11:40 |
 | 31 | pitch_desk (edited: no voice_lines; scan FK set null) | applied 11-28 ~11:40 (before 30) |
+| 32 | autodrafts (match ids, approval_prefs/digests, draft caps, subject anchor backfill) | **not applied**; BEGIN/ROLLBACK checked on a PGlite copy (docs/plans/35) |
 
 Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The old Worker ignores the new tables, so a Worker rollback alone is safe.
 
@@ -248,6 +249,7 @@ Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The o
 | `PITCH_DESK_ENABLED` | true | Drafts for approval; never sends |
 | `SUBMISSION_DESK_ENABLED` | true | Plans, dry runs, approvals |
 | `SUBMISSIONS_LIVE` | **false** | Pressing submit at all. Keep false until Sam explicitly says otherwise |
+| `AUTODRAFT_SUBJECTS`, `AUTODRAFT_SUBMISSION_ROUTE`, `APPROVAL_DIGEST_ENABLED` | unset (off) | Phase 2 autodrafts and the approval digest (branch `feat/phase2-autodrafts`, not deployed; docs/plans/35) |
 | `PUBLIC_LAUNCH` | unset | When true, Turnstile becomes mandatory |
 | `REVERSE_IMAGE_ENABLED` | unset (off) | Needs provider + key |
 | `PROFILES_X/CRUNCHBASE/PRODUCTHUNT/SPOTIFY/GOOGLE_PLACES_ENABLED`, `PICTURE_DISCOGS_ENABLED` | unset (off) | Paid/keyed sources |
@@ -283,6 +285,8 @@ Non-secret vars: `SUPABASE_URL`, `STAROUTER_BASE_URL`.
 Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in drafting-only mode. Place Bank crons running (verify, missions, seed, harvest) inside their budgets. Billing in Stripe test mode with prices, portal and webhook configured. Production row counts at go-live: 95 scans, 72 briefs, 45 claimed scans, 0 outreach, 2 subscriptions (test).
 
 ## 10. Branches not merged and lab work
+
+- `feat/phase2-autodrafts` (2026-12-01): drafts reach Review on their own, approval digest, migration 32. Not merged or deployed; go-live steps in `docs/plans/35-phase2-build.md`.
 
 - `fix/ready-email-dedupe` (`57165d1`, `b3b4295`, `07126eb`, from `fe865d5`): never ask again for an email already given in "Email me when it's ready"; `POST /api/v3/scans/:id/notify/again` with cooldown; keeps the last 3 link nonces valid; `test/notify.test.ts`. Preview alias `ready-email-dedupe` (uses the live DB and sends real email). Needs Sam's approval of the new lines: "Your link is on its way to s***@domain.", "We sent a link to s***@domain. It opens your brief.", "We emailed s***@domain a link that opens it.", "Send it again". Rebase on `7845f39` before merging.
 - `feat/app-foundation`, `feat/pitch-desk`, `feat/submission-desk`, `feat/brief-questions-status`, `feat/stripe`, `release/go-live-1128`: merged; can be deleted.

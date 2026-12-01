@@ -39,7 +39,7 @@ export function pitchApi(deps: PitchDeps = { db: (env) => new Db(env), user: cur
   const act = (name: "approve" | "edit" | "reject") => async (c: Context<{ Bindings: Env }>) => {
     const x = await load(c); if ("res" in x) return x.res;
     const body = await json(c);
-    const r: any = name === "approve" ? await approvePitch(x.db, x.u.id, x.o, body) : name === "edit" ? await editPitch(x.db, x.o, body) : await rejectPitch(x.db, x.o, body);
+    const r: any = name === "approve" ? await approvePitch(x.db, x.u.id, x.o, body) : name === "edit" ? await editPitch(x.db, x.o, body, deps.send as any) : await rejectPitch(x.db, x.o, body);
     if (r.status === 200) await audit(x.db, { actor: `user:${x.u.id}`, action: `pitch.${name}`, entity: "outreach", entity_id: x.o.id }).catch(() => {});
     const { status, ...rest } = r;
     return c.json(status === 200 ? rest.view : rest, status, PRIVATE);

@@ -22,6 +22,9 @@ export const EVENTS = {
   subjectResumed: "prmonster/subject.resumed",
   approvalRequested: "prmonster/approval.requested",
   approvalDecided: "prmonster/approval.decided",
+  // Phase 2 (docs/plans/34): a subject's live brief changed (scan, rescore, recompose, daily); start today's drafts.
+  briefUpdated: "prmonster/brief.updated",
+  desksDispatch: "prmonster/desks.dispatch",
 } as const;
 
 /** Every function that works for one subject lists this in cancelOn: a stop ends its running and sleeping runs. */

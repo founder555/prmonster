@@ -12,7 +12,7 @@ export const pitchDraft = inngest.createFunction(
       await new Db(getRuntimeEnv()).update("outreach", `id=eq.${id}&state=eq.draft`, { state: "failed", last_error: String(error?.message ?? error).slice(0, 300) }); } },
   async ({ event, step }) => {
     const env = getRuntimeEnv(); const db = new Db(env);
-    return draftPitch(db, env, step, String((event.data as any)?.outreach_id ?? ""));
+    return draftPitch(db, env, step, String((event.data as any)?.outreach_id ?? ""), (e) => inngest.send(e));
   },
 );
 export const pitchFunctions = [pitchDraft];
