@@ -100,3 +100,34 @@ Every outbound item still goes through Review.
 | S7 | Brief rewrites a day | **3** |
 | S8 | Today copy and design | Review the lab page |
 | S9 | Reset the TechIsland approval Hark made while testing | **Yes, set it back to waiting** |
+
+## 9. Today = presence dashboard (Sam 1 Dec 14:35; lab prmonster-lab `/today`, version d9dcded4)
+Today now answers one question: where the business stands now compared with its first scan. Drafts and questions are one compact block ("What needs you", the only button). Every pillar shows a real reading with its date, or says plainly that it is not tracked yet. Nothing is invented.
+
+**Lab reading for Aloya CY (1 Dec 2026).** Score 22 at the first scan (25 Nov 15:00 EET) and 35 now (v6, 26 Nov). The 13 points came from its own site, LinkedIn and an answer; outside mentions were 0 then and 0 now. AI answers: 0 of 6 named Aloya CY (Gemini 3.8 Flash and Claude Opus 5.5 through StaRouter, 3 prompts, no web search; one answer took "Aloya" for a US credit union). Search: 90 sitemap pages (45 Greek), crawlable, no noindex; indexing not tracked. Earned links: 0. Entity: 3 of 6 (Organization schema with founder and sameAs, AI crawlers allowed, LinkedIn profile; missing llms.txt, Wikidata item, directory profiles). Listings and coverage: 0 directories, 0 articles, 1 listing approved, 9 places in the plan. Spend: 7 StaRouter calls, 0 Exa. Scripts: `lab/concepts/app1/live/presence_check.py`, data in `lab/concepts/app1/data/` (presence.json, scores.json, ai-check/).
+
+| Pillar | What it shows | Source (proven tools, per 04) | Cadence | Cost per subject per month | Exists / missing |
+|---|---|---|---|---|---|
+| Headline | Score now vs first scan; outside mentions now vs then | `scores` (v1 = baseline) + the pillars below | On each rescore, plus the weekly snapshot | 0 | Scores exist. Missing: `presence_snapshots` (subject_id, taken_at, pillar, value jsonb) so "then vs now" does not depend on brief versions |
+| AI answers (AEO/GEO) | Of N answers to the subject's target prompts, how many name it and cite its pages; confusions with other entities | Now: StaRouter (models without web search). UI-true: DataForSEO LLM Scraper for ChatGPT and Gemini ($0.0012 per answer). Perplexity later via OpenRouter `:online`. Elmo (MIT) as reference for the judge-model mention match | Weekly | StaRouter: 10 prompts x 2 models x 4.3 = 86 calls, about 2 credits (estimate). DataForSEO: 10 x 2 x 4.3 x $0.0012 = about $0.10 | Lab check only. Missing: per-subject target prompts, `ai_checks` rows, mention judge, Inngest cron |
+| Search (SEO) | Findable pages (sitemap, robots, noindex, canonical); indexed pages, branded impressions and clicks when connected | Own fetch checks (lab script); Google Search Console API and Bing Webmaster Tools API (free, owner connects); DataForSEO SERP for "brand name" ($0.0006 per SERP) when GSC is not connected | Weekly | About $0.01 (4 SERPs); GSC/Bing free | Lab fetch check only. Missing: GSC/Bing OAuth connectors, branded SERP check |
+| Earned links | Sites that link to or mention the subject, each verified live (200, no noindex, link rel, in main content) | DataForSEO Backlinks (new/lost, `first_seen`) + Open PageRank for the linking domain (free); own link checker (Playwright/trafilatura rules in 04 §3); mentions from GDELT + Google Alerts RSS (free) | Weekly backlink diff; each found link re-checked weekly for 90 days | About $0.12 (one call a week, about 100 rows) | `placements` table exists (empty for Aloya). Missing: backlink diff job, link checker, mention feeds |
+| Entity | Name and facts the same everywhere: own schema (Organization, founder, sameAs), llms.txt (announced), robots for AI crawlers, Wikidata item, directory and profile pages naming the same name, URL and city | Own checks (JSON-LD parse, robots, llms.txt), Wikidata API `wbsearchentities` (free), sameAs targets fetched | Weekly | 0 | Lab check only. Missing: consistency diff across found profiles, suggested fixes as Review items |
+| Listings and coverage | Directories live, articles live, approved and waiting, places in the plan | `outreach`, `submissions`, `placements` (verified), brief plan | On each event | 0 | Tables exist (Phase 1/2). Missing: listing live check feeding `placements` |
+| What needs you | Drafts with gap counts, open questions | `approvals`, `outreach`, `customer_questions` | On load | 0 | Exists (section 3) |
+| What the team did | Dated feed since the first scan, including each presence check | `subject_events` (customer-safe) | On each event | 0 | Table exists, empty for Aloya. Presence checks must write events |
+
+**Total:** about $0.25 a month per subject in data (with DataForSEO) plus about 2 StaRouter credits. Without DataForSEO it is $0 plus the credits, and the AI pillar stays labelled "models without web search".
+
+**Build (Phase 2c, after auto-drafts):** `src/lib/presence/*.ts` (one module per pillar, same rules as the lab script), Inngest cron `presence/weekly` per active subject plus a run at the first scan (that run is the baseline), `presence_snapshots` migration, Today reads the latest and the first snapshot. About 3 agent days without vendor accounts; plus 1 day per connector (DataForSEO, GSC).
+
+### Decisions for Sam (Today = presence)
+| # | Decision | Default |
+|---|---|---|
+| T1 | AI answers source | **StaRouter weekly now, labelled "without web search"; add DataForSEO LLM Scraper for ChatGPT and Gemini as people see them when you open a DataForSEO account (not opened; new vendor)** |
+| T2 | Target prompts per subject | **10, written by the brief from its angles and place types; the owner edits them in Brief** |
+| T3 | Backlinks | **DataForSEO Backlinks weekly once the account exists; until then the pillar says "first check pending" and only verifies links we placed** |
+| T4 | Search Console and Bing | **Optional connect in You; without it, Search shows readable pages only** |
+| T5 | Snapshot cadence | **Weekly, Monday 06:00 EET, plus one at the first scan as the baseline** |
+| T6 | llms.txt and Wikidata | **Suggest as Review items with a ready draft; Wikidata only after one independent source exists (its notability rule); never edit on the owner's behalf without approval** |
+| T7 | Headline number | **Keep the brief score (now vs first scan) beside "outside mentions"** |

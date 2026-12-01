@@ -1,0 +1,252 @@
+{
+ "first": {
+  "version": 1,
+  "total": 22,
+  "at": "2026-11-25T13:00:17.453773+00:00",
+  "checks": {
+   "work_pages": {
+    "passed": true,
+    "points": 3,
+    "max": 6,
+    "detail": "3 sourced facts"
+   },
+   "numbers": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 figures"
+   },
+   "validation": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 independent sources"
+   },
+   "recent": {
+    "passed": true,
+    "points": 5,
+    "max": 5,
+    "detail": "2 recent items"
+   },
+   "one_line": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "not found"
+   },
+   "person": {
+    "passed": true,
+    "points": 6,
+    "max": 6,
+    "detail": "2 sourced facts about the people"
+   },
+   "angles": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "1 distinct sources behind your story"
+   },
+   "timing": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "0 items from the last 90 days"
+   },
+   "earned": {
+    "passed": false,
+    "points": 0,
+    "max": 10,
+    "detail": "0 outlets or sites"
+   },
+   "quoted": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 quotes or bylines"
+   },
+   "beat_fit": {
+    "passed": false,
+    "points": 0,
+    "max": 4,
+    "detail": "0 recent articles on your beat"
+   },
+   "places": {
+    "passed": true,
+    "points": 2,
+    "max": 4,
+    "detail": "11 matched places"
+   },
+   "own_site": {
+    "passed": true,
+    "points": 6,
+    "max": 6,
+    "detail": "aloya.cy"
+   },
+   "profiles": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "0 profile sites"
+   },
+   "listings": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 directories"
+   },
+   "third_party": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "0 independent sites"
+   }
+  },
+  "dims": {
+   "proof": 8,
+   "story": 6,
+   "authority": 2,
+   "findability": 6
+  }
+ },
+ "latest": {
+  "version": 6,
+  "total": 35,
+  "at": "2026-11-26T21:21:26.300499+00:00",
+  "checks": {
+   "work_pages": {
+    "passed": true,
+    "points": 3,
+    "max": 6,
+    "detail": "2 sourced facts"
+   },
+   "numbers": {
+    "passed": true,
+    "points": 4,
+    "max": 7,
+    "detail": "1 figures (including your answers)"
+   },
+   "validation": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 independent sources"
+   },
+   "recent": {
+    "passed": true,
+    "points": 5,
+    "max": 5,
+    "detail": "2 recent items"
+   },
+   "one_line": {
+    "passed": true,
+    "points": 6,
+    "max": 6,
+    "detail": "(found)"
+   },
+   "person": {
+    "passed": true,
+    "points": 6,
+    "max": 6,
+    "detail": "2 sourced facts about the people"
+   },
+   "angles": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "1 distinct sources behind your story"
+   },
+   "timing": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "0 items from the last 90 days"
+   },
+   "earned": {
+    "passed": false,
+    "points": 0,
+    "max": 10,
+    "detail": "0 outlets or sites"
+   },
+   "quoted": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 quotes or bylines"
+   },
+   "beat_fit": {
+    "passed": false,
+    "points": 0,
+    "max": 4,
+    "detail": "0 recent articles on your beat"
+   },
+   "places": {
+    "passed": true,
+    "points": 2,
+    "max": 4,
+    "detail": "9 matched places"
+   },
+   "own_site": {
+    "passed": true,
+    "points": 6,
+    "max": 6,
+    "detail": "aloya.cy, stauniverse.tech"
+   },
+   "profiles": {
+    "passed": true,
+    "points": 3,
+    "max": 6,
+    "detail": "1 profile sites"
+   },
+   "listings": {
+    "passed": false,
+    "points": 0,
+    "max": 7,
+    "detail": "0 directories"
+   },
+   "third_party": {
+    "passed": false,
+    "points": 0,
+    "max": 6,
+    "detail": "0 independent sites"
+   }
+  },
+  "dims": {
+   "proof": 12,
+   "story": 12,
+   "authority": 2,
+   "findability": 9
+  }
+ },
+ "history": [
+  {
+   "version": 1,
+   "total": 22,
+   "at": "2026-11-25T13:00:17.453773+00:00"
+  },
+  {
+   "version": 2,
+   "total": 22,
+   "at": "2026-11-25T14:21:04.274883+00:00"
+  },
+  {
+   "version": 3,
+   "total": 48,
+   "at": "2026-11-25T14:34:35.782181+00:00"
+  },
+  {
+   "version": 4,
+   "total": 35,
+   "at": "2026-11-25T14:38:24.083778+00:00"
+  },
+  {
+   "version": 5,
+   "total": 35,
+   "at": "2026-11-25T15:17:42.7363+00:00"
+  },
+  {
+   "version": 6,
+   "total": 35,
+   "at": "2026-11-26T21:21:26.300499+00:00"
+  }
+ ]
+}

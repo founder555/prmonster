@@ -488,5 +488,17 @@
     "full"
    ]
   ]
+ ],
+ "today2": [
+  "/today",
+  []
+ ],
+ "today2-full": [
+  "/today",
+  [
+   [
+    "full"
+   ]
+  ]
  ]
 }

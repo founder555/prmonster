@@ -1,0 +1,49 @@
+{
+ "checked_at": "2026-12-01T14:41+02:00",
+ "search": {
+  "sitemap_pages": 90,
+  "greek_pages": 45,
+  "robots_ok": true,
+  "noindex_on_home": false,
+  "canonical": true
+ },
+ "entity": {
+  "org_schema": true,
+  "schema_name": "Aloya",
+  "schema_alt": "Aloya CY",
+  "schema_sameas": [
+   "https://app.aloya.cy/",
+   "https://www.linkedin.com/company/aloya-cy"
+  ],
+  "founder_in_schema": true,
+  "llms_txt": false,
+  "ai_crawlers_allowed": true,
+  "wikidata_item": false,
+  "wikidata_searched": [
+   "Aloya CY",
+   "Aloya",
+   "StaUniverse"
+  ]
+ },
+ "ai": {
+  "answers": 6,
+  "models": [
+   "anthropic/claude-opus-5-5",
+   "google/gemini-3.8-flash"
+  ],
+  "prompts": [
+   "What is Aloya CY?",
+   "What is the best app for planning bus journeys in Cyprus? Name specific apps.",
+   "Which startups in Cyprus are building mobility or transport apps? Name them."
+  ],
+  "named": 0,
+  "confused_with_other": 1,
+  "mentioned_in_answer_to_brand_question_only": [
+   "anthropic/claude-opus-5-5",
+   "google/gemini-3.8-flash"
+  ],
+  "web_search": false,
+  "calls": 7,
+  "checked": "2026-12-01 14:40 EET"
+ }
+}
