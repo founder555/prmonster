@@ -1,7 +1,7 @@
 # Local preview for the lab pages: /app-brief, /review-1..3 from this folder; /a/* proxied from live prmonster (logo, favicons).
 import http.server, pathlib, urllib.request, os, sys
 R = pathlib.Path(__file__).parent
-PAGES = {'app-brief': 'app-brief.html', 'review': 'review.html', 'review-1': 'review-1.html', 'review-2': 'review-2.html', 'review-3': 'review-3.html'}
+PAGES = {'today': 'today.html', 'app-brief': 'app-brief.html', 'review': 'review.html', 'review-1': 'review-1.html', 'review-2': 'review-2.html', 'review-3': 'review-3.html'}
 CACHE = R / '.acache'; CACHE.mkdir(exist_ok=True)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass

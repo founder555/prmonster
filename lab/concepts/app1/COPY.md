@@ -31,3 +31,10 @@
 - Lab: Real drafts for Aloya CY from our Pitch Desk. Nothing was sent, and approving here sends nothing.
 - Needs your words / We will not write this for you. It goes in exactly as you type it. / Add to draft / Cancel / Where this line comes from
 - Reused from your TechIsland draft / The page offers a paid fast track, $19.99 once. We chose the free listing. Paying is only ever your call.
+## /today (lab 2026-12-01)
+- Three drafts wait for you. / Each one has a line only you can write. The IDEA Innovation Center application closes on 12 Feb 2027.
+- N gaps / 1 gap / Ready ; Review drafts ; Your brief also has N open questions. Answer them in your brief
+- What your team did / N agents have run N tasks for you so far.
+- Your <place> listing was approved. It goes out when live submissions start. / The Pitch Desk drafted N items for you: a directory listing, an application, a guest request and a showcase listing. / Your brief moved to version N. Your score stayed at N.
+- Next / In your plan. Not drafted yet. / A dated usage number + the brief's own reason line
+- Lab: Real Aloya CY data from the live database, read <date>. The Review lab still shows its six lab drafts. Nothing here sends anything.

@@ -1,0 +1,135 @@
+{
+ "read_at": "Tue 1 Dec 2026",
+ "subject": {
+  "name": "Aloya CY",
+  "site": "aloya.cy"
+ },
+ "drafts": [
+  {
+   "state": "approved",
+   "type": "directory_listing",
+   "place": "Cyprus Tech Ecosystem Map (TechIsland & Dealroom)",
+   "url": "https://thetechisland.org/cyprus-tech-ecosystem",
+   "created_at": "2026-11-28T13:51:41.19918+00:00",
+   "approved_at": "2026-11-28T13:59:24.4+00:00"
+  },
+  {
+   "state": "awaiting_approval",
+   "type": "saas_showcase",
+   "place": "software.gallery",
+   "url": "https://software.gallery/submit",
+   "created_at": "2026-11-28T13:51:41.19918+00:00",
+   "approved_at": null
+  },
+  {
+   "state": "awaiting_approval",
+   "type": "podcast_guest",
+   "place": "Made In Cyprus Podcast",
+   "url": "https://podcasts.apple.com/gb/podcast/made-in-cyprus-big-biz-stories-from-a-tiny-island/id1736452132",
+   "created_at": "2026-11-28T13:51:41.19918+00:00",
+   "approved_at": null
+  },
+  {
+   "state": "awaiting_approval",
+   "type": "program_application",
+   "place": "IDEA Innovation Center - 12th Cycle",
+   "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/",
+   "created_at": "2026-11-28T13:51:41.19918+00:00",
+   "approved_at": null
+  }
+ ],
+ "brief": {
+  "version": 6,
+  "at": "2026-11-26T21:21:44.845189+00:00",
+  "score": 35,
+  "team": {
+   "steps": 248,
+   "tasks": 29,
+   "agents": 12,
+   "rounds": 3
+  },
+  "first_move": {
+   "why": "This creates a verified third-party listing outside your own web domains. The submission takes under half an hour.",
+   "action": "Submit Aloya CY to the Cyprus Tech Ecosystem Map through TechIsland and Dealroom.",
+   "minutes": 20
+  },
+  "holding_back": [
+   {
+    "fix": "Pitch a story about how Aloya CY helps people to Cyprus-focused tech and transport reporters who cover local transport.",
+    "why": "All records about the app now come from your website, the founder's LinkedIn or your parent brand, StaUniverse.",
+    "issue": "No independent press coverage or third-party mentions",
+    "dimension": "authority"
+   },
+   {
+    "fix": "Submit Aloya CY to the Cyprus Tech Ecosystem Map on Dealroom and the SFC CY startup directory.",
+    "why": "Standard local startup directories do not list the platform yet. This makes it harder for researchers and editors to find you.",
+    "issue": "Missing from regional tech directories and startup maps",
+    "dimension": "findability"
+   },
+   {
+    "fix": "Publish a verified user milestone, rider testimonial, or transit partner collaboration.",
+    "why": "No customer quotes on record can be checked. There are no ties with transport operators or third-party endorsements on record that can be checked.",
+    "issue": "No independent validation, user reviews, or outside proof",
+    "dimension": "proof"
+   },
+   {
+    "fix": "Publish verified baseline data on active web users, planned routes, or transit options indexed.",
+    "why": "The founder's 538 LinkedIn connections are your only public metric on file. That leaves your product adoption unmeasured.",
+    "issue": "No verified performance numbers or user metrics",
+    "dimension": "proof"
+   }
+  ]
+ },
+ "scan_at": "2026-11-25T12:51:42.791509+00:00",
+ "plan_places": [
+  {
+   "name": "Cyprus Tech Ecosystem Map (TechIsland & Dealroom)",
+   "url": "https://thetechisland.org/cyprus-tech-ecosystem"
+  },
+  {
+   "name": "IDEA Innovation Center - 12th Cycle",
+   "url": "https://www.ideacy.net/en-gb/Idea/offer/apply/new-page/"
+  },
+  {
+   "name": "Cyprus Startup Directory (SFC CY)",
+   "url": "https://sfccy.com/startups"
+  },
+  {
+   "name": "in-cyprus (Philenews English)",
+   "url": "https://in-cyprus.philenews.com"
+  },
+  {
+   "name": "Cyprus Mail (Editorial & Tips Desk)",
+   "url": "https://cyprus-mail.com/contact-us"
+  }
+ ],
+ "open_questions": [
+  {
+   "question": "Can you share a usage number and its date for us to publish? For example, how many monthly active riders use app.aloya.cy? How many trips have users planned? How many bus routes and stops do you cover?",
+   "why": "You have no public numbers that reporters can check. One dated number gives them a story hook and makes your profile stronger."
+  },
+  {
+   "question": "Do you have a firm launch date for the native iOS/Android app? Or do you have another goal with a date between now and February 2027? Could it be a new city or region, offline mode or an accessibility feature? Or a deal with a bus firm or municipality?",
+   "why": "Your download page says native apps are coming, but you have no updates from the last 90 days. A dated milestone gives reporters a reason to write now. It also supports your Bank of Cyprus IDEA 12th Cycle application before the 12 Feb 2027 deadline."
+  },
+  {
+   "question": "A LinkedIn post by Samuel Adu-Berekorang uses #AIInnovationDay and #AURACY. Did you present or demo AURA CY at an AI Innovation Day event? If so, what was the date and city? Is there a public link that names you or the app? It could be an agenda, speaker page, video or organiser post.",
+   "why": "We found the post but left it out because we could not confirm that the post was about you. An organiser page naming you would give you your first independent mention and first stage credit. Both categories now score 0."
+  },
+  {
+   "question": "We found a Crunchbase profile called \"stapolar\". It mentions Microsoft for Startups. Is \"stapolar\" an old name for your parent company, StaUniverse? Is Aloya, or was AURA CY, in Microsoft for Startups or another accelerator or grant program? Please pick one option and share a public link if you have one.",
+   "why": "We left out the profile because nothing on it links to aloya.cy. If it belongs to you, it counts as a profile and directory listing. The program would also count as independent backing."
+  }
+ ],
+ "questions": {
+  "open": 4,
+  "answered": 1
+ },
+ "rows_for_subject": {
+  "approvals": 0,
+  "subject_events": 0,
+  "brief_changes": 0,
+  "matches": 0,
+  "submissions": 0
+ }
+}

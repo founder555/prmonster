@@ -49,7 +49,7 @@ def html(active, review_href):
     def item(k, label):
         svg = '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + '</svg><span>' + label + '</span>'
         cur = ' aria-current="page"' if k == active else ''
-        href = {'brief': '/app-brief', 'review': review_href}.get(k)
+        href = {'today': '/today', 'brief': '/app-brief', 'review': review_href}.get(k)
         if href:
             return f'<li><a class="an-i" href="{href}"{cur}>{svg}</a></li>'
         return f'<li><span class="an-i" aria-disabled="true" title="Not in this lab yet">{svg}</span></li>'
