@@ -5,6 +5,7 @@
  * cleaned of em/en dashes. The tier is decided here: anon gets nothing, locked items are not sent in the clear.
  */
 import { questionView } from "../agents/firm/questions";
+import { personName } from "../lib/names";
 import type { Db } from "../lib/db";
 import { matchBank, type Profile } from "../agents/firm/brief";
 import { judgeHero, probeImage } from "../lib/heroimg";
@@ -87,7 +88,9 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   if (!C || C.schema_version !== 3 || !C.firm) return { firm: false as const };
   const F: Any = C.firm;
   const [sc] = await db.select<Any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subjects!scans_subject_id_fkey(display_name,primary_url,kind)`);
-  const subject: string = C.subject ?? sc?.subjects?.display_name ?? scan.input_raw;
+  const rawSubject: string = C.subject ?? sc?.subjects?.display_name ?? scan.input_raw;
+  // A person's name typed in lowercase is shown with capitals (src/lib/names.ts); sites and brands keep their own casing.
+  const subject: string = sc?.input_kind !== "url" && (sc?.subjects?.kind === "person" || sc?.input_kind === "name") ? personName(rawSubject) : rawSubject;
   const site: string | null = sc?.subjects?.primary_url ?? (String(sc?.input_normalized ?? "").startsWith("http") ? sc.input_normalized : null);
   const siteHost = host(site);
   const profile: Profile = F.profile ?? { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: "" };

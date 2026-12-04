@@ -7,6 +7,7 @@
  *    the rest named but locked, gaps, first move, pitch preview).
  */
 import { Hono } from "hono";
+import { displayInput } from "../lib/names";
 import type { Env } from "../env";
 import { authorizeScan, accessFor, type Authorized } from "./api";
 import { briefView } from "./brief10";
@@ -174,7 +175,7 @@ v3.get("/scans/:id", async (c) => {
   const brief = briefs[0]?.content ? shapeBrief(briefs[0].content, v.access, a.scan.input_raw) : null;
   const started = events[0]?.created_at ?? a.scan.created_at;
   return c.json({
-    scan: { id, state: st, input: a.scan.input_raw, created_at: a.scan.created_at, started_at: started, completed_at: a.scan.completed_at, reason: DONE.has(st) && !done ? a.scan.state_reason : null },
+    scan: { id, state: st, input: displayInput(a.scan.input_raw), created_at: a.scan.created_at, started_at: started, completed_at: a.scan.completed_at, reason: DONE.has(st) && !done ? a.scan.state_reason : null },
     stage, candidates, stop, hero_upload: heroUpload, teaser, viewer: { signed_in: v.signedIn, claimed: v.claimed },
     files: files.map((f: Any) => ({ name: clip(f.name, 120), state: f.state, kind: f.family })),
     feed: buildFeed(a.scan, events, ev, opps, t?.url ?? null),

@@ -4,6 +4,7 @@ Newest first. One entry per meaningful change, with its commit hash (and Worker 
 Dates: hand-written entries are EET (UTC+02:00); entries generated from git use the commit date.
 
 ## 2026-12-04 (hand-written, EET)
+- 19:2x `feat/app-build`: fix(billing) a Customer Portal cancel on newer Stripe API versions sets `cancel_at` with `cancel_at_period_end` false; `rowFromSubscription` now treats either on a live subscription as scheduled (stores cancel_at_period_end true, current_period_end = the day access ends), test with a cancel_at payload; /account says "Cancels <date>"; public brief shows "Open your app" next to Manage billing (and "Cancels <date>") when the plan is active; fix(names) `src/lib/names.ts` personName/joinLead (+ the same rules in web/v3/index.html): a sentence that starts with the subject name is never lowercased ("samuel Adu-Berekorang"), lowercase-typed person names get capitals, particles (von, van der, de la) kept; test/names.test.ts. (this commit)
 - 17:3x branch `feat/app-build` (off prod `feat/phase2-exa-vps` `ebb75b2`, not live): app build commits, each listed here per the PROGRESS rule:
   - `2169be5` post-payment handoff: Stripe success_url `/app/paid?session_id`, `fulfillCheckout` shared by the webhook and the landing, paid scan anchored, magic link back into the app, `/auth/callback?next=`
   - `2e43180` Today: view model, v2 markup, page shell; Today tab links `/app/today`

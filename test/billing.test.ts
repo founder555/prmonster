@@ -13,6 +13,7 @@ import Stripe from "stripe";
 import { billing } from "../src/routes/billing.ts";
 import { _clearPriceCache, createCheckout, createPortal, ensurePrices, handleEvent, publicState, rowFromSubscription, stripeClient, verifyEvent, type BillingStore, type SubRow } from "../src/lib/billing.ts";
 
+const idOfCust = (s: any) => (typeof s.customer === "string" ? s.customer : s.customer?.id);
 // ---------- mock Stripe API (form-encoded requests, JSON responses)
 type Obj = Record<string, any>;
 const S = { products: new Map<string, Obj>(), prices: [] as Obj[], customers: [] as Obj[], sessions: [] as Obj[], portals: [] as Obj[], portalCfgs: [] as Obj[], subs: new Map<string, Obj>(), calls: [] as string[], failSubRetrieve: false };
@@ -168,6 +169,30 @@ await handleEvent(stripe, store, evt("evt_10", "customer.subscription.deleted", 
 assert.deepEqual([store.rows.get(user.id)!.stripe_subscription_id, store.rows.get(user.id)!.status], ["sub_2", "active"]);
 // legacy shape: period end on the subscription
 assert.equal(rowFromSubscription({ id: "s", customer: "c", status: "active", cancel_at_period_end: false, current_period_end: end, items: { data: [] }, metadata: { plan: "starter" } } as any).current_period_end, new Date(end * 1000).toISOString());
+// scheduled cancellation from the Customer Portal on newer API versions: cancel_at set, cancel_at_period_end false
+{
+  const pe = end; const ca = end; // portal "at period end" = cancel_at on the period end
+  const portalSub = { ...sub("sub_c", "active", starterP), cancel_at: ca, cancel_at_period_end: false } as any;
+  portalSub.items.data[0].current_period_end = pe;
+  const r = rowFromSubscription(portalSub);
+  assert.equal(r.cancel_at_period_end, true, "cancel_at counts as scheduled");
+  assert.equal(r.current_period_end, new Date(ca * 1000).toISOString());
+  // cancel_at before the period end: the row holds the day access ends
+  const early = { ...portalSub, cancel_at: pe - 86_400 } as any;
+  assert.equal(rowFromSubscription(early).current_period_end, new Date((pe - 86_400) * 1000).toISOString());
+  // the classic flag still works; no cancel at all stays false; an ended subscription is not "scheduled"
+  assert.equal(rowFromSubscription({ ...portalSub, cancel_at: null, cancel_at_period_end: true } as any).cancel_at_period_end, true);
+  assert.equal(rowFromSubscription({ ...portalSub, cancel_at: null, cancel_at_period_end: false } as any).cancel_at_period_end, false);
+  assert.equal(rowFromSubscription({ ...portalSub, status: "canceled" } as any).cancel_at_period_end, false);
+  // through the webhook (customer.subscription.updated re-reads the subscription from Stripe)
+  const u2 = { id: "u_cancel", email: "c@example.com" };
+  await store.upsert({ user_id: u2.id, stripe_customer_id: idOfCust(portalSub), status: "active", cancel_at_period_end: false } as any);
+  S.subs.set("sub_c", { ...portalSub, metadata: { ...portalSub.metadata, user_id: u2.id } });
+  await handleEvent(stripe, store, evt("evt_cancel_at", "customer.subscription.updated", S.subs.get("sub_c")) as any);
+  const cr = store.rows.get(u2.id)!;
+  assert.deepEqual([cr.cancel_at_period_end, cr.current_period_end, cr.status], [true, new Date(ca * 1000).toISOString(), "active"]);
+  const ps = publicState(cr); assert.deepEqual([ps.active, ps.cancel_at_period_end], [true, true]);
+}
 
 // ---------- routes are off unless the flag AND the key are set
 const req = (path: string, env: Obj, init: RequestInit = {}) => billing.request(path, init, env);

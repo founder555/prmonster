@@ -223,14 +223,23 @@ export async function verifyEvent(stripe: Stripe, body: string, sig: string, sec
 }
 const idOf = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
 
-/** Subscription state in our row's shape. Period end lives on the item in current API versions. */
+/**
+ * Subscription state in our row's shape. Period end lives on the item in current API versions.
+ * Scheduled cancellation (2026-12-04): the Customer Portal on newer API versions cancels "at period end" by setting
+ * `cancel_at` (a timestamp) and leaving `cancel_at_period_end` false (seen on a test subscription cancelled in the
+ * portal). Either one on a live subscription counts as scheduled: cancel_at_period_end is stored true and
+ * current_period_end holds the day access ends (cancel_at when it comes before the period end). No new column.
+ */
 export function rowFromSubscription(sub: Stripe.Subscription): Omit<SubRow, "user_id"> {
   const item = sub.items?.data?.[0];
   const end = item?.current_period_end ?? (sub as unknown as { current_period_end?: number }).current_period_end ?? null;
+  const cancelAt = typeof sub.cancel_at === "number" && sub.cancel_at > 0 ? sub.cancel_at : null;
+  const scheduled = LIVE.has(sub.status) && (!!sub.cancel_at_period_end || cancelAt !== null);
+  const until = scheduled && cancelAt !== null && (end === null || cancelAt < end) ? cancelAt : end;
   return {
     stripe_customer_id: idOf(sub.customer), stripe_subscription_id: sub.id,
     plan: planForLookupKey(item?.price?.lookup_key) ?? (isPlan(sub.metadata?.plan) ? sub.metadata.plan : null),
-    status: sub.status, current_period_end: end ? new Date(end * 1000).toISOString() : null, cancel_at_period_end: !!sub.cancel_at_period_end,
+    status: sub.status, current_period_end: until ? new Date(until * 1000).toISOString() : null, cancel_at_period_end: scheduled,
   };
 }
 

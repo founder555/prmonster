@@ -871,14 +871,29 @@ img { display: block; max-width: 100%; }
     app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one — it takes about a minute.</p></div><div class="next"><a class="btn" href="/" data-go="home">Start a scan</a></div></section>';
   }
 
+  /* PM_NAMES (same rules as src/lib/names.ts; test/names.test.ts checks both agree) */
+  var PM_NAMES = (function () {
+    var PART = "von van der den de del della degli di da das dos du la le les lo ter ten te zu zum zur bin binti bint ibn al el y e af av op het do d' l'".split(" ");
+    var PLAIN = "a an the this that these their its his her our your has have is was are builds makes runs writes known found seen listed named featured mentioned no not only one two few most some every each already still".split(" ");
+    function lowerOnly(w) { return w === w.toLowerCase() && w !== w.toUpperCase(); }
+    function cap1(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+    function capWord(w) { return w.split("-").map(function (p) { return p.length ? (/^o'[a-z]/.test(p) ? "O'" + cap1(p.slice(2)) : cap1(p)) : p; }).join("-"); }
+    function personName(n) { var s = String(n == null ? "" : n); if (!s.trim()) return s; var first = true;
+      return s.replace(/[^\s]+/g, function (w) { var f = first; first = false; if (!lowerOnly(w)) return w; if (!f && PART.indexOf(w) >= 0) return w; if (!f && /^(d'|l')/.test(w)) return w; return capWord(w); }); }
+    function nameKey(s) { return String(s == null ? "" : s).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
+    function joinLead(subject, sentence) { var subj = String(subject == null ? "" : subject), sent = String(sentence == null ? "" : sentence);
+      if (!sent) return subj; var k = nameKey(subj); if (k && nameKey(sent).indexOf(k) === 0) return sent; if (!subj) return sent;
+      var m = sent.match(/^[A-Za-z']+/), w = (m ? m[0] : "").toLowerCase();
+      return subj + ", " + (PLAIN.indexOf(w) >= 0 ? sent.charAt(0).toLowerCase() + sent.slice(1) : sent); }
+    return { personName: personName, nameKey: nameKey, joinLead: joinLead };
+  })();
   /* Scene 4: the press brief */
   function renderBrief(d) {
     stopPoll(); closeSheet(true);
     var b = d.brief; if (b && b.firm && !b.locked) { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
     if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
     var h = b.headline || {}, sent = h.sentence || "";
-    var low = (sent || "").toLowerCase(), sj = (h.subject || "").toLowerCase();
-    var title = sent ? (low.indexOf(sj) === 0 ? sent : h.subject + ", " + sent.charAt(0).toLowerCase() + sent.slice(1)) : h.subject;
+    var title = PM_NAMES.joinLead(h.subject || "", sent);
     document.title = h.subject + " · Press brief · PRmonster";
     var date = new Date(d.scan.completed_at || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
     var html = '<article class="scr"><p class="s meta"><span>Press brief · ' + esc(date) + "</span><span>Prepared by your PR team</span></p>" +

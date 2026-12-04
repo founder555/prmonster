@@ -347,7 +347,8 @@ function signInToBuy(plan) {
 }
 function showActive(st) {
   var f = $('#buyf'); if (!f) return; var name = PLAN_NAME[st.plan] || 'Your';
-  f.innerHTML = '<p class="s"><b>' + name + ' plan active</b></p><p class="s m">Your firm runs this for you now. Nothing goes out without your approval.</p><p class="s"><a class="lnk" href="/account">Manage billing</a></p>';
+  var ends = st.cancel_at_period_end && st.current_period_end ? new Date(st.current_period_end).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  f.innerHTML = '<p class="s"><b>' + name + ' plan active</b></p><p class="s m">' + (ends ? 'Cancels ' + esc(ends) + '. ' : '') + 'Your firm runs this for you now. Nothing goes out without your approval.</p><p class="s"><a class="lnk" href="/app/today">Open your app</a> <span class="m" aria-hidden="true">\u00b7</span> <a class="lnk" href="/account">Manage billing</a></p>';
 }
 function billingState() {
   var paid = /(^|[?&])paid=1(&|$)/.test(location.search); if (paid) history.replaceState(null, '', location.pathname);
