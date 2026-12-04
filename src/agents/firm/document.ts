@@ -105,7 +105,7 @@ export async function recordFileFact(db: Db, scanId: string, subjectId: string |
   return `saved self-supplied fact ${ev.id} (the customer's own claim; counts for their story only, not as independent proof)`;
 }
 
-const ANSWER_FACTS_SCHEMA = { type: "object", additionalProperties: false, required: ["facts"], properties: { facts: { type: "array", maxItems: 6, items: { type: "object", additionalProperties: false,
+export const ANSWER_FACTS_SCHEMA = { type: "object", additionalProperties: false, required: ["facts"], properties: { facts: { type: "array", maxItems: 6, items: { type: "object", additionalProperties: false,
   required: ["type", "passage", "claim"], properties: { type: { type: "string", enum: ["identity", "person", "work", "metric", "validation", "timely", "presence"] }, passage: { type: "string" }, claim: { type: "string" } } } } } };
 
 /**

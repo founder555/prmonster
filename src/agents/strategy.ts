@@ -27,7 +27,7 @@ const CONTINUATION = {
   terms: "Buying does not guarantee coverage. Human-only platforms stay human-only. Cancel anytime.",
 };
 
-const SCHEMA = {
+export const SCHEMA = {
   type: "object", additionalProperties: false, required: ["customer_type", "directions", "destinations", "next_move", "route"],
   properties: {
     customer_type: { type: "string", enum: ["company_founder", "executive_professional", "creator_author", "local_professional", "other"] },

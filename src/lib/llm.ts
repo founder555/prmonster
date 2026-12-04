@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { jsonrepair } from "jsonrepair";
 import { LlmCapped, usageOf, type LlmMeter } from "./meter";
+import { enforceSchema, providerSchema } from "./llm-schema";
 
 /** StaRouter is the only LLM layer (standing rule). Everything goes through this interface. */
 export type Alias = "fast" | "balanced" | "smart" | "json" | "long" | "auto" | "vision";
@@ -27,8 +28,9 @@ export class StaRouter implements Llm {
         method: "POST", signal: ctrl.signal,
         headers: { authorization: `Bearer ${this.key}`, "content-type": "application/json", ...(req.neverDowngrade ? { "x-starouter-never-downgrade": "true" } : {}) },
         body: JSON.stringify({
+          // providerSchema: the smart route (Anthropic) 400s on maxItems/minimum/maximum and similar; enforceSchema below applies them.
           model: req.alias, messages: req.messages, max_tokens: req.maxTokens ?? 1200, temperature: 0,
-          response_format: { type: "json_schema", json_schema: { name: req.schemaName, strict: true, schema: req.schema } },
+          response_format: { type: "json_schema", json_schema: { name: req.schemaName, strict: true, schema: providerSchema(req.schema) } },
         }),
       });
       if (!r.ok) throw new Error(`starouter_${r.status}`);
@@ -40,6 +42,7 @@ export class StaRouter implements Llm {
       // A model sometimes returns slightly broken JSON (an unterminated string, seen 2026-11-25 on the brief editor): jsonrepair
       // fixes syntax only; the caller still checks the fields it needs.
       let data: T; try { data = JSON.parse(content) as T; } catch (e) { try { data = JSON.parse(jsonrepair(content)) as T; console.error("llm_json_repaired", req.schemaName, String(e).slice(0, 120)); } catch { throw e; } }
+      data = enforceSchema(data, req.schema);
       return { data, model: r.headers.get("x-starouter-model") ?? body.model ?? null, downgraded: r.headers.get("x-starouter-downgraded") === "true", usage: u };
     } finally { clearTimeout(t); }
   }

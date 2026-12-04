@@ -266,7 +266,7 @@ export async function findImages(db: Db, env: Env, exa: Exa | null, subj: PicSub
 
 // ---------- checks ----------
 
-const VISION_SCHEMA = { type: "object", additionalProperties: false, required: ["images"], properties: { images: { type: "array", items: { type: "object", additionalProperties: false,
+export const VISION_SCHEMA = { type: "object", additionalProperties: false, required: ["images"], properties: { images: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["index", "class", "fits_subject", "confidence", "frame_ok", "note"], properties: {
     index: { type: "integer" }, class: { type: "string", enum: [...VISION_CLASSES] }, fits_subject: { type: "boolean" }, confidence: { type: "number" },
     frame_ok: { type: "boolean" }, note: { type: "string" } } } } } } as const;

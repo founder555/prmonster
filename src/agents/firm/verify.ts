@@ -270,7 +270,7 @@ export async function gather(places: PlaceIn[], deps: { exa: Exa | null; rendere
   return out;
 }
 
-const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["places"], properties: { places: { type: "array", items: { type: "object", additionalProperties: false,
+export const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["places"], properties: { places: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["id", "live_content", "takes_submissions", "route_kind", "submit_url", "category_match", "suggested_category", "audience_match", "open_state", "deadline_quote", "cost_kind", "fee_quote", "pay_to_play", "red_flags", "quote", "evidence_url", "notes"],
   properties: {
     id: { type: "string" }, live_content: { type: "boolean" }, takes_submissions: { type: "string", enum: ["yes", "no", "unclear"] },

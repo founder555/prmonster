@@ -77,7 +77,7 @@ export async function sniffFile(buf: Uint8Array, name: string, declared: string)
 
 export interface Extracted { ok: boolean; text: string; parser: string; pages: number | null; warnings: string[]; image_kind?: string | null; error?: string; llm_calls: number }
 
-const VISION_SCHEMA = { type: "object", additionalProperties: false, required: ["kind", "description", "text_in_image", "names", "links"], properties: {
+export const VISION_SCHEMA = { type: "object", additionalProperties: false, required: ["kind", "description", "text_in_image", "names", "links"], properties: {
   kind: { type: "string", enum: ["artwork", "photo_of_person", "group_photo", "product_photo", "poster_or_flyer", "slide", "document_scan", "book_or_album_cover", "logo", "screenshot", "other"] },
   description: { type: "string" }, text_in_image: { type: "string" }, names: { type: "array", maxItems: 8, items: { type: "string" } }, links: { type: "array", maxItems: 8, items: { type: "string" } } } };
 

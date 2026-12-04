@@ -8,7 +8,7 @@ import { ROLES, assertOwns } from "./roles";
  * cited ids must exist in this brief; any number in the body that no cited evidence contains is replaced
  * by a [bracketed] placeholder for the client to fill. Nothing is sent: status is always 'draft'.
  */
-const SCHEMA = {
+export const SCHEMA = {
   type: "object", additionalProperties: false, required: ["subject", "body", "evidence_ids"],
   properties: { subject: { type: "string" }, body: { type: "string" }, evidence_ids: { type: "array", items: { type: "string" } } },
 } as const;

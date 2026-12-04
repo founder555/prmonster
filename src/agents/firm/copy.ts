@@ -86,7 +86,7 @@ const KIND_NOTE: Record<Kind, string> = {
   pitch_subject: "Email subject line, under 10 words, specific.",
   pitch_body: "Pitch email in the client's own voice. Keep greeting, sign-off, line breaks and every [bracketed placeholder] exactly. 90 to 150 words.",
 };
-const SCHEMA = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false,
+export const SCHEMA = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["id", "text"], properties: { id: { type: "string" }, text: { type: "string" } } } } } } as const;
 
 /** Customer-facing copy in a brief, by stable id. */

@@ -9,7 +9,7 @@ import { ROLES, assertOwns } from "./roles";
  * every outline section either cites brief evidence ids or is marked as needing their input.
  * No invented facts, numbers, outlets, quotes or acceptance odds.
  */
-const SCHEMA = {
+export const SCHEMA = {
   type: "object", additionalProperties: false, required: ["title", "angle", "outline", "questions"],
   properties: {
     title: { type: "string" }, angle: { type: "string" },

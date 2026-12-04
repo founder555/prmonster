@@ -10,13 +10,14 @@ import { getRuntimeEnv } from "../../inngest/client";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
+export const PROFILE_SCHEMA = { type: "object", additionalProperties: false,
+  required: ["entity_kind", "segments", "topics", "regions", "one_line"], properties: {
+    entity_kind: { type: "string", enum: ["company", "person", "project", "creative_work", "organisation", "unknown"] },
+    segments: { type: "array", maxItems: 3, items: { type: "string", enum: [...SEGMENTS] } },
+    topics: { type: "array", maxItems: 6, items: { type: "string" } }, regions: { type: "array", maxItems: 4, items: { type: "string" } }, one_line: { type: "string" } } };
 export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string, confirmed = false): Promise<Profile> {
   // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
-  const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: { type: "object", additionalProperties: false,
-    required: ["entity_kind", "segments", "topics", "regions", "one_line"], properties: {
-      entity_kind: { type: "string", enum: ["company", "person", "project", "creative_work", "organisation", "unknown"] },
-      segments: { type: "array", maxItems: 3, items: { type: "string", enum: [...SEGMENTS] } },
-      topics: { type: "array", maxItems: 6, items: { type: "string" } }, regions: { type: "array", maxItems: 4, items: { type: "string" } }, one_line: { type: "string" } } },
+  const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: PROFILE_SCHEMA,
     messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
@@ -73,7 +74,7 @@ export async function matchBank(db: Db, p: Profile, opts: MatchOpts = matchFlags
   return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out, locked, pool_total: out.length + locked.length };
 }
 
-const EDITOR_SCHEMA = { type: "object", additionalProperties: false, required: ["headline", "summary", "stories", "holding_back", "first_move"], properties: {
+export const EDITOR_SCHEMA = { type: "object", additionalProperties: false, required: ["headline", "summary", "stories", "holding_back", "first_move"], properties: {
   headline: { type: "string" }, summary: { type: "string" },
   stories: { type: "array", maxItems: 4, items: { type: "object", additionalProperties: false, required: ["title", "angle", "why_now", "evidence_ids", "fits"], properties: {
     title: { type: "string" }, angle: { type: "string" }, why_now: { type: "string" }, evidence_ids: { type: "array", items: { type: "string" } }, fits: { type: "array", items: { type: "string" } } } } },
