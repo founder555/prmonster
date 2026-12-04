@@ -98,7 +98,8 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const db = deps.db(c.env);
     const [s] = await db.select<Any>("scans", `id=eq.${id}&owner_user_id=eq.${u.id}&select=id,timezone`);
     if (!s) return c.notFound();
-    const vs = await db.select<Any>("briefs", `scan_id=eq.${id}&select=version,created_at&order=version.asc&limit=100`);
+    const [vs, ws] = await Promise.all([db.select<Any>("briefs", `scan_id=eq.${id}&select=version,created_at&order=version.asc&limit=100`),
+      listWorkspaces(db, u.id).catch(() => null as Workspaces | null)]);
     const hist = vs.map((v) => ({ v: v.version, when: fmt(v.created_at, s.timezone), at: v.created_at }));
     return c.html(appBriefPage.replace("__APP_HIST__", () => inlineJson(hist) + LOCAL_WHEN), 200, PRIV);
   });

@@ -81,13 +81,29 @@ async function siteMeta(site: string): Promise<{ og: { url: string; alt: string 
   } catch { return { og: null, iconDefault: false }; }
 }
 
+/**
+ * The Place Bank match only feeds the pool count, and the bank changes slowly (verifier runs a few times a day), so one
+ * match per profile is kept for 10 minutes in this isolate. A different profile, or after 10 minutes, matches again.
+ */
+const BANK_TTL = 10 * 60_000; const bankMemo = new Map<string, { at: number; p: Promise<{ places: Any[]; locked: Any[] }> }>();
+function bankFor(db: Db, profile: Profile): Promise<{ places: Any[]; locked: Any[] }> {
+  const k = JSON.stringify(profile); const hit = bankMemo.get(k);
+  if (hit && Date.now() - hit.at < BANK_TTL) return hit.p;
+  const p = matchBank(db, profile).then((x) => x as { places: Any[]; locked: Any[] }).catch(() => { bankMemo.delete(k); return { places: [] as Any[], locked: [] as Any[] }; });
+  if (bankMemo.size > 200) bankMemo.clear(); bankMemo.set(k, { at: Date.now(), p }); return p;
+}
+
 export async function briefView(db: Db, scan: { id: string; state: string; input_raw: string }, access: "anon" | "free" | "paid") {
   const id = scan.id;
-  const [b] = await db.select<Any>("briefs", `scan_id=eq.${id}&select=id,version,content,created_at&order=version.desc,created_at.desc&limit=1`);
+  // Speed (2026-12-04, "Opening your brief." took 3 to 5 s): the brief and the scan are read together, and the Place Bank
+  // match and the site read start at once, alongside the agent tables, instead of one after another.
+  const [[b], [sc]] = await Promise.all([
+    db.select<Any>("briefs", `scan_id=eq.${id}&select=id,version,content,created_at&order=version.desc,created_at.desc&limit=1`),
+    db.select<Any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subjects!scans_subject_id_fkey(display_name,primary_url,kind)`),
+  ]);
   const C: Any = b?.content ?? null;
   if (!C || C.schema_version !== 3 || !C.firm) return { firm: false as const };
   const F: Any = C.firm;
-  const [sc] = await db.select<Any>("scans", `id=eq.${id}&select=input_kind,input_normalized,subjects!scans_subject_id_fkey(display_name,primary_url,kind)`);
   const rawSubject: string = C.subject ?? sc?.subjects?.display_name ?? scan.input_raw;
   // A person's name typed in lowercase is shown with capitals (src/lib/names.ts); sites and brands keep their own casing.
   const subject: string = sc?.input_kind !== "url" && (sc?.subjects?.kind === "person" || sc?.input_kind === "name") ? personName(rawSubject) : rawSubject;
@@ -95,6 +111,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   const siteHost = host(site);
   const profile: Profile = F.profile ?? { entity_kind: "unknown", segments: ["startup_founder"], topics: [], regions: ["global"], one_line: "" };
 
+  const bankP = bankFor(db, profile); const metaP = site ? siteMeta(site) : Promise.resolve({ og: null, iconDefault: false });
   const [steps, reads, msgs, evRows, qs, answered] = await Promise.all([
     db.select<{ agent: string; tool: string }>("agent_steps", `scan_id=eq.${id}&select=agent,tool&limit=10000`),
     db.select<{ tool_input: Any }>("agent_steps", `scan_id=eq.${id}&tool=in.(read_pages,browse)&select=tool_input&limit=2000`),
@@ -138,7 +155,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
     url: p.url, dom: p.domain, critic: p.critic, fm: p === fm }));
 
   // ---- pool: the Place Bank match (matchBank, the composer's own rule) plus the team's places, deduped by site and category
-  const bank = await matchBank(db, profile).catch(() => ({ places: [] as Any[], locked: [] as Any[] }));
+  const bank = await bankP;
   const poolKeys = new Set<string>(); const byKind: Record<string, number> = {};
   const add = (dom: string, cat?: string | null) => { const k = kindOf(cat); const key = `${dom}|${cat}`; if (!k || poolKeys.has(key)) return; poolKeys.add(key); byKind[k] = (byKind[k] ?? 0) + 1; };
   // Shown places and the locked ones (seeded/mission places that fit but are not verified yet; never a gated status) both count here.
@@ -165,7 +182,7 @@ export async function briefView(db: Db, scan: { id: string; state: string; input
   // ---- hero: content.firm.hero, else the site's og image, else the typographic card
   // A person never gets an unchecked image: firm.hero already follows the identity rule; the og fallback must pass judgeHero.
   let hero: Any = { kind: "type" };
-  const meta = site ? await siteMeta(site) : { og: null, iconDefault: false };
+  const meta = await metaP;
   if (F.hero?.url && judgeHero({ url: F.hero.url, width: 1200, height: 800 }).ok) hero = { kind: F.hero.kind ?? "backend", src: F.hero.url, source_url: F.hero.source ?? null,
     alt: F.hero.kind === "site_screenshot" ? `The top of the ${host(F.hero.source) || siteHost} home page` : F.hero.kind === "site_image" ? `An image from ${host(F.hero.source) || siteHost}` : F.hero.kind === "cover_art" ? `Cover art by ${subject}` : subject,
     // Credit line for images from licensed or catalogue sources (never for the subject's own site or upload).

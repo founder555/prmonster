@@ -43,11 +43,22 @@ async function startSignInViaResend(env: Env, email: string, redirect: string) {
   return sent.ok ? { ok: true as const } : { ok: false as const, error: "send_failed" };
 }
 
+/**
+ * One page load asks "who is this?" three or four times (page, /api/me, the brief, billing). The answer for one access
+ * token is kept for 30 seconds in this isolate (keyed by a hash of the token, never the token), so those calls share
+ * one Supabase check. A refused token is never kept.
+ */
+const USER_TTL = 30_000; const userMemo = new Map<string, { at: number; u: User }>();
+async function tokenKey(at: string) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(at)); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 async function fetchUser(env: Env, at: string): Promise<User | null> {
+  const k = await tokenKey(at); const hit = userMemo.get(k);
+  if (hit && Date.now() - hit.at < USER_TTL) return hit.u;
   const r = await fetch(`${base(env)}/user`, { headers: hdr(env, at) });
-  if (!r.ok) return null;
+  if (!r.ok) { userMemo.delete(k); return null; }
   const u = (await r.json()) as { id?: string; email?: string };
-  return u.id && u.email ? { id: u.id, email: u.email.toLowerCase() } : null;
+  const user = u.id && u.email ? { id: u.id, email: u.email.toLowerCase() } : null;
+  if (user) { if (userMemo.size > 500) userMemo.clear(); userMemo.set(k, { at: Date.now(), u: user }); }
+  return user;
 }
 
 export async function setSession(c: C, at: string, rt: string, expiresIn = 3600): Promise<User | null> {
