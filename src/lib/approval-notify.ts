@@ -2,8 +2,7 @@
  * Approval-needed digest (docs/plans/34-phase2-plan.md §4; S3/S4). One email a day at 09:00 in the owner's zone (the
  * subject's approval_prefs.tz, else its active scan's timezone, else Europe/Nicosia) while drafts wait, with one link into
  * /app/review. No one-tap approve in the email.
- * The sender sits behind ApprovalNotifier so Novu (Sam approved the tool; the account and key need his separate yes) can
- * replace Resend later without touching the digest logic. Off unless APPROVAL_DIGEST_ENABLED="true"; while autodrafts are
+ * The sender sits behind ApprovalNotifier: Resend here, Novu in lib/novu.ts (NOVU_ENABLED, Resend as fallback). Off unless APPROVAL_DIGEST_ENABLED="true"; while autodrafts are
  * a canary it also only mails subjects in AUTODRAFT_SUBJECTS.
  */
 import type { Env } from "../env";

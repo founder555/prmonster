@@ -6,7 +6,8 @@
  *   desk-dispatch    on prmonster/desks.dispatch: starts today's drafts up to the plan cap (lib/autodraft.ts). One run per
  *                    subject at a time. Drafting only: nothing is sent or submitted.
  *   desk-daily       cron 06:00 Europe/Nicosia: match-plan for every allowlisted subject with a live brief.
- *   approval-digest  hourly: the 09:00 local approval digest (lib/approval-notify.ts), off unless APPROVAL_DIGEST_ENABLED.
+ *   approval-digest  hourly: the 09:00 local approval digest (lib/approval-notify.ts), off unless APPROVAL_DIGEST_ENABLED;
+ *                    sent through Novu when NOVU_ENABLED (lib/novu.ts), Resend if Novu fails or is off.
  * Autodrafts run only for subjects in AUTODRAFT_SUBJECTS (unset = nobody).
  */
 import { EVENTS, STOP_CANCEL, getRuntimeEnv, inngest } from "./client";
@@ -17,7 +18,8 @@ import { allowlisted, runDispatch, runMatchPlan } from "../lib/autodraft";
 import { makeLlm } from "../lib/llm";
 import { LlmMeter } from "../lib/meter";
 import { pickRenderer } from "../agents/firm/verify";
-import { ownerEmail, resendNotifier, runDigest } from "../lib/approval-notify";
+import { ownerEmail, runDigest } from "../lib/approval-notify";
+import { digestNotifier } from "../lib/novu";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const sendFn = (e: { name: string; data: Record<string, unknown>; id?: string }) => inngest.send(e);
@@ -62,6 +64,6 @@ export const deskDaily = inngest.createFunction(
 export const approvalDigest = inngest.createFunction(
   { id: "approval-digest", name: "Approval: daily digest email", retries: 1, concurrency: [{ limit: 1 }], triggers: [{ cron: "TZ=UTC 2 * * * *" }] },
   async ({ step }) => step.run("digest", () => { const env = getRuntimeEnv();
-    return runDigest(new Db(env), env, resendNotifier(env), (uid) => ownerEmail(env, uid)); }));
+    return runDigest(new Db(env), env, digestNotifier(env), (uid) => ownerEmail(env, uid)); }));
 
 export const deskFunctions = [matchPlan, deskDispatch, deskDaily, approvalDigest];
