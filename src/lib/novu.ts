@@ -7,6 +7,7 @@
  */
 import type { Env } from "../env";
 import { resendNotifier, type ApprovalNotifier } from "./approval-notify";
+import { dateline } from "./email-layout";
 
 export const NOVU_API = "https://eu.api.novu.co";
 export const NOVU_WORKFLOW = "approval-needed";
@@ -21,7 +22,7 @@ export function novuNotifier(env: Pick<Env, "NOVU_SECRET_KEY" | "NOVU_API_URL">,
       const r = await f(`${(env.NOVU_API_URL || NOVU_API).replace(/\/$/, "")}/v1/events/trigger`, {
         method: "POST",
         headers: { authorization: `ApiKey ${env.NOVU_SECRET_KEY}`, "content-type": "application/json" },
-        body: JSON.stringify({ name: NOVU_WORKFLOW, to: { subscriberId: to.toLowerCase(), email: to }, payload: d, transactionId: key }),
+        body: JSON.stringify({ name: NOVU_WORKFLOW, to: { subscriberId: to.toLowerCase(), email: to }, payload: { ...d, dateline: d.dateline ?? dateline() }, transactionId: key }),
       });
       // 409: this transactionId was already triggered, so the email is already on its way. Not a failure, no fallback.
       if (r.status === 409) return { ok: true, id: `novu:${key}` };

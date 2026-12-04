@@ -19,7 +19,11 @@ const reply = (status: number, body: unknown) => async (url: string, init: Reque
   const h = calls[0].init.headers as Record<string, string>; assert.equal(h.authorization, "ApiKey nv_test");
   const b = JSON.parse(String(calls[0].init.body));
   assert.equal(b.name, "approval-needed"); assert.equal(b.transactionId, "digest-s-2026-12-05");
-  assert.deepEqual(b.to, { subscriberId: "founder@stauniverse.tech", email: "Founder@StaUniverse.tech" }); assert.deepEqual(b.payload, d);
+  assert.deepEqual(b.to, { subscriberId: "founder@stauniverse.tech", email: "Founder@StaUniverse.tech" });
+  // payload = the digest as is, plus a dateline for the Front Page masthead (filled in Nicosia when the caller gave none)
+  const { dateline: dl, ...rest } = b.payload; assert.deepEqual(rest, d); assert.match(dl, /^\d{1,2} [A-Z][a-z]+ \d{4}$/);
+  const n2 = novuNotifier({ NOVU_SECRET_KEY: "nv_test" } as any, reply(201, { data: { acknowledged: true } }));
+  await n2.digest("a@b.c", { ...d, dateline: "5 December 2026" }, "k0"); assert.equal(JSON.parse(String(calls[1].init.body)).payload.dateline, "5 December 2026");
 }
 // 409 = this transactionId already went out: ok, no second send
 assert.equal((await novuNotifier({ NOVU_SECRET_KEY: "k" } as any, reply(409, {})).digest("a@b.c", d, "k1")).ok, true);

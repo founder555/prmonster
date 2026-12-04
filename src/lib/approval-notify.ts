@@ -13,7 +13,8 @@ import { allowlisted } from "./autodraft";
 
 type Any = Record<string, any>;
 export interface DigestItem { title: string | null; kind: string; route_kind: string | null; expires_at: string | null }
-export interface DigestPayload { subjectName: string; items: DigestItem[]; link: string }
+/** dateline: the send day in the owner's zone ("4 December 2026"), for the Novu body's masthead; optional, filled when missing. */
+export interface DigestPayload { subjectName: string; items: DigestItem[]; link: string; dateline?: string }
 export interface ApprovalNotifier {
   readonly provider: "resend" | "novu";
   digest(to: string, d: DigestPayload, idempotencyKey: string): Promise<{ ok: boolean; id?: string; error?: string }>;
@@ -39,7 +40,7 @@ export function digestEmail(d: DigestPayload, now = new Date(), tz = DEFAULT_TZ)
   const name = esc(d.subjectName);
   const html = renderEmail({
     title: `${esc(head)}`, preheader: `${rows[0] ? `${esc(rows[0])}${n > 1 ? ` and ${n - 1} more` : ""}. ` : ""}Nothing goes out without your approval.`,
-    date: esc(dateline(now, tz)), edition: `${name} edition`,
+    date: esc(d.dateline ?? dateline(now, tz)), edition: `${name} edition`,
     headline: `${esc(NUM[n] ?? String(n))} ${n === 1 ? "draft waits" : "drafts wait"} for your yes`,
     lede: `Your PR team drafted ${n === 1 ? "it" : "them"} for ${name}. Nothing goes out without your approval.`,
     cta: { label: "Review drafts", href: esc(d.link), width: 168 },
@@ -85,14 +86,14 @@ export async function runDigest(db: DigestDb, env: { APPROVAL_DIGEST_ENABLED?: s
     const [pref] = await db.select<Any>("approval_prefs", `subject_id=eq.${sid}&select=cadence,digest_hour,tz`).catch(() => [] as Any[]);
     if (pref?.cadence === "off") { out.push({ sid, skipped: "off" }); continue; }
     const [scan] = s.active_scan_id ? await db.select<Any>("scans", `id=eq.${s.active_scan_id}&select=owner_user_id,timezone`) : [];
-    const lp = localParts(now, pref?.tz ?? scan?.timezone ?? DEFAULT_TZ);
+    const tz = pref?.tz ?? scan?.timezone ?? DEFAULT_TZ; const lp = localParts(now, tz);
     if (lp.hour !== (pref?.digest_hour ?? DEFAULT_HOUR)) continue;
     const owner = s.owner_user_id ?? scan?.owner_user_id; if (!owner) { out.push({ sid, skipped: "no_owner" }); continue; }
     // Claim the local day first: only one run mails this subject today.
     try { await db.insert("approval_digests", { subject_id: sid, local_day: lp.day, pending: items.length }); }
     catch (e: any) { if (e?.code === "23505") { out.push({ sid, skipped: "already_sent" }); continue; } throw e; }
     const to = await emailOf(owner); if (!to) { out.push({ sid, skipped: "no_email" }); continue; }
-    const r = await notifier.digest(to, { subjectName: String(s.display_name ?? ""), items: items as DigestItem[], link: `${PUBLIC_ORIGIN}/app/review` }, `digest-${sid}-${lp.day}`);
+    const r = await notifier.digest(to, { subjectName: String(s.display_name ?? ""), items: items as DigestItem[], link: `${PUBLIC_ORIGIN}/app/review`, dateline: dateline(now, tz) }, `digest-${sid}-${lp.day}`);
     await db.update("approval_digests", `subject_id=eq.${sid}&local_day=eq.${lp.day}`, r.ok ? { sent_at: now.toISOString(), provider_id: r.id ?? null } : { provider_id: `error:${r.error}` });
     out.push({ sid, sent: r.ok, n: items.length, provider: notifier.provider });
   }

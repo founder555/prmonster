@@ -20,19 +20,20 @@ export const SAMPLE_ITEMS = [
   { title: "Listing on BetaList: Aloya CY rider app", kind: "submission", route_kind: "form", expires_at: null },
 ];
 
-/** Novu body: same layout, Liquid placeholders. Subject stays as it is in Novu. Dateline is Novu's "now" (UTC; the digest
- * goes out at 09:00 local, so the day matches). */
+/** Novu body: same layout, Liquid placeholders. Subject stays as it is in Novu. Dateline is payload.dateline (the app sends the
+ * day in the owner's zone; Novu's preview blanks {{ 'now' | date }}). Liquid string literals use single quotes: Novu's
+ * renderer blanked the whole body on double-quoted literals (ship check 2026-12-04). */
 export function novuApprovalBody() {
   const N = "payload.items.size";
   const word = `{% case ${N} %}{% when 1 %}One{% when 2 %}Two{% when 3 %}Three{% when 4 %}Four{% when 5 %}Five{% when 6 %}Six{% when 7 %}Seven{% when 8 %}Eight{% when 9 %}Nine{% when 10 %}Ten{% else %}{{ ${N} }}{% endcase %}`;
-  const K = `{% if parts.size > 1 %}{{ parts.first | escape }}{% elsif item.kind == "submission" %}Submission{% else %}Pitch{% endif %}`;
-  const H = `{% if parts.size > 1 %}{{ t | remove_first: parts.first | remove_first: ": " | escape }}{% else %}{{ t | escape }}{% endif %}`;
+  const K = `{% if parts.size > 1 %}{{ parts.first | escape }}{% elsif item.kind == 'submission' %}Submission{% else %}Pitch{% endif %}`;
+  const H = `{% if parts.size > 1 %}{{ t | remove_first: parts.first | remove_first: ': ' | escape }}{% else %}{{ t | escape }}{% endif %}`;
   const rowT = storyRow({ kicker: "@@K@@", head: "@@H@@" }).replace("@@K@@", K).replace("@@H@@", H);
-  const stories = `{% for item in payload.items limit:${DIGEST_SHOWN} %}{% assign t = item.title | default: "" | strip %}{% if t != "" %}{% assign parts = t | split: ": " %}${rowT}{% endif %}{% endfor %}`;
+  const stories = `{% for item in payload.items limit:${DIGEST_SHOWN} %}{% assign t = item.title | default: '' | strip %}{% if t != '' %}{% assign parts = t | split: ': ' %}${rowT}{% endif %}{% endfor %}`;
   return renderEmail({
     title: "Drafts wait for your approval",
-    preheader: `{% assign f = payload.items.first.title | default: "" | strip %}{% if f != "" %}{{ f | escape }}{% if ${N} > 1 %} and {{ ${N} | minus: 1 }} more{% endif %}. {% endif %}Nothing goes out without your approval.`,
-    date: `{{ "now" | date: "%-d %B %Y" }}`, edition: "{{ payload.subjectName | escape }} edition",
+    preheader: `{% assign f = payload.items.first.title | default: '' | strip %}{% if f != '' %}{{ f | escape }}{% if ${N} > 1 %} and {{ ${N} | minus: 1 }} more{% endif %}. {% endif %}Nothing goes out without your approval.`,
+    date: `{{ payload.dateline | escape }}`, edition: "{{ payload.subjectName | escape }} edition",
     headline: `${word} {% if ${N} == 1 %}draft waits{% else %}drafts wait{% endif %} for your yes`,
     lede: `Your PR team drafted {% if ${N} == 1 %}it{% else %}them{% endif %} for {{ payload.subjectName | escape }}. Nothing goes out without your approval.`,
     cta: { label: "Review drafts", href: "{{ payload.link }}", width: 168 },
