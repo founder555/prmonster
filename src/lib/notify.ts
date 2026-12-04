@@ -8,6 +8,7 @@
 import type { Env } from "../env";
 import type { Db } from "./db";
 import { sendMail } from "./mail";
+import { renderEmail } from "./email-layout";
 import { sha256Hex } from "./crypto";
 
 export const PUBLIC_ORIGIN = "https://prmonster.stauniverse.tech";
@@ -30,15 +31,14 @@ export async function mintMagicLink(env: Env, email: string, redirect: string): 
 
 export function readyEmail(link: string, subject: string, fresh = false) {
   const s = esc(subject);
-  const html = `<!doctype html><html><body style="margin:0;background:#F5F3EF;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111111">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:48px 16px">
-<table width="480" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:12px;padding:40px">
-<tr><td style="font-family:Georgia,serif;font-size:24px;font-weight:600">PRmonster<span style="color:#E8201B">.</span></td></tr>
-<tr><td style="padding-top:24px;font-size:20px;font-weight:600">${fresh ? "Here is a fresh link to your brief" : "Your press brief is ready"}</td></tr>
-<tr><td style="padding-top:8px;font-size:15px;line-height:1.5;color:#444">Your PR team finished researching ${s}. The button signs you in and opens your brief.</td></tr>
-<tr><td style="padding-top:28px"><a href="${esc(link)}" style="display:inline-block;background:#E8201B;color:#FFFFFF;text-decoration:none;font-weight:600;padding:14px 24px;border-radius:999px">Open my brief</a></td></tr>
-<tr><td style="padding-top:28px;font-size:12px;color:#888">The button works once within 15 minutes. If it has expired, open it anyway and ask for a fresh one. You asked for this email on PRmonster. We send it once.</td></tr>
-</table></td></tr></table></body></html>`;
+  const html = renderEmail({
+    title: fresh ? "Here is a fresh link to your brief" : "Your press brief is ready",
+    preheader: fresh ? "Your new link signs you in and opens your brief." : `Your PR team finished researching ${s}.`,
+    paragraphs: [`Your PR team finished researching ${s}. The button signs you in and opens your brief.`],
+    cta: { label: "Open my brief", href: esc(link) }, showLink: true,
+    note: "The button works once within 15 minutes. If it has expired, open it anyway and ask for a fresh one.",
+    footer: "You asked for this email on PRmonster. We send it once.",
+  });
   const text = `${fresh ? "Here is a fresh link to your brief." : "Your press brief is ready."}\n\nYour PR team finished researching ${subject}. Open your brief (signs you in, works once within 15 minutes):\n\n${link}\n\nIf it has expired, open it anyway and ask for a fresh one. You asked for this email on PRmonster. We send it once.`;
   return { subject: fresh ? "A fresh link to your PRmonster brief" : "Your PRmonster brief is ready", html, text };
 }

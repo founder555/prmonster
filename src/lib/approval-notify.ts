@@ -7,6 +7,7 @@
  */
 import type { Env } from "../env";
 import { sendMail } from "./mail";
+import { esc, renderEmail } from "./email-layout";
 import { PUBLIC_ORIGIN } from "./notify";
 import { allowlisted } from "./autodraft";
 
@@ -21,21 +22,19 @@ export const DEFAULT_TZ = "Europe/Nicosia";
 export const DEFAULT_HOUR = 9;
 export const digestEnabled = (env: { APPROVAL_DIGEST_ENABLED?: string }) => env.APPROVAL_DIGEST_ENABLED === "true";
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const NUM: Record<number, string> = { 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten" };
 export function digestEmail(d: DigestPayload) {
   const n = d.items.length; const head = `${NUM[n] ?? n} ${n === 1 ? "draft waits" : "drafts wait"} for you`;
   const rows = d.items.slice(0, 8).map((i) => String(i.title ?? "").trim()).filter(Boolean);
   const more = n - rows.length;
-  const html = `<!doctype html><html><body style="margin:0;background:#F5F3EF;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111111">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:48px 16px">
-<table width="480" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:12px;padding:40px">
-<tr><td style="font-family:Georgia,serif;font-size:24px;font-weight:600">PRmonster<span style="color:#E8201B">.</span></td></tr>
-<tr><td style="padding-top:24px;font-size:20px;font-weight:600">${esc(head)}.</td></tr>
-<tr><td style="padding-top:8px;font-size:15px;line-height:1.6;color:#444">${rows.map(esc).join("<br>")}${more > 0 ? `<br>+${more}` : ""}</td></tr>
-<tr><td style="padding-top:28px"><a href="${esc(d.link)}" style="display:inline-block;background:#E8201B;color:#FFFFFF;text-decoration:none;font-weight:600;padding:14px 24px;border-radius:999px">Review drafts</a></td></tr>
-<tr><td style="padding-top:28px;font-size:12px;color:#888">${esc(d.subjectName)}. Nothing goes out without your approval.</td></tr>
-</table></td></tr></table></body></html>`;
+  const html = renderEmail({
+    title: `${esc(head)}.`, preheader: "Nothing goes out without your approval.",
+    paragraphs: ["Your PR team prepared these for you to check."],
+    list: [...rows.map(esc), ...(more > 0 ? [`+${more} more`] : [])],
+    cta: { label: "Review drafts", href: esc(d.link) },
+    note: `${esc(d.subjectName)}. Nothing goes out without your approval.`,
+    footer: "You get this once a day while drafts wait for you.",
+  });
   const text = `${head}.\n\n${rows.join("\n")}${more > 0 ? `\n+${more}` : ""}\n\nReview drafts: ${d.link}\n\n${d.subjectName}. Nothing goes out without your approval.`;
   return { subject: `${head}`, html, text };
 }
