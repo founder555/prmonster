@@ -173,7 +173,7 @@ export async function loadToday(db: TodayDb, subjectId: string, userId: string):
   const briefs = briefsMeta.map((b) => (latest[0] && b.version === latest[0].version ? latest[0] : b));
   const now = activeScanId ? await outsideMentions(db, activeScanId) : 0;
   const firstScan = scans[0]?.id && scans[0].id !== activeScanId ? await outsideMentions(db, scans[0].id) : null;
-  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan } };
+  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan } } as TodayRows;
 }
 
 /**
