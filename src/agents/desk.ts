@@ -1,5 +1,5 @@
 import type { Db } from "../lib/db";
-import type { Exa, ExaResult, ExaSearch } from "../lib/exa";
+import type { DecidedSearch, DecisionsRequest, Exa, ExaResult, ExaSearch } from "../lib/exa";
 import type { Llm, JsonRequest } from "../lib/llm";
 import { ROLES, assertOwns, assertTool, type Role, type RoleId } from "./roles";
 import { canonicalize } from "./sources";
@@ -37,6 +37,13 @@ export class DeskTools {
   async search(s: ExaSearch): Promise<ExaResult[]> {
     assertTool(this.role, "exa.search"); if (!this.exa) return [];
     return this.exa.search(`${this.opPrefix}:s${this.tick()}`, { ...s, numResults: Math.min(s.numResults ?? 8, this.limits.maxSources) });
+  }
+  /** Exa Decisions is on for this run (EXA_DECISIONS); `threshold` is the probability an answer needs to settle. */
+  get decisions() { return this.exa?.decisions.on ? { threshold: this.exa.decisions.threshold } : null; }
+  /** One search that also answers typed questions about its results (same call budget as search). */
+  async searchDecide(s: ExaSearch, d: DecisionsRequest): Promise<DecidedSearch> {
+    assertTool(this.role, "exa.search"); if (!this.exa) return { results: [], answers: {} };
+    return this.exa.searchDecide(`${this.opPrefix}:s${this.tick()}`, { ...s, numResults: Math.min(s.numResults ?? 8, this.limits.maxSources) }, d);
   }
   async contents(urls: string[]): Promise<ExaResult[]> {
     assertTool(this.role, "exa.contents"); if (!this.exa || urls.length === 0) return [];

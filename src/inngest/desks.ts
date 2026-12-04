@@ -1,7 +1,8 @@
 /**
  * Phase 2 desks on Inngest (docs/plans/34-phase2-plan.md §2, §4). All subject-scoped functions cancel on the stop switch.
  *   match-plan       on prmonster/brief.updated (after scan, rescore, recompose; debounced 10 min per subject) and from
- *                    desk-daily: builds the subject's matches (no LLM, no Exa), then asks desk-dispatch.
+ *                    desk-daily: builds the subject's matches (no LLM; Exa Decisions checks new team places for an open way
+ *                    in unless EXA_DECISIONS=off), then asks desk-dispatch.
  *   desk-dispatch    on prmonster/desks.dispatch: starts today's drafts up to the plan cap (lib/autodraft.ts). One run per
  *                    subject at a time. Drafting only: nothing is sent or submitted.
  *   desk-daily       cron 06:00 Europe/Nicosia: match-plan for every allowlisted subject with a live brief.
@@ -10,6 +11,8 @@
  */
 import { EVENTS, STOP_CANCEL, getRuntimeEnv, inngest } from "./client";
 import { Db } from "../lib/db";
+import { BudgetGuard } from "../lib/budget";
+import { Exa, decisionsConfig } from "../lib/exa";
 import { allowlisted, runDispatch, runMatchPlan } from "../lib/autodraft";
 import { ownerEmail, resendNotifier, runDigest } from "../lib/approval-notify";
 
@@ -23,7 +26,9 @@ export const matchPlan = inngest.createFunction(
   async ({ event, step }) => {
     const sid = String((event.data as any)?.subject_id ?? ""); if (!UUID.test(sid)) return { skipped: "bad_subject" };
     const env = getRuntimeEnv(); if (!allowlisted(env, sid)) return { skipped: "not_allowlisted" };
-    const plan = await step.run("plan", () => runMatchPlan(new Db(env), sid));
+    const plan = await step.run("plan", () => { const db = new Db(env);
+      const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan"), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
+      return runMatchPlan(db, sid, { exa }); });
     await step.sendEvent("dispatch", { name: EVENTS.desksDispatch, data: { subject_id: sid, cause: "match-plan" } });
     return plan;
   });

@@ -29,7 +29,7 @@ import { composeBrief, matchBank } from "../agents/firm/brief";
 import { briefView } from "./brief10";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
-import { Exa } from "../lib/exa";
+import { Exa, decisionsConfig } from "../lib/exa";
 import { imageSize } from "image-size";
 import ct from "countries-and-timezones";
 import { countryZone } from "../lib/locate";
@@ -560,7 +560,7 @@ api.post("/ops/profiles/:id", async (c) => {
     subject_id: scan.subject_id, profile, ...(conf ? { identity_confirmed: true } : {}) };
   if (c.req.query("social")) {
     // Direct run of the social finder (no LLM): finds, verifies and saves matched profiles; returns what it found and rejected.
-    const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined) : null;
+    const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined, decisionsConfig(c.env)) : null;
     const daytona = c.env.DAYTONA_API_KEY ? new Daytona(c.env.DAYTONA_API_KEY) : null;
     const own = ownHost(host, anchors);
     const plats = (c.req.query("platforms") ?? "").split(",").filter(Boolean) as Platform[];
@@ -666,7 +666,7 @@ api.post("/ops/identity-cluster/:id", async (c) => {
   const [scan] = await db.select<any>("scans", `id=eq.${id}&select=input_raw`);
   const stored: any[] = ev?.data?.candidates ?? []; if (!stored.length || !scan) return c.json({ error: "no_identity_stop" }, 409, PRIVATE);
   const urls = [...new Set(stored.flatMap((x) => x.urls ?? [x.url]))].slice(0, 8);
-  const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined) : null;
+  const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", id), c.env.EXA_BASE_URL || undefined, decisionsConfig(c.env)) : null;
   const pages: any[] = exa ? await exa.contents(`${id}:ops-identity-cluster:${Date.now()}`, urls, { imageLinks: 3 }) : [];
   const hits = urls.map((u) => { const p = pages.find((x) => x.url === u || x.id === u); return { url: u, title: p?.title ?? null, text: String(p?.text ?? ""), image: [p?.image, ...(p?.extras?.imageLinks ?? [])].find((x) => thumbOk(x)) ?? null }; });
   const llm = makeLlm(c.env, new LlmMeter(db, id, "other"));

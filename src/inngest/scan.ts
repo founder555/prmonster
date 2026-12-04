@@ -1,6 +1,6 @@
 import { BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
-import { Exa } from "../lib/exa";
+import { Exa, decisionsConfig } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
 import { LlmMeter } from "../lib/meter";
 import { runDesk, type DeskOutput, type Subject } from "../agents/desk";
@@ -15,7 +15,7 @@ const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expire
 
 function deps(scanId: string, attempt: number, traceId: string) {
   const env = getRuntimeEnv(); const db = new Db(env);
-  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", scanId), env.EXA_BASE_URL || undefined) : null;
+  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan", scanId), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
   return { db, exa, llm: makeLlm(env, new LlmMeter(db, scanId, "agent")), attempt, traceId };
 }
 async function killed(db: Db): Promise<string | null> {
