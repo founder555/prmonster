@@ -11,7 +11,12 @@ This repo is public. No secret values are written here; secrets are named only b
 
 **What PRmonster is.** An autonomous AI PR firm with the line "Press coverage for everyone". A visitor types a name, a link or drops a file; a team of AI agents researches who they are, scores their public presence, finds the places where people like them get featured (listings, directories, showcases, podcasts, programs, awards, journalists) and writes a press brief. Paying customers (Starter $25/mo, Pro $100/mo) get the firm working for them: drafting pitches and submissions that the customer approves before anything goes out. No guaranteed coverage, ever.
 
-**Live now (2026-11-28 11:42 EET).**
+**Live now (2026-12-04 22:30 EET).**
+- Worker `prmonster` version `11e05796-f759-4cba-92cb-2102f863b42a`, code = `feat/app-build` `d8f8910` (deployed from the branch, not main). Rollback: `npx wrangler rollback 026d1911-b7c8-4272-903e-c0aeee442326 --name prmonster` (the Novu digest release, pre email redesign).
+- Email redesign "The Front Page" live in every email (sign-in, paid sign-in, brief ready, fresh link, approval digest): `src/lib/email-layout.ts`, images `/a/email-masthead-v2.png` and `/a/email-monster-editor-v2.png` (v1 PNGs still served).
+- Approval digest through Novu (EU, workflow `approval-needed`, Prod _id `6b130615cdc355060c9b9e1b`, Dev _id `6b130491a1a77a6994bba642`), Resend fallback. Novu body = `lab/email/novu-approval-needed.html` (Liquid, single-quoted literals only; dateline comes from `payload.dateline`, the app fills it). Previous Prod body saved at `work/novu/novu-approval-needed.prod.before.json` in the project workspace. Flags: APPROVAL_DIGEST_ENABLED, NOVU_ENABLED true; SUBMISSIONS_LIVE false.
+
+**Earlier state (2026-11-28 11:42 EET).**
 - Site: https://prmonster.stauniverse.tech (also https://prmonster.samueladu1970.workers.dev). Worker `prmonster`, version `158e6112-f77e-476c-a1c6-c3e9456715fc`, code = main `7845f39`.
 - Rollback Worker: `13a4c89d-fc3e-4bfe-b037-925256b1461f` (`npx wrangler rollback 13a4c89d-fc3e-4bfe-b037-925256b1461f --name prmonster`).
 - Flow live: homepage, scan with identity/photo/"what should we promote" stops, sealed brief sign-in, Confirm, brief v10 with questions and real rescore, Stripe billing in **test mode**.
@@ -87,6 +92,7 @@ These are Sam's rules. Each one came from a real correction; break one and the w
 13. **Type:** solid, professional, premium non-default fonts with a clear commercial licence (not Inter/Roboto/Geist/Poppins/DM Sans); no thin weights or delicate display serifs. Luxury finish, measured spacing.
 14. **Attention to detail first, then beauty.** Sources collapse into site icons until expanded; hover tooltips reveal detail (in the top layer, never under other elements); questions compact and one at a time.
 15. **Mascot only as favicon/app icon,** never in the UI. The wordmark is fine.
+   - Exception (Sam, 2026-12-04): the mascot is allowed in emails (the 24px monster sign-off in the Front Page email layout, `src/lib/email-layout.ts`).
 16. **Native feel on every platform** (2026-11-27): adaptive shell; phone = bottom tabs, sheets, safe areas, large touch targets; desktop = sidebar; installable PWA with web push; Capacitor only if app stores are wanted later.
 17. **Inspiration means borrowing the device, not copying the layout.** Look at every reference image before sending it.
 18. Scan screens fit one viewport, no page scroll.
