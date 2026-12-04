@@ -1,6 +1,7 @@
 import type { Db } from "../lib/db";
 import type { Llm } from "../lib/llm";
 import { ROLES, assertOwns } from "./roles";
+import { withMission } from "../lib/mission";
 
 /**
  * Free prep artifact (plan 24 §2): after the person picks a direction, build ONE evidence pack.
@@ -35,7 +36,7 @@ export async function buildArtifact(db: Db, llm: Llm, briefId: string, index: nu
   const dests = (g.destinations ?? []).filter((d: any) => d.evidence_ids.some((i: string) => dir.evidence_ids.includes(i)));
   const lines = all.slice(0, 40).map((e: any) => `${e.evidence_id} | ${String(e.claim ?? "").slice(0, 200)}`).join("\n");
   const ask = (alias: "balanced" | "fast") => llm.json<Out>({ alias, schemaName: "evidence_pack", schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1800, messages: [
-    { role: "system", content: "You prepare a one-page evidence pack outline the person will fill in themselves. Use ONLY the evidence lines; cite ids exactly. Never invent results, numbers, clients, quotes or outlets. A section with no supporting evidence gets evidence_ids [] and its contents say what the person must supply. 4 to 6 sections. 'questions' are 3 to 5 one-sentence questions asking for their own words, measurements or proof. Plain English, no hype." },
+    { role: "system", content: withMission("You prepare a one-page evidence pack outline the person will fill in themselves. Use ONLY the evidence lines; cite ids exactly. Never invent results, numbers, clients, quotes or outlets. A section with no supporting evidence gets evidence_ids [] and its contents say what the person must supply. 4 to 6 sections. 'questions' are 3 to 5 one-sentence questions asking for their own words, measurements or proof. Plain English, no hype.") },
     { role: "user", content: `Direction: ${dir.headline}\nWhy: ${dir.why}\nOpen question: ${dir.question}\nTarget destinations: ${dests.map((d: any) => `${d.name} (still needed: ${d.missing_proof})`).join("; ") || "none yet"}\n\nEVIDENCE (id | claim):\n${lines}` },
   ] });
   let r; try { try { r = await ask("balanced"); } catch { r = await ask("fast"); } }

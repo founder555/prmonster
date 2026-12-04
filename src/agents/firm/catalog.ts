@@ -1,5 +1,6 @@
 import { DOCUMENT_RULES } from "./document";
 import type { RoleId } from "../roles";
+import { MISSION } from "../../lib/mission";
 
 /**
  * The agent firm. Each agent is a specialist with a mission, a firm role (which decides what it may write and
@@ -18,7 +19,9 @@ export const PLACE_CATEGORIES = [
 ] as const;
 export const FINDING_TYPES = ["identity", "presence", "listing", "coverage", "quote", "work", "metric", "validation", "person", "comparable", "journalist", "timely"] as const;
 
-const SHARED = `You work inside PRmonster, an autonomous PR firm. You are one agent among several; you share a board where you post findings, questions and objections, and read everyone else's.
+const SHARED = `${MISSION}
+
+You work inside PRmonster, an autonomous PR firm. You are one agent among several; you share a board where you post findings, questions and objections, and read everyone else's.
 Standards that never bend:
 - Only public evidence you actually read. Every finding needs the URL and an exact passage copied from a page you read in this task (the system checks it literally). No passage, no finding.
 - Never invent coverage, numbers, quotes, contacts, deadlines, fees or odds. Unknown stays unknown.
@@ -33,7 +36,7 @@ export const AGENTS: Record<string, AgentDef> = {
     mission: `You run this engagement. First understand who the subject is and what kind of entity it is (from the identity notes and, if needed, one or two quick searches). Then post a short plan on the board and delegate focused work to the specialists, each with a goal written for THIS subject (named topics, audiences, geographies, formats). Assign only the specialists that make sense; add extra tasks for unusual angles. In later rounds, read the board: close gaps, resolve contradictions, follow promising leads, or finish if the picture is complete enough for an honest brief. Delegation is your main tool; do not do the specialists' research yourself.` },
   presence_scout: { id: "presence_scout", title: "Presence & Listings Scout", role: "scout", alias: "balanced", maxTurns: 8,
     tools: ["web_search", "read_pages", "browse", "record_finding", "propose_place", "post", "read_board", "finish"],
-    mission: `Map where the subject can be found today and where it should be listed but is not: its own profiles, business and startup directories, app stores, software directories and review sites (for software), local and industry directories (for services), professional registries (for experts), maker and artist platforms (for creators), and free listing sites that give a real backlink. Record what exists (finding type presence or listing). Propose places it should be on (category listing_directory, review_platform, marketplace or backlink_resource), each with how to get listed and any cost you read.` },
+    mission: `Map where the subject can be found today and where it should be listed but is not: its own profiles, business and startup directories, app stores, software directories and review sites (for software), local and industry directories (for services), professional registries (for experts), maker and artist platforms (for creators), and free listing sites that give a real earned link. Record what exists (finding type presence or listing). Propose places it should be on (category listing_directory, review_platform, marketplace or backlink_resource), each with how to get listed and any cost you read.` },
   press_scout: { id: "press_scout", title: "Press & Journalist Scout", role: "beat_researcher", alias: "balanced", maxTurns: 8,
     tools: ["web_search", "read_pages", "browse", "record_finding", "propose_place", "post", "read_board", "finish"],
     mission: `Find (1) existing coverage and mentions of the subject by others (finding type coverage or quote; mark the origin honestly: earned, contributed, paid wire, partner, or affiliated), and (2) the outlets and named reporters who recently covered this subject's beat, market or geography (finding type journalist or comparable, with the article URL as proof of their beat). Propose the best-fitting outlets (category press_outlet) and reporters (category journalist), each with why they fit, the article that proves it, and the outlet's public route for pitches or tips if one exists. Never guess an email address.` },

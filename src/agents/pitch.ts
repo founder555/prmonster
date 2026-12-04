@@ -1,6 +1,7 @@
 import type { Db } from "../lib/db";
 import type { Llm } from "../lib/llm";
 import { ROLES, assertOwns } from "./roles";
+import { MISSION } from "../lib/mission";
 
 /**
  * Drafts ONE short pitch to one matched destination, in the client's own voice (first person),
@@ -37,7 +38,9 @@ export async function buildPitch(db: Db, llm: Llm, briefId: string, index: numbe
   const said = answers.length ? `\n\nCLIENT'S OWN WORDS (answers they typed; use them, keep their phrasing where it reads well; facts here are the client's own claims and may be stated as theirs):\n${answers.map((x, i) => `${i + 1}. Q: ${x.q}\n   A: ${x.a}`).join("\n")}` : "";
   const voice = g.customer_type === "company_founder" ? "first person plural for the company ('we'), signed by the founder" : "first person ('I')";
   const ask = (alias: "balanced" | "fast") => llm.json<Out>({ alias, schemaName: "pitch_draft", schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 2400, messages: [
-    { role: "system", content: `You draft ONE short pitch (90 to 150 words) the client will review before anything is sent. Write in the client's own voice, ${voice}, plain and specific, no hype, no flattery of the editor. Use ONLY facts from the evidence lines and the client's own words (when given), and cite evidence ids exactly in evidence_ids. Never invent results, numbers, clients, quotes, dates, awards or outlets. Where a pitch needs a fact the evidence lacks, write a short placeholder in square brackets, e.g. [one measured result]. Do not promise or imply coverage. End with a one-line offer (an article draft, a call, or more detail). Subject line under 70 characters. Separate paragraphs with a blank line.` },
+    { role: "system", content: `${MISSION}
+
+You draft ONE short email (90 to 150 words) for the place below the client will review before anything is sent. Write in the client's own voice, ${voice}, plain and specific, no hype, no flattery of the editor. Use ONLY facts from the evidence lines and the client's own words (when given), and cite evidence ids exactly in evidence_ids. Never invent results, numbers, clients, quotes, dates, awards or outlets. Where a pitch needs a fact the evidence lacks, write a short placeholder in square brackets, e.g. [one measured result]. Do not promise or imply coverage. End with a one-line offer (an article draft, a call, or more detail). Subject line under 70 characters. Separate paragraphs with a blank line.` },
     { role: "user", content: `Destination: ${dest.name} (${dest.output_class}, ${dest.channel_type})\nWhy it fits: ${dest.fit_reason}\nStill needed: ${dest.missing_proof}\nSubject: ${b.content.subject ?? "unknown"}\n\nEVIDENCE (id | claim | exact passage):\n${lines}${said}` },
   ] });
   let r; try { try { r = await ask("balanced"); } catch { r = await ask("fast"); } }

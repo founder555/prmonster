@@ -1,6 +1,7 @@
 import type { Db } from "../lib/db";
 import type { Llm } from "../lib/llm";
 import { ROLES, assertOwns } from "./roles";
+import { withMission } from "../lib/mission";
 
 /**
  * Brief v2 (plan 24 §1): direction, destination fit, one free next move, PR route, continuation.
@@ -69,7 +70,7 @@ export async function buildStrategy(db: Db, llm: Llm, briefId: string) {
   let plan: Plan;
   try {
     const ask = (alias: "balanced" | "fast") => llm.json<Plan>({ alias, schemaName: "brief_strategy", schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 2500, messages: [
-      { role: "system", content: "You are a careful PR strategist. Use ONLY the evidence lines given; cite their ids exactly. Never invent achievements, quotes, outlets, numbers, odds or guarantees. Directions are hypotheses grounded in evidence. Pick destinations only from the registry by seed_no, only where the evidence shows real topic fit; fewer good matches beat many. 'question' asks the person for their own words or a missing fact in one sentence. next_move is one concrete free action they can do themselves today. Route items are short imperative phrases. Plain English, no hype." },
+      { role: "system", content: withMission("You are a careful PR strategist. Use ONLY the evidence lines given; cite their ids exactly. Never invent achievements, quotes, outlets, numbers, odds or guarantees. Directions are hypotheses grounded in evidence. Pick destinations only from the registry by seed_no, only where the evidence shows real topic fit; fewer good matches beat many. 'question' asks the person for their own words or a missing fact in one sentence. next_move is one concrete free action they can do themselves today. Route items are short imperative phrases. Plain English, no hype.") },
       { role: "user", content: `Subject: ${b.content.subject ?? "unknown"}\n\nEVIDENCE (id | claim | label):\n${ev}\n\nREGISTRY (seed_no | name | type | class | notes):\n${reg}` },
     ] });
     let r; try { r = await ask("balanced"); } catch { r = await ask("fast"); }

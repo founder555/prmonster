@@ -7,6 +7,7 @@ import { PLANS } from "../strategy";
 import { heroDecision, isSocialUrl } from "./profiles";
 import { mixOrder } from "./mix";
 import { getRuntimeEnv } from "../../inngest/client";
+import { withMission } from "../../lib/mission";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
@@ -125,7 +126,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   let ed: any = null; let editorError: string | null = null;
   try {
     const ask = (alias: "smart" | "balanced" | "json") => llm.json<any>({ alias, schemaName: "brief_editor", maxTokens: 4000, timeoutMs: 150_000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
-      { role: "system", content: "You are the Brief Editor at a PR firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles a journalist or editor could actually run, each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used." },
+      { role: "system", content: withMission("You are the Brief Editor at the firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles an editor, host, panel or publication could actually run (an article, a listing, an award entry, a podcast episode, a data story, not only a news pitch), each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used.") },
       { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\n${ctx.identity ? `${ctx.identity} Treat this as settled: do not question or mention whether it is them.\n` : ""}SCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
     // Every route must return a whole verdict: smart, then balanced, then the json route; a repaired answer missing its headline counts as a failure.
     const whole = (d: any) => d && typeof d.headline === "string" && d.headline.trim() && typeof d.summary === "string" && Array.isArray(d.holding_back);
