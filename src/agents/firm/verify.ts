@@ -1,6 +1,6 @@
 import { Parser } from "htmlparser2";
 import * as chrono from "chrono-node";
-import { hostOfUrl, onSite, readChoice, readNoul, type DecidedSearch, type DecisionsRequest, type Exa } from "../../lib/exa";
+import { hostOfUrl, onSite, readChoice, readNoul, type DecidedSearch, type DecisionAnswer, type DecisionsRequest, type Exa, type Settled } from "../../lib/exa";
 import { BudgetDenied } from "../../lib/budget";
 import type { Llm } from "../../lib/llm";
 import { PLACE_CATEGORIES } from "./catalog";
@@ -358,10 +358,24 @@ export function freshnessDecisions(p: PlaceIn, todayIso: string): DecisionsReque
   };
 }
 
+/** open_state from Decisions. "open" and "rolling" both mean the way in is open, and Exa splits its probability between them
+ * (live test 2026-12-04: open 0.21 / rolling 0.77 / closed 0.01 never cleared 0.85 on either), so the gate is closed vs not
+ * closed; a settled "not closed" takes whichever of open and rolling is likelier. Pure. */
+export function readOpenState(a: DecisionAnswer | undefined, t: number): Settled<"open" | "closed" | "rolling"> {
+  const c = readChoice(a, ["open", "closed", "rolling"] as const, t);
+  const pr = a?.type === "choice" && a.probabilities && typeof a.probabilities === "object" ? a.probabilities : null;
+  if (!pr || (!c.settled && c.why !== "low_confidence")) return c;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
+  const closed = num(pr.closed), notClosed = num(pr.open) + num(pr.rolling);
+  if (closed >= t) return { settled: true, value: "closed", p: closed };
+  if (notClosed >= t) return { settled: true, value: num(pr.rolling) > num(pr.open) ? "rolling" : "open", p: notClosed };
+  return { settled: false, why: "low_confidence", p: Math.max(closed, notClosed), value: closed >= notClosed ? "closed" : num(pr.rolling) > num(pr.open) ? "rolling" : "open" };
+}
+
 /** The judge's answer shape from Decisions, plus the own-site pages its quote comes from; null when a gating answer did not settle. Pure. */
 export function judgeFromDecisions(g: Gathered, d: DecidedSearch, t: number): { j: any; pages: PageRead[] } | null {
   const own = onSite(d.results, hostOfUrl(g.place.url)); if (!own.length) return null;
-  const A = d.answers; const live = readNoul(A.live, t), takes = readNoul(A.takes, t), open = readChoice(A.open_state, ["open", "closed", "rolling"] as const, t),
+  const A = d.answers; const live = readNoul(A.live, t), takes = readNoul(A.takes, t), open = readOpenState(A.open_state, t),
     ptp = readNoul(A.pay_to_play, t), spam = readNoul(A.spam, t), cat = readNoul(A.category, t);
   if (!live.settled || !takes.settled || !open.settled || !ptp.settled || !spam.settled || !cat.settled) return null;
   if (!cat.value) return null; // a wrong category needs the judge's suggested_category

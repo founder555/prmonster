@@ -118,3 +118,18 @@ async function runVerify(prior: string | null, ans: any, on = true) {
 { const { llm } = await runVerify("verified", fresh(), false); assert.equal(llm, 1, "EXA_DECISIONS=off: old path"); }
 { const { r, llm } = await runVerify("needs_review", fresh()); assert.equal(llm, 1); assert.equal(r.decisions.asked, 0, "only settled statuses are re-checked this way"); }
 console.log("decide ok");
+
+// open_state: open and rolling both mean open; the gate is closed vs not closed (live test 2026-12-04).
+{ const { readOpenState } = await import("../src/agents/firm/verify.ts");
+  const ch = (open: number, closed: number, rolling: number) => ({ type: "choice", choice: rolling > open ? "rolling" : "open", probabilities: { open, closed, rolling } }) as any;
+  assert.deepEqual(readOpenState(ch(0.21, 0.01, 0.78), 0.85), { settled: true, value: "rolling", p: 0.99 });
+  assert.equal(readOpenState(ch(0.6, 0.05, 0.35), 0.85).settled, true);
+  assert.equal((readOpenState(ch(0.6, 0.05, 0.35), 0.85) as any).value, "open");
+  assert.equal(readOpenState(ch(0.2, 0.3, 0.5), 0.85).settled, false, "30% closed is not settled open");
+  assert.deepEqual(readOpenState({ type: "choice", choice: "closed", probabilities: { open: 0.05, closed: 0.91, rolling: 0.04 } } as any, 0.85), { settled: true, value: "closed", p: 0.91 });
+  assert.equal(readOpenState({ type: "refusal" } as any, 0.85).settled, false);
+  assert.equal(readOpenState(undefined, 0.85).settled, false);
+  const jr = judgeFromDecisions(G(P("verified")), fresh({ open_state: ch(0.21, 0.01, 0.78) }) as any, 0.85);
+  assert.ok(jr && jr.j.open_state === "rolling", "a split open/rolling answer settles as not closed");
+  console.log("open_state gate ok");
+}
