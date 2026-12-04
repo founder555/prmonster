@@ -10,7 +10,7 @@ type Any = Record<string, any>;
 export interface TodayDb { select<T = unknown>(table: string, query: string): Promise<T[]> }
 
 export interface TodayRows {
-  subject: { id: string; display_name: string | null; primary_url: string | null };
+  subject: { id: string; display_name: string | null; primary_url: string | null; kind?: string | null };
   scans: { id: string; created_at: string; timezone?: string | null }[];   // the user's scans of this subject, oldest first
   activeScanId: string | null;
   briefs: { scan_id: string; version: number; created_at: string; content?: Any }[]; // versions of the active scan (content on the newest only)
@@ -30,7 +30,7 @@ export interface FeedItem { at: string; text: string }
 export interface NextItem { title: string; line: string; dom: string | null }
 export interface PresenceItem { id: string; title: string; status: string; tone: "ok" | "mid" | "bad"; key: string; body: string; note: string | null }
 export interface TodayView {
-  subject: { id: string; name: string; site: string };
+  subject: { id: string; name: string; site: string; kind: string | null };
   scan_id: string | null; tz: string;
   headline: { name: string; outside: number };
   lead: string;
@@ -139,7 +139,7 @@ export function buildToday(r: TodayRows): TodayView {
       body: [approved ? `${approved === 1 ? "One item is" : `${approved} items are`} approved and ${approved === 1 ? "goes" : "go"} out when live submissions start.` : "",
         r.matchCount ? `${n0(r.matchCount, "place", "places")} in your plan fit you.` : ""].filter(Boolean).join(" "), note: null },
   ];
-  return { subject: { id: r.subject.id, name, site }, scan_id: r.activeScanId, tz, headline: { name, outside: r.outside.now }, lead, base, presence, needs, did, next };
+  return { subject: { id: r.subject.id, name, site, kind: r.subject.kind ?? null }, scan_id: r.activeScanId, tz, headline: { name, outside: r.outside.now }, lead, base, presence, needs, did, next };
 }
 
 const OUTSIDE = new Set(["earned_reported", "earned_contributed", "directory"]);
@@ -152,7 +152,7 @@ export async function outsideMentions(db: TodayDb, scanId: string): Promise<numb
 /** The subject's rows for Today. Read only. */
 export async function loadToday(db: TodayDb, subjectId: string, userId: string): Promise<TodayRows | null> {
   if (!UUID.test(subjectId)) return null;
-  const [subject] = await db.select<Any>("subjects", `id=eq.${subjectId}&select=id,display_name,primary_url,active_scan_id`);
+  const [subject] = await db.select<Any>("subjects", `id=eq.${subjectId}&select=id,display_name,primary_url,kind,active_scan_id`);
   if (!subject) return null;
   const scans = await db.select<Any>("scans", `subject_id=eq.${subjectId}&owner_user_id=eq.${userId}&select=id,created_at,timezone&order=created_at.asc&limit=50`);
   const activeScanId: string | null = subject.active_scan_id ?? scans[scans.length - 1]?.id ?? null;

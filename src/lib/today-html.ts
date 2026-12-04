@@ -20,8 +20,8 @@ export function todayHeader(v: TodayView) {
     `<span class="who">${v.subject.site ? `<img class="fv" src="${fav(v.subject.site)}" width="20" height="20" alt="">` : ""}<b>${E(v.subject.name)}</b></span>`;
 }
 
-export function todayMain(v: TodayView, kind?: string | null) {
-  const own = kind === "person" ? "their own pages" : "its own pages";
+export function todayMain(v: TodayView) {
+  const own = v.subject.kind === "person" ? "their own pages" : "its own pages";
   const h1 = v.headline.outside === 0
     ? `${nbName(v.headline.name)} is known only through <b>${own}</b><span class="k">.</span>`
     : `<b class="num">${v.headline.outside}</b> outside ${v.headline.outside === 1 ? "site names" : "sites name"} ${nbName(v.headline.name)}<span class="k">.</span>`;
