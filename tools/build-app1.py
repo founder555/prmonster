@@ -144,6 +144,7 @@ TCSS = (V / 'core.css').read_text() + v2css[v2css.index('/* Today v2'):v2css.ind
 .next p.w{line-height:1.5}
 .nd .mr{margin:-8px 0 20px}
 span.fv{display:block;width:20px;height:20px;border-radius:4px;background:var(--cream)}
+.td{grid-template-rows:auto 1fr}
 @media (max-width:1023px){.nx{order:5;margin-top:48px}}
 ''' + appnav.CSS
 TODAY = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
