@@ -9,6 +9,8 @@
  *                         /api/pitches/:id/edit first (new words, new card). Nothing sends.
  *   GET /app/today        the app home (2026-12-04): what needs you, what your team did, next (src/lib/today-view.ts)
  *   GET /app              -> /app/today
+ *   GET /app/w?k=&next=   switch workspace (2026-12-04): remembers the choice (cookie pm_ws) and opens next for it.
+ *                         Today, Review and Brief are scoped to the selected workspace (src/lib/workspaces.ts).
  * Off unless APP_APPROVALS_ENABLED and PITCH_DESK_ENABLED are "true".
  */
 import { Hono, type Context } from "hono";
@@ -20,6 +22,9 @@ import { buildToday, loadToday, pickSubject } from "../lib/today-view";
 import { TODAY_LOCAL, todayHeader, todayMain } from "../lib/today-html";
 import { userOwnsSubject } from "../lib/subject";
 import { host, inlineJson, reviewData } from "../lib/review-view";
+import { listWorkspaces, pickWorkspace, readCookie, setCookie, workspaceOfScan, workspaceOfSubject, type Workspace, type Workspaces } from "../lib/workspaces";
+import { switcherHtml, viewOnlyLine, WS_JS } from "../lib/workspace-html";
+import { personName } from "../lib/names";
 
 type Any = Record<string, any>;
 export interface AppUiDeps { db: (env: Env) => Pick<Db, "select">; user: (c: Context<{ Bindings: Env }>) => Promise<User | null> }
@@ -41,20 +46,46 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
   const signIn = (c: Context) => c.redirect("/account", 302);
 
   r.get("/", (c) => c.redirect("/app/today", 302));
+  // The user's workspaces and the selected one (?w= key, else the remembered cookie, else the first active one).
+  const wsFor = async (c: Context<{ Bindings: Env }>, db: Pick<Db, "select">, userId: string) => {
+    const ws = await listWorkspaces(db, userId).catch(() => null as Workspaces | null);
+    const cur = ws ? pickWorkspace(ws, c.req.query("w"), readCookie(c.req.header("cookie"))) : null;
+    return { ws, cur };
+  };
+  const NEXT = new Set(["/app/today", "/app/review", "/app/brief"]);
+  r.get("/w", async (c) => {
+    const u = await deps.user(c); if (!u) return signIn(c);
+    const k = c.req.query("k") ?? ""; const next = NEXT.has(c.req.query("next") ?? "") ? c.req.query("next")! : "/app/today";
+    const ws = await listWorkspaces(deps.db(c.env), u.id);
+    const w = ws.items.find((x) => x.key === k);
+    if (!w) return c.redirect(next, 302);
+    return new Response(null, { status: 302, headers: { location: next, "set-cookie": setCookie(w.key), ...PRIV } });
+  });
+
   r.get("/today", async (c) => {
     const u = await deps.user(c); if (!u) return signIn(c);
     const db = deps.db(c.env);
-    const want = c.req.query("s"); const sid = await pickSubject(db, u.id, want && UUID.test(want) ? want : null);
-    // No paid subject yet: the newest brief they own (the existing app Brief), else the homepage.
+    const { ws, cur: picked } = await wsFor(c, db, u.id);
+    const want = c.req.query("s"); const wantS = want && UUID.test(want) ? want : null;
+    const cur: Workspace | null = (ws && wantS ? workspaceOfSubject(ws, wantS) : null) ?? picked;
+    // The selected workspace's subject the app can act on; older links with ?s= keep working.
+    const sid = cur ? (wantS && cur.subjectIds.includes(wantS) ? wantS : cur.todaySubjectId) : await pickSubject(db, u.id, wantS);
+    // No paid subject in this workspace yet: its newest brief (the existing app Brief), else the homepage.
     if (!sid || !(await userOwnsSubject(db, sid, u.id))) return c.redirect("/app/brief", 302);
     const rows = await loadToday(db, sid, u.id); if (!rows) return c.redirect("/app/brief", 302);
+    if (cur && rows.subject?.display_name && (rows.subject as Any).kind === "person") rows.subject.display_name = personName(rows.subject.display_name);
     const v = buildToday(rows);
-    return c.html(appTodayPage.replace("__APP_HEAD__", () => todayHeader(v)).replace("__APP_MAIN__", () => todayMain(v)).replace("__APP_JS__", () => TODAY_LOCAL), 200, PRIV);
+    const sw = ws ? switcherHtml(ws, cur, "/app/today") : "";
+    const head = sw ? todayHeader(v).replace('<span class="who">', () => sw + '<span class="who">') : todayHeader(v);
+    const ro = ws ? viewOnlyLine(ws, cur) : "";
+    return c.html(appTodayPage.replace("__APP_HEAD__", () => head).replace("__APP_JS__", () => TODAY_LOCAL).replace("__APP_MAIN__", () => ro + todayMain(v)), 200, PRIV);
   });
 
   r.get("/brief", async (c) => {
     const u = await deps.user(c); if (!u) return signIn(c);
     const db = deps.db(c.env);
+    const { cur } = await wsFor(c, db, u.id);
+    if (cur?.briefScanId) return c.redirect(`/app/brief/${cur.briefScanId}`, 302);
     const scans = await db.select<Any>("scans", `owner_user_id=eq.${u.id}&select=id&order=created_at.desc&limit=50`);
     if (!scans.length) return c.redirect("/", 302);
     const [b] = await db.select<Any>("briefs", `scan_id=in.(${scans.map((s) => s.id).join(",")})&select=scan_id&order=created_at.desc&limit=1`);

@@ -67,7 +67,7 @@ h = rep(h, "if(nx+w/2>W-4)t.setAttribute('x',W-4-w/2)}", "if(nx+w/2>W-4)t.setAtt
 h = rep(h, "  f.addEventListener('submit', function (e) {", "  f && f.addEventListener('submit', function (e) {")
 h = rep(h, '<header class="nav"><a href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>',
         '<header class="nav"><a class="lg" href="/app/brief" aria-label="PRmonster"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a>'
-        '<span class="apw" id="apw"></span><span id="who" hidden></span></header>')
+        '__APP_WS__<span class="apw" id="apw"></span><span id="who" hidden></span></header>')
 h = rep(h, '  <ol class="steps" id="st" aria-label="Progress"><li class="ok"><i>1</i><span>Scan</span></li><li class="ok"><i>2</i><span>Sign in</span></li><li class="ok"><i>3</i><span>Confirm</span></li><li class="on" aria-current="step"><i>4</i><span>Brief</span></li></ol>\n',
         '<section class="wc" id="chg" aria-live="polite"></section>\n')
 h = rep(h, 'Subscribe and the firm prepares and submits to every one that fits.', 'Your team prepares and submits to every one that fits. Nothing goes out without your approval.')
@@ -128,9 +128,9 @@ REVIEW = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Review \u00b7 PRmonster</title><link rel="icon" href="/a/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/a/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
-<style>{css}</style></head><body>{nav('review')}<div class="wrap"><header class="nav" id="nav"></header><main id="app"></main><footer class="foot s m" id="foot"></footer></div>
-<script>var D=__APP_D__;</script><script>{core}
-document.getElementById('nav').innerHTML=LOGO+WHO;document.getElementById('foot').innerHTML=LABNOTE;</script><script>{r0}</script></body></html>'''
+<style>{css}</style></head><body>{nav('review')}<div class="wrap"><header class="nav" id="nav"></header>__APP_WSRO__<main id="app"></main><footer class="foot s m" id="foot"></footer></div>
+<template id="wst">__APP_WS__</template><script>var D=__APP_D__;</script><script>{core}
+var WST=document.getElementById('wst');document.getElementById('nav').innerHTML=LOGO+(WST?WST.innerHTML:'')+WHO;document.getElementById('foot').innerHTML=LABNOTE;</script>__APP_WSJS__<script>{r0}</script></body></html>'''
 # ---------------------------------------------------------------- Today (lab Today v2, prmonster-lab /today, 2026-12-01)
 # The page is the lab v2 shell and CSS (lab/concepts/app1/today-v2.html, saved from the lab); its content is rendered by the
 # server from live rows (src/lib/today-html.ts) into __APP_HEAD__ and __APP_MAIN__. The lab footer note is dropped.
@@ -154,6 +154,7 @@ TODAY = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
 <style>{TCSS}</style></head><body>{nav('today')}<div class="wrap"><header class="nav">__APP_HEAD__</header><main id="app">__APP_MAIN__</main><footer class="foot s m"></footer></div>__APP_JS__</body></html>'''
 
+assert BRIEF.count('__APP_WS__') == 1 and REVIEW.count('__APP_WS__') == 1 and REVIEW.count('__APP_WSJS__') == 1
 for nm, x in (('brief', BRIEF), ('review', REVIEW), ('today', TODAY)):
     assert '\u2014' not in x and '\u2013' not in x, nm
     assert 'prefers-color-scheme' not in x and 'invert(' not in x, nm

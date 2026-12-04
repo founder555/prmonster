@@ -1,4 +1,5 @@
 import { makeLlm } from "../lib/llm";
+import { checkClaim, limitBody } from "../lib/workspaces";
 import { LlmMeter } from "../lib/meter";
 import { buildStrategy } from "../agents/strategy";
 import { buildArtifact } from "../agents/artifact";
@@ -397,6 +398,9 @@ api.post("/scans/:id/claim", async (c) => {
   const verified = a.scan.input_raw ? emailMatchesHost(u.email, a.scan.input_raw.startsWith("http") ? a.scan.input_raw : `https://${a.scan.input_raw}`) : false;
   try {
     if (!a.viaToken) return c.json({ ok: true, verified, subject_owned: false, already: true }, 200, PRIVATE);
+    // Workspaces (2026-12-04): a scan of a new brand or person beyond the plan's workspaces is not saved to the account.
+    const chk = await checkClaim(a.db, u.id, a.scan.id);
+    if (!chk.ok) return c.json(limitBody(chk.tier, chk.limit), 402, PRIVATE);
     const [r] = await a.db.rpc<{ scan_id: string; subject_id: string | null; subject_owned: boolean }[]>("claim_scan",
       { p_scan: a.scan.id, p_token_hash: await sha256Hex(c.req.header("x-scan-token") ?? c.req.query("t") ?? ""), p_user: u.id, p_verified: verified });
     return c.json({ ok: true, verified, subject_owned: r?.subject_owned ?? false }, 200, PRIVATE);

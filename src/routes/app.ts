@@ -8,6 +8,7 @@
  *   POST /subjects/:id/stop             { reason? } revoke mandate + stop everything (DB first, then the Inngest event)
  *   POST /subjects/:id/resume           clears the tenant kill switch only (a new mandate is still needed)
  */
+import { readOnlyBody, subjectActive } from "../lib/workspaces";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import { currentUser, type User } from "../lib/auth";
@@ -62,6 +63,7 @@ export function makeAppRoutes(deps: AppDeps = defaultDeps) {
     const db = deps.db(c.env);
     const [a] = await db.select<{ subject_id: string; kind: string; ref_id: string }>("approvals", `id=eq.${id}&select=subject_id,kind,ref_id`);
     if (!a || !(await userOwnsSubject(db, a.subject_id, u.id))) return c.json({ error: "not_found" }, 404, PRIVATE);
+    if (b.decision === "approved" && !(await subjectActive(db, a.subject_id, u.id))) return c.json(await readOnlyBody(db, u.id), 402, PRIVATE);
     // Same rule as /api/pitches/:id/approve: a draft with a line only the customer can write is not approved as is.
     if (b.decision === "approved" && a.kind === "outreach") {
       const [o] = await db.select<{ draft: { placeholders?: string[] } | null }>("outreach", `id=eq.${a.ref_id}&select=draft`);

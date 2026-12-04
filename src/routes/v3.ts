@@ -6,6 +6,7 @@
  *  - brief: shaped for the reader's tier on the server (anon: header only; free: angles, 2 destinations in full,
  *    the rest named but locked, gaps, first move, pitch preview).
  */
+import { checkClaim, limitBody } from "../lib/workspaces";
 import { Hono } from "hono";
 import { displayInput } from "../lib/names";
 import type { Env } from "../env";
@@ -227,6 +228,7 @@ v3.post("/scans/:id/notify/claim", async (c) => {
   const [s] = await db.select<Any>("scans", `id=eq.${id}&select=id,owner_user_id,notify_email,notify_claim_hash`);
   if (!s || !s.notify_claim_hash || s.notify_claim_hash !== (await sha256Hex(n)) || String(s.notify_email ?? "").toLowerCase() !== u.email) return c.json({ error: "not_found" }, 404, PRIVATE);
   if (s.owner_user_id && s.owner_user_id !== u.id) return c.json({ error: "claimed_by_other" }, 409, PRIVATE);
+  if (!s.owner_user_id) { const chk = await checkClaim(db, u.id, id); if (!chk.ok) return c.json(limitBody(chk.tier, chk.limit), 402, PRIVATE); }
   if (!s.owner_user_id) await db.update("scans", `id=eq.${id}&owner_user_id=is.null`, { owner_user_id: u.id, claimed_at: new Date().toISOString() });
   await audit(db, { actor: `user:${u.id}`, action: "scan.claimed_via_notify", entity: "scan", entity_id: id, scan_id: id });
   return c.json({ ok: true, brief_url: `/brief/${id}` }, 200, PRIVATE);

@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { readOnlyBody, subjectActive } from "../lib/workspaces";
 import type { Env } from "../env";
 import { Db, audit } from "../lib/db";
 import { currentUser, type User } from "../lib/auth";
@@ -38,6 +39,8 @@ export function pitchApi(deps: PitchDeps = { db: (env) => new Db(env), user: cur
   app.get("/:id", async (c) => { const x = await load(c); if ("res" in x) return x.res; return c.json(pitchView(x.o), 200, PRIVATE); });
   const act = (name: "approve" | "edit" | "reject") => async (c: Context<{ Bindings: Env }>) => {
     const x = await load(c); if ("res" in x) return x.res;
+    // View only workspace (over the plan's workspaces): drafts stay readable, nothing is approved or edited.
+    if (name !== "reject" && x.o.subject_id && !(await subjectActive(x.db as never, x.o.subject_id, x.u.id))) return c.json(await readOnlyBody(x.db as never, x.u.id), 402, PRIVATE);
     const body = await json(c);
     const r: any = name === "approve" ? await approvePitch(x.db, x.u.id, x.o, body) : name === "edit" ? await editPitch(x.db, x.o, body, deps.send as any) : await rejectPitch(x.db, x.o, body);
     if (r.status === 200) await audit(x.db, { actor: `user:${x.u.id}`, action: `pitch.${name}`, entity: "outreach", entity_id: x.o.id }).catch(() => {});

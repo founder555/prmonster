@@ -118,6 +118,12 @@ main { padding:24px 0 96px; }
     var g = $("#go"); g.textContent = "Get a fresh link"; g.href = "/account"; g.classList.remove("hide");
   }
 
+  // Workspace limit (2026-12-04): the brief is a new workspace beyond the plan; say so and offer Pro, never open it.
+  function limitScreen(j) { steps(3); var dc = $("#doc"); if (dc) dc.hidden = true;
+    $("#h").innerHTML = esc(String(j.title || "This would be a new workspace.").replace(/\.$/, "")) + '<span class="k">.</span>';
+    $("#m").textContent = j.body || ""; $("#m").hidden = false;
+    var g = $("#go"); if (j.href) { g.href = j.href; g.textContent = j.cta || "See Pro"; g.classList.remove("hide"); } else g.classList.add("hide");
+    var a = document.createElement("p"); a.className = "s"; a.innerHTML = '<a class="lnk" href="/app/today">Open your app</a>'; g.parentNode.appendChild(a); }
   var p = new URLSearchParams(location.hash.slice(1)), qs = new URLSearchParams(location.search); history.replaceState(null, "", location.pathname);
   // From the "your brief is ready" email (2026-11-27): ?notify=<scan>&n=<nonce>. Signs in, claims the scan for that email, opens the brief.
   var NID = /^[0-9a-f-]{36}$/.test(qs.get("notify") || "") ? qs.get("notify") : null, NN = /^[0-9a-f]{64}$/.test(qs.get("n") || "") ? qs.get("n") : null;
@@ -136,6 +142,7 @@ main { padding:24px 0 96px; }
     var cl = await fetch("/api/v3/scans/" + NID + "/notify/claim", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: NN }) }).catch(function () { return null; });
     steps(3); $("#h").innerHTML = "Your brief is <b>ready</b><span class=\"k\">.</span>";
     var dst = "/brief/" + NID, gg = $("#go"); gg.href = dst; gg.textContent = "Open my brief"; gg.classList.remove("hide");
+    if (cl && cl.status === 402) return limitScreen(await cl.json().catch(function () { return {}; }));
     if (!cl || !cl.ok) { $("#m").textContent = cl && cl.status === 409 ? "This brief belongs to another account." : "We couldn\u2019t open it for this account."; $("#m").hidden = false; gg.classList.add("hide"); return; }
     return setTimeout(function () { location.replace(dst); }, RM ? 0 : 700);
   }
@@ -176,8 +183,9 @@ main { padding:24px 0 96px; }
   }
   if (!v3) { $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3); return setTimeout(function () { location.replace("/app/today"); }, RM ? 0 : 600); }
 
-  await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
+  var crx = await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
   localStorage.removeItem("pm_claim");
+  if (crx && crx.status === 402) return limitScreen(await crx.json().catch(function () { return {}; }));
   var dest = "/scan/" + c.id + "#t=" + c.t, go = $("#go"); go.href = dest;
   steps(3);
   $("#h").innerHTML = em ? "Confirmed. It\u2019s <b>yours</b> now<span class=\"k\">.</span>" : "It\u2019s <b>yours</b> now<span class=\"k\">.</span>";

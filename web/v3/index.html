@@ -887,9 +887,16 @@ img { display: block; max-width: 100%; }
       return subj + ", " + (PLAIN.indexOf(w) >= 0 ? sent.charAt(0).toLowerCase() + sent.slice(1) : sent); }
     return { personName: personName, nameKey: nameKey, joinLead: joinLead };
   })();
+  /* Workspace limit (2026-12-04): a signed-in claim of a new brand or person beyond the plan's workspaces is refused (402). */
+  var LIMIT = null;
+  function claim() { return post("/claim").then(function (r) { if (r.status !== 402) return null; return r.json().then(function (j) { LIMIT = j; }); }).catch(function () { return null; }); }
+  function renderLimit() { stopPoll(); var j = LIMIT || {};
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(String(j.title || "This would be a new workspace.").replace(/\.$/, "")) + '<span class="k">.</span></h1><p class="b head__sub">' + esc(j.body || "") + '</p></div>' +
+      '<div class="next">' + (j.href ? '<a class="btn" href="' + esc(j.href) + '">' + esc(j.cta || "See Pro") + '</a>' : '') + ' <a class="lnk" href="/app/today">Open your app</a></div></section>'; }
   /* Scene 4: the press brief */
   function renderBrief(d) {
     stopPoll(); closeSheet(true);
+    if (LIMIT) return renderLimit();
     var b = d.brief; if (b && b.firm && !b.locked) { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
     if (!b) { app.innerHTML = '<section class="scr"><div class="working"><span class="pulse"></span><p class="b">Opening your brief.</p></div></section>'; return; }
     var h = b.headline || {}, sent = h.sentence || "";
@@ -1030,7 +1037,7 @@ img { display: block; max-width: 100%; }
     clearTimeout(waitT);
     waitT = setTimeout(function () { loadMe().then(function (j) {
       if (!j) return waitForSignIn();
-      post("/claim").catch(function () {}).then(function () { closeSheet(); renderNav(); gateSent = false; var gb = $("#gatebox"); if (gb) gb.innerHTML = ""; var g = $("#grid"); if (g) g.classList.add("solo"); return apiGet(); }).then(function (nd) { if (!nd) return; S = nd; if (nd.stage === "done" && $(".meta")) renderBrief(nd); else tick(); });
+      claim().then(function () { if (LIMIT) { closeSheet(); renderNav(); renderLimit(); return null; } closeSheet(); renderNav(); gateSent = false; var gb = $("#gatebox"); if (gb) gb.innerHTML = ""; var g = $("#grid"); if (g) g.classList.add("solo"); return apiGet(); }).then(function (nd) { if (!nd) return; S = nd; if (nd.stage === "done" && $(".meta")) renderBrief(nd); else tick(); });
     }); }, 3000);
   }
   function renderNav() { nav(me && me.email ? '<span class="s m">' + esc(me.email) + "</span>" : ""); }
@@ -1073,7 +1080,7 @@ img { display: block; max-width: 100%; }
     clearTimeout(poll);
     apiGet().then(function (d) {
       S = d; if (!startedAt) startedAt = new Date(d.scan.started_at).getTime() || Date.now();
-      if (d.viewer.signed_in && !d.viewer.claimed) post("/claim").catch(function () {});
+      if (d.viewer.signed_in && !d.viewer.claimed && !LIMIT) claim();
       // Firm briefs (schema v3) open on the v10 Brief screen; older briefs keep rendering here.
       if (d.brief && d.brief.firm && !d.brief.locked && d.stage !== "waiting") { var tk = token(); location.replace("/brief/" + scanId() + (tk ? "#t=" + tk : "")); return; }
       if (d.stage === "waiting" && ((d.candidates || []).length || (d.stop && d.stop.kind === "promote")) && !(d.stop && answered[d.stop.id])) { renderIdentity(d); poll = setTimeout(tick, 3000); return; }

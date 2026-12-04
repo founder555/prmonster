@@ -15,6 +15,7 @@
  * Caps: plan_limits drafts_per_day / drafts_per_month via usage_consume; StaRouter's global day cap (llm_caps.daily) is
  * respected by leaving room for DRAFT_LLM_CALLS per draft; the per-scan cap stays enforced by LlmMeter at call time.
  */
+import { subjectActive } from "./workspaces";
 import { routeKindOf, routeRank, type Difficulty, type RouteKind } from "./routes";
 import { CHANNEL, placeFromBrief } from "../agents/firm/pitch-desk";
 import { sha256Hex } from "./crypto";
@@ -235,6 +236,8 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   if (stopped.length) return { skipped: "stopped" };
   const plan = await db.rpc<string | null>("subject_plan", { p_subject: subjectId });
   if (!plan) return { skipped: "no_active_plan" };
+  // Workspaces (2026-12-04): a View only workspace (beyond the plan's limit) gets no new drafts.
+  if (!(await subjectActive(db, subjectId))) return { skipped: "workspace_view_only" };
   const live = await liveBrief(db, subjectId); if (!live) return { skipped: "no_live_brief" };
   const room = await draftsLeft(db, subjectId, plan, now);
   if (room.left <= 0) return { skipped: "cap_reached", ...room };
