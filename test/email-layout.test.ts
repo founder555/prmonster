@@ -29,4 +29,14 @@ for (const [k, m, edition, head] of cases) {
 assert.ok(!cases[4][1].html.includes("<b>") && cases[4][1].html.includes("BetaList &lt;b&gt;"), "digest titles escaped");
 assert.ok(cases[4][1].html.includes(">Pitch to Cyprus Mail</p>") && cases[4][1].html.includes(">Submission</p>"), "digest kickers");
 assert.ok(cases[1][1].html.includes(PAID_LINE));
+// Digest counts (ship check 2026-12-04): 1 is singular with no "And N more", 3 lists all three, 7 shows 5 then "And 2 more".
+const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Pitch to Outlet ${i + 1}: Story ${i + 1}`, kind: "outreach", route_kind: "email", expires_at: null }));
+const dg = (n: number) => digestEmail({ subjectName: "Aloya CY", items: mk(n), link: "https://prmonster.stauniverse.tech/app/review" });
+const storyCount = (h: string) => (h.match(/border-top:1px solid #D9D5CE"><p/g) ?? []).length;
+{ const m = dg(1); assert.ok(m.html.includes("One draft waits for your yes<span"), "1: singular headline"); assert.ok(m.html.includes("drafted it for"), "1: lede it");
+  assert.equal(storyCount(m.html), 1, "1: one story"); assert.ok(!/And \d+ more/.test(m.html), "1: no more line"); assert.equal(m.subject, "One draft waits for you"); }
+{ const m = dg(3); assert.ok(m.html.includes("Three drafts wait for your yes<span"), "3: headline"); assert.ok(m.html.includes("drafted them for"), "3: lede them");
+  assert.equal(storyCount(m.html), 3, "3: three stories"); assert.ok(!/And \d+ more/.test(m.html), "3: no more line"); }
+{ const m = dg(7); assert.ok(m.html.includes("Seven drafts wait for your yes<span"), "7: headline"); assert.equal(storyCount(m.html), 5, "7: five stories");
+  assert.ok(m.html.includes("And 2 more on your Review page."), "7: and 2 more"); assert.ok(!m.html.includes("Story 6"), "7: sixth not listed"); }
 console.log("email-layout.test: ok");
