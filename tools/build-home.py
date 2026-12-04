@@ -32,9 +32,9 @@ LEAVE = """
     </style>"""
 html = html.replace("    </style>", LEAVE, 1)
 html = html.replace('<p class="x-plan__price">$99 <small>/ month</small></p>\n                <p class="x-body">One story a month, placed and tracked.</p>',
-  '<p class="x-plan__price">$25 <small>/ month</small></p>\n                <p class="x-body">Opportunity Radar, pitches drafted for you to approve, profile upgrades and Placement Proof.</p>')
+  '<p class="x-plan__price">$25 <small>/ month</small></p>\n                <p class="x-body">Listings, applications and stories drafted in your words, ready to approve, plus profile upgrades and Placement Proof.</p>')
 html = html.replace('<p class="x-plan__price">$199 <small>/ month</small></p>\n                <p class="x-body">Up to three stories a month, plus syndication to partner outlets.</p>',
-  '<p class="x-plan__price">$100 <small>/ month</small></p>\n                <p class="x-body">Everything in Starter, plus autonomous outreach and follow-ups, expert quotes, backlink campaigns and AI-citation tracking.</p>')
+  '<p class="x-plan__price">$100 <small>/ month</small></p>\n                <p class="x-body">Everything in Starter, plus articles, rapid reaction, podcasts, journalists and AI-citation tracking.</p>')
 assert "$99" not in html and "$199" not in html, "pricing not replaced"
 old = html[html.index("            timer = setTimeout(function () {"):]
 old = old[:old.index("          });\n        })();") ]

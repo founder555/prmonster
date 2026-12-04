@@ -513,8 +513,8 @@ img { display: block; max-width: 100%; }
       '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write every pitch in your words.</li><li>Pitch, and follow up.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
       '<section class="sec" aria-labelledby="price-h"><h2 class="d sec__h" id="price-h">Start free. Keep your team for $25.</h2><div class="plans">' +
       '<div class="plan"><p class="w">Free</p><p class="d">$0</p><p class="b">One scan and your press brief: your angles, where you fit, what\'s missing.</p></div>' +
-      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: pitches drafted for your approval, new places checked daily, every mention tracked.</p></div>' +
-      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">For founders who want weekly press pushes, follow-ups and expert quotes handled.</p></div></div></section>' +
+      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: listings, applications and stories drafted in your words for your approval, profile upgrades, every mention tracked.</p></div>' +
+      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">Everything in Starter, plus articles, rapid reaction, podcasts, journalists and AI-citation tracking.</p></div></div></section>' +
       '<section class="sec" aria-labelledby="faq-h"><h2 class="d sec__h" id="faq-h">Questions.</h2><div class="faq">' +
       [["Do you guarantee coverage?", "No. Nobody honest can. We do the work a PR firm would: research, pitches, follow-ups. And we show you every step."],
        ["What do I actually do?", "Approve. Your team asks only when it truly needs something from you, like a photo or a quote."],
@@ -868,7 +868,7 @@ img { display: block; max-width: 100%; }
   }
   function renderGone() {
     stopPoll();
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one — it takes about a minute.</p></div><div class="next"><a class="btn" href="/" data-go="home">Start a scan</a></div></section>';
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">This link has expired.</h1><p class="b head__sub">Scan links stay private to the browser that started them. Start a fresh one. It takes about a minute.</p></div><div class="next"><a class="btn" href="/" data-go="home">Start a scan</a></div></section>';
   }
 
   /* PM_NAMES (same rules as src/lib/names.ts; test/names.test.ts checks both agree) */
@@ -908,7 +908,7 @@ img { display: block; max-width: 100%; }
       (h.url ? '<p class="s byline">In your own words, from <a class="lnk" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.domain) + " ↗</a></p>" : "") +
       '<p class="b stand">' + esc(b.readiness) + "</p>";
     if (b.locked) {
-      html += '<div class="part"><h2>The rest of your brief is ready</h2><p class="b" style="color:var(--body)">Your angles, where you could be featured, what\'s missing and your first pitch. Save it to open it — it\'s free.</p><div class="bylock"><button class="btn" id="save">Save my brief</button></div></div></article>';
+      html += '<div class="part"><h2>The rest of your brief is ready</h2><p class="b" style="color:var(--body)">Your angles, where you could be featured, what\'s missing and your first pitch. Save it to open it. It\'s free.</p><div class="bylock"><button class="btn" id="save">Save my brief</button></div></div></article>';
       app.innerHTML = html; $("#save").onclick = function () { openSignIn("brief"); };
       if (!sheetDismissed) openSignIn("brief");
       return;
@@ -918,7 +918,7 @@ img { display: block; max-width: 100%; }
       return '<li class="item"><span class="n">' + (i + 1) + '</span><div><p class="b w">' + esc(a.headline) + '</p><p class="b why">' + esc(a.why) + "</p>" + srcs(a.sources) + "</div></li>"; }).join("") + "</ol>"
       : '<p class="b" style="color:var(--body)">We need a little more from you to shape an angle. Your team will ask one precise question.</p>') + "</section>";
     html += '<section class="part"><h2>Where you could be featured</h2>' + (dests.length ? '<ol class="items">' + dests.map(function (x, i) {
-      if (x.locked) return '<li class="item"><span class="n">' + (i + 1) + '</span><button class="lock" data-up="dest"><p class="b w">' + esc(x.name) + ' <span class="s m">· ' + esc(x.type) + '</span></p><p class="s why">Why it fits you and what they need — your team opens this.</p></button></li>';
+      if (x.locked) return '<li class="item"><span class="n">' + (i + 1) + '</span><button class="lock" data-up="dest"><p class="b w">' + esc(x.name) + ' <span class="s m">· ' + esc(x.type) + '</span></p><p class="s why">Why it fits you and what they need. Your team opens this.</p></button></li>';
       return '<li class="item"><span class="n">' + (i + 1) + '</span><div><p class="b w">' + (x.url ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + "</a>" : esc(x.name)) + ' <span class="s m">· ' + esc(x.type) + '</span></p><p class="b why">' + esc(x.why) + '</p><p class="s needs"><span class="fit">' + esc(x.fit) + "</span> · They need: " + esc(x.needs) + "</p>" + srcs(x.sources) + "</div></li>"; }).join("") + "</ol>"
       : '<p class="b" style="color:var(--body)">No confident match yet. Your team keeps checking new places every day.</p>') + "</section>";
     if ((b.gaps || []).length) html += '<section class="part"><h2>What\'s missing</h2><ul class="gaps">' + b.gaps.map(function (g) { return '<li class="b">' + esc(g) + "</li>"; }).join("") + "</ul></section>";
@@ -967,7 +967,7 @@ img { display: block; max-width: 100%; }
       try { localStorage.setItem("pm_claim", JSON.stringify({ id: scanId(), t: token(), v: 3 })); } catch (x) {}
       fetch("/api/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) }).then(function (r) {
         if (!r.ok) { bt.disabled = false; m.textContent = r.status === 429 ? "Too many links sent. Wait a minute, then try again." : "We couldn't send that. Try again."; return; }
-        sheet.innerHTML = '<button class="sheet__x" aria-label="Close">×</button><h2 class="b w" id="sheet-t">Check your inbox.</h2><p class="s m">We sent a link to ' + esc(em) + '. Open it on this device — this page carries on by itself, right where it was.</p><p class="sheet__alt"><button class="tlink" id="si-re">Use a different email</button></p>';
+        sheet.innerHTML = '<button class="sheet__x" aria-label="Close">×</button><h2 class="b w" id="sheet-t">Check your inbox.</h2><p class="s m">We sent a link to ' + esc(em) + '. Open it on this device. This page carries on by itself, right where it was.</p><p class="sheet__alt"><button class="tlink" id="si-re">Use a different email</button></p>';
         $(".sheet__x", sheet).onclick = function () { sheetDismissed = true; closeSheet(); };
         $("#si-re").onclick = function () { openSignIn(where); };
         waitForSignIn();
@@ -1045,10 +1045,10 @@ img { display: block; max-width: 100%; }
   /* Scene 5: the upgrade sheet */
   function openUpgrade() {
     openSheet('<div class="up"><button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">Let your PR team keep going.</h2><p class="b up__sub">You just approve. Everything else carries on without you.</p>' +
-      '<ol class="nums">' + ["12 pitches drafted for your approval this week", "30 new places checked for you every day", "Follow-ups handled", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
+      '<ol class="nums">' + ["Places checked for you, new ones as they open", "Listings, applications and stories drafted for your approval", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
       '<form id="upf"><div class="plansel" role="radiogroup" aria-label="Plan">' +
       '<label class="opt"><input type="radio" name="plan" value="starter" checked><span class="radio" aria-hidden="true"></span><span class="b w">Starter</span><span class="s">Your team, working every day.</span><span class="b price">$25<span class="s m"> /mo</span></span></label>' +
-      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">For founders who want weekly press pushes.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
+      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">Adds articles, rapid reaction, podcasts and journalists.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
       '<button class="btn full" type="submit" id="upb">Continue with Starter</button><p class="s m box__msg" role="status"></p></form>' +
       '<p class="s up__honest">We never guarantee placements. We do the work a PR firm would, and show you every step.</p><p><button class="tlink" id="keepfree">Keep using Free</button></p></div>', "upgrade");
     $("#keepfree").onclick = function () { closeSheet(); };
