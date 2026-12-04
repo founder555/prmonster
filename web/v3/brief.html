@@ -458,7 +458,7 @@ var CAT = { award: ["Award", "Awards"], podcast: ["Podcast", "Podcasts"], journa
   launch_showcase: ["Showcase", "Showcases"], listing_directory: ["Directory", "Directories"], contributed_article: ["Guest article", "Guest articles"] };
 function cat(c, pl) { var x = CAT[c]; if (x) return x[pl ? 1 : 0]; var t = String(c || "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); }
 var DIMS = [["findability", "Findability"], ["proof", "Proof"], ["story", "Story"], ["authority", "Authority"]], DIMN = {}; DIMS.forEach(function (d) { DIMN[d[0]] = d[1]; });
-function favUrl(d) { return d ? "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(d) : ""; }
+function favUrl(d) { return d ? "/api/fav?sz=64&domain=" + encodeURIComponent(d) : ""; }
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
 function pathOf(u) { return String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""); }
 var tn = 0, sn = 0;

@@ -465,7 +465,7 @@ img { display: block; max-width: 100%; }
   function swap(fn) { if (!reduce && document.startViewTransition) document.startViewTransition(fn); else fn(); }
   function fav(domain, cls) {
     if (!domain) return '<span class="fav is-us ' + (cls || "") + '" aria-hidden="true"></span>';
-    return '<span class="fav ' + (cls || "") + '" aria-hidden="true"><img alt="" loading="lazy" src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(domain) + '" onerror="this.outerHTML=\'<i>' + esc(domain.charAt(0).toUpperCase()) + '</i>\'"></span>';
+    return '<span class="fav ' + (cls || "") + '" aria-hidden="true"><img alt="" loading="lazy" src="/api/fav?sz=64&domain=' + encodeURIComponent(domain) + '" onerror="this.outerHTML=\'<i>' + esc(domain.charAt(0).toUpperCase()) + '</i>\'"></span>';
   }
   function ago(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   var me = null;
@@ -627,7 +627,7 @@ img { display: block; max-width: 100%; }
     var r = $("#pprail"); if (!r) return;
     for (var i = 0; i < 5; i++) { var a = document.createElement("article"); a.className = "pp"; a.innerHTML = '<div class="bar"><i></i><span></span></div><div class="bd"><div class="gl h"></div><div class="gl"></div><div class="gl" style="width:86%"></div><p class="qt"><mark></mark></p><div class="gl" style="width:64%"></div></div><span class="scan"></span><span class="kept"></span>'; r.appendChild(a); (function (el, k) { setTimeout(function () { el.classList.add("in"); }, reduce ? 0 : 120 + k * 160); })(a, i); }
     ppRead(); ppCenter(0); ppShown = 0;
-    var sub = d && d.scan ? short(d.scan.input) : ""; if (/\./.test(sub) && !/\s/.test(sub)) { var f = r.children[0]; f.querySelector(".bar").innerHTML = '<img src="https://www.google.com/s2/favicons?sz=32&domain=' + encodeURIComponent(sub.split("/")[0]) + '" alt="">' + esc(sub); }
+    var sub = d && d.scan ? short(d.scan.input) : ""; if (/\./.test(sub) && !/\s/.test(sub)) { var f = r.children[0]; f.querySelector(".bar").innerHTML = '<img src="/api/fav?sz=32&domain=' + encodeURIComponent(sub.split("/")[0]) + '" alt="">' + esc(sub); }
     ppT = setTimeout(ppLeave, 7000);
   }
   function ppRead() { var c = document.querySelectorAll("#pprail .pp"); for (var i = 0; i < c.length; i++) c[i].classList.toggle("rdg", i === ppN && !c[i].classList.contains("kp")); }
@@ -641,7 +641,7 @@ img { display: block; max-width: 100%; }
     var r = $("#pprail"); if (!r || !it.domain || !$("#intro") || $("#intro").hidden) return;
     var c = r.children; if (ppN >= c.length) { var a = c[0].cloneNode(true); a.className = "pp in"; r.appendChild(a); }
     var el = r.children[ppN]; ppN++;
-    el.querySelector(".bar").innerHTML = '<img src="https://www.google.com/s2/favicons?sz=32&domain=' + encodeURIComponent(it.domain) + '" alt="">' + esc(it.domain);
+    el.querySelector(".bar").innerHTML = '<img src="/api/fav?sz=32&domain=' + encodeURIComponent(it.domain) + '" alt="">' + esc(it.domain);
     el.querySelector(".qt mark").textContent = ppLine(it.text);
     el.querySelector(".kept").textContent = ppTag(it.text);
     if ($("#ppwait")) { $("#ppwait").hidden = true; $("#ppcount").hidden = false; }
@@ -734,7 +734,7 @@ img { display: block; max-width: 100%; }
     var it = queue.shift(); if (!it) { if (S && S.stage === "done") showDone(); return; }
     var li = document.createElement("li"); li.className = "card" + (it.domain ? "" : " us") + (reduce ? "" : " new");
     var at = it.at ? ago(new Date(it.at) - new Date(S.scan.started_at)) : "";
-    var ic = it.domain ? '<img src="https://www.google.com/s2/favicons?sz=32&domain=' + encodeURIComponent(it.domain) + '" alt="">' : "";
+    var ic = it.domain ? '<img src="/api/fav?sz=32&domain=' + encodeURIComponent(it.domain) + '" alt="">' : "";
     li.innerHTML = '<p class="b t">' + (it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.text) + "</a>" : esc(it.text)) + '</p><p class="s">' + ic + (it.domain ? esc(it.domain) + " · " : "PRmonster · ") + at + "</p>";
     $("#feed").appendChild(li); ppAdd(it);
     if (it.domain && !doms[it.domain]) { doms[it.domain] = 1; var c = document.createElement("span"); c.innerHTML = ic + esc(it.domain); $("#doms").appendChild(c); if (S) { var nd = Object.keys(doms).length; $("#h1").innerHTML = "We found <b>" + nd + (nd === 1 ? " place</b> that mentions " : " places</b> that mention ") + "<b>" + esc(short(S.scan.input)) + '</b><span class="k">.</span>'; } }

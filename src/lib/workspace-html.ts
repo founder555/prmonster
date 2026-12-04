@@ -7,7 +7,7 @@
 import { TIER_NAME, type Workspace, type Workspaces } from "./workspaces";
 
 const E = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-const fav = (d: string) => `https://www.google.com/s2/favicons?sz=64&amp;domain=${encodeURIComponent(d)}`;
+const fav = (d: string) => `/api/fav?sz=64&amp;domain=${encodeURIComponent(d)}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const icon = (w: Workspace) => (w.site ? `<img class="fv" src="${fav(w.site)}" width="20" height="20" alt="">` : `<span class="fv ws-in" aria-hidden="true">${E((w.name.trim()[0] ?? "?").toUpperCase())}</span>`);
 const TICK = '<svg class="ws-k" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6"/></svg>';

@@ -43,7 +43,7 @@ APPJS = r"""<script>window.__HIST=__APP_HIST__;</script><script>
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
   window.__APP = { boot: function (B) { var HIST = window.__HIST || [];
     var site = B.site_host || host(B.site || ""), name = typeof B.subject === "string" ? B.subject : (B.subject && B.subject.name) || "";
-    var w = document.getElementById("apw"); if (w) w.innerHTML = (site ? '<img class="fv" src="https://www.google.com/s2/favicons?sz=64&amp;domain=' + encodeURIComponent(site) + '" width="20" height="20" alt="">' : "") + "<b>" + E(name) + "</b>";
+    var w = document.getElementById("apw"); if (w) w.innerHTML = (site ? '<img class="fv" src="/api/fav?sz=64&amp;domain=' + encodeURIComponent(site) + '" width="20" height="20" alt="">' : "") + "<b>" + E(name) + "</b>";
     var box = document.getElementById("chg"); if (!box) return; var last = HIST[HIST.length - 1];
     var head = '<p class="wc-l"><span class="w">Up to date.</span> <span class="bd">Your team updates this brief as things happen.</span></p>' +
       '<p class="wc-m s m"><span>Version ' + E(B.version) + (last ? ", " + E(last.when) : "") + "</span>" +
@@ -87,6 +87,7 @@ BRIEF = h
 # ---------------------------------------------------------------- Review
 V = L / 'review'
 core = (V / 'core.js').read_text(); r0 = (V / 'r0.js').read_text()
+core = rep(core, "function fav(d) { return 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(d); }", "function fav(d) { return '/api/fav?sz=64&domain=' + encodeURIComponent(d); }")
 core = rep(core, "var ORDER = ['directory', 'pwa', 'journalist', 'podcast', 'showcase', 'program'];\nvar ITEMS = ORDER.map(function (id) { return D.items.filter(function (x) { return x.id === id; })[0]; });", "var ITEMS = D.items;")
 core = rep(core, """var LOGO = '<a class="lg" href="/app-brief" """, """var LOGO = '<a class="lg" href="/app/brief" """)
 core = rep(core, """var WHO = '<span class="who"><img class="fv" src="' + fav('aloya.cy') + '" width="20" height="20" alt=""><b>Aloya CY</b></span>';""",

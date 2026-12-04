@@ -24,6 +24,21 @@ app.route("/api/billing", billing);
 app.route("/api/app", appRoutes);
 app.route("/api/pitches", pitches);
 app.route("/api/submissions", submissions);
+// Site icons (2026-12-04): Google's favicon service answers 404 (with its globe image) for a site without an icon, which
+// shows as a console error on the brief. Same image, served from here with 200 and a day of edge cache.
+const FAV_DOMAIN = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const BLANK_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (ch) => ch.charCodeAt(0));
+app.get("/api/fav", async (c) => {
+  const d = String(c.req.query("domain") ?? "").toLowerCase(); const sz = ["16", "32", "64"].includes(c.req.query("sz") ?? "") ? c.req.query("sz")! : "64";
+  const out = (body: BodyInit, type: string) => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+  if (!FAV_DOMAIN.test(d)) return out(BLANK_PNG, "image/png");
+  try {
+    const r = await fetch(`https://www.google.com/s2/favicons?sz=${sz}&domain=${encodeURIComponent(d)}`, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) } as RequestInit);
+    const type = r.headers.get("content-type") ?? "";
+    if (!type.startsWith("image/")) return out(BLANK_PNG, "image/png");
+    return out(await r.arrayBuffer(), type);
+  } catch { return out(BLANK_PNG, "image/png"); }
+});
 app.route("/api", api);
 // After Stripe Checkout (success_url): the handoff page; it works whatever the app flags, and moves the payer into /app.
 app.get("/app/paid", (c) => c.html(paidPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));

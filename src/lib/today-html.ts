@@ -6,7 +6,7 @@
 import type { TodayView } from "./today-view";
 
 const E = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-const fav = (d: string) => `https://www.google.com/s2/favicons?sz=64&amp;domain=${encodeURIComponent(d)}`;
+const fav = (d: string) => `/api/fav?sz=64&amp;domain=${encodeURIComponent(d)}`;
 /** Names never break (non-breaking spaces between words of a short name, like the lab's "Aloya&nbsp;CY"). */
 const nbName = (n: string) => (n.length <= 24 ? E(n).replace(/ /g, "&nbsp;") : E(n));
 const when = (iso: string, tz: string) => {
