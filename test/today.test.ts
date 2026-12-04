@@ -139,6 +139,8 @@ r = await ui.request(`/today?s=${SUBJ2}`, {}, env); assert.equal(r.status, 200);
 assert.ok(page.includes("Aloya&nbsp;CY") && !page.includes("Someone Else"));
 assert.ok(!page.includes("__APP_") && page.includes("Intl.DateTimeFormat"));
 assert.equal(r.headers.get("cache-control"), "no-store");
+{ const rv = await ui.request("/review", {}, env); assert.equal(rv.status, 200); const h = await rv.text(); assert.ok(!h.includes("__APP_"), "review: every slot filled");
+  assert.ok(h.includes("Listing \u00b7 AgentHub") || h.includes("Listing \\u00b7 AgentHub"), "review data carries labels"); }
 r = await ui.request("/today", {}, { ...env, APP_APPROVALS_ENABLED: "false" }); assert.equal(r.status, 404);
 
 // ---------- nav: Today, Review and Brief link to each other from every app page; the other tabs stay inert

@@ -101,12 +101,15 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const [vs, ws] = await Promise.all([db.select<Any>("briefs", `scan_id=eq.${id}&select=version,created_at&order=version.asc&limit=100`),
       listWorkspaces(db, u.id).catch(() => null as Workspaces | null)]);
     const hist = vs.map((v) => ({ v: v.version, when: fmt(v.created_at, s.timezone), at: v.created_at }));
-    return c.html(appBriefPage.replace("__APP_HIST__", () => inlineJson(hist) + LOCAL_WHEN), 200, PRIV);
+    // The workspace switcher slot (2026-12-05: it was left as literal "__APP_WS__" text in the header).
+    const cur = ws ? pickWorkspace(ws, c.req.query("w"), readCookie(c.req.header("cookie"))) : null;
+    return c.html(appBriefPage.replace("__APP_WS__", () => (ws ? switcherHtml(ws, cur, "/app/brief") : "")).replace("__APP_HIST__", () => inlineJson(hist) + LOCAL_WHEN), 200, PRIV);
   });
 
   r.get("/review", async (c) => {
     const u = await deps.user(c); if (!u) return signIn(c);
     const db = deps.db(c.env);
+    const { ws, cur } = await wsFor(c, db, u.id);
     const scans = await db.select<Any>("scans", `owner_user_id=eq.${u.id}&select=id,subject_id,timezone&order=created_at.desc&limit=50`);
     let rows: Any[] = []; let subject = { name: "", site: "" }; const tz = scans[0]?.timezone ?? null;
     if (scans.length) {
@@ -122,7 +125,10 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
       const sid = (rows.length ? scans.find((s) => s.id === rows[rows.length - 1].scan_id) : scans[0])?.subject_id;
       if (sid) { const [sj] = await db.select<Any>("subjects", `id=eq.${sid}&select=display_name,primary_url`); if (sj) subject = { name: sj.display_name ?? "", site: host(sj.primary_url) }; }
     }
-    return c.html(appReviewPage.replace("__APP_D__", () => inlineJson(reviewData(rows, subject, tz))), 200, PRIV);
+    // Workspace slots (2026-12-05: they were left as literal "__APP_WS..." text): the switcher goes in through the template, its
+    // script runs from the page (a script inside innerHTML never runs), and the view-only line when the workspace is read only.
+    return c.html(appReviewPage.replace("__APP_WSRO__", () => (ws ? viewOnlyLine(ws, cur) : "")).replace("__APP_WS__", () => (ws ? switcherHtml(ws, cur, "/app/review") : ""))
+      .replace("__APP_WSJS__", () => (ws ? `<script>${WS_JS}</script>` : "")).replace("__APP_D__", () => inlineJson(reviewData(rows, subject, tz))), 200, PRIV);
   });
   return r;
 }
