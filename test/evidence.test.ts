@@ -80,8 +80,13 @@ assert.equal(ruleFit(J({ open_quote: "", open_state: "unknown" }), eit, F, now).
 { const r = ruleFit(J({ quote: "Winter Awards 2027 entries are open now.", open_quote: "Winter Awards 2027 entries are open now." }), EV([page("https://p", "Other text only. ".repeat(30))]), F, now);
   assert.equal(r.fit_score, 3); assert.equal(r.quote_source, "indexed"); assert.match(r.reason, /indexed copy/); }
 assert.equal(ruleFit(J({ quote: "words nobody wrote" }), eit, F, now).fit_score, 3, "an unquoted verdict is capped");
-{ const r = ruleFit(J({ keep: false, fit_score: 2, open_state: "closed", quote: "entries closed on 29 October 2025", open_quote: "entries closed on 29 October 2025" }), ev1, F, now);
-  assert.equal(r.keep, true, "dropped only on a stale 'closed': kept"); assert.equal(r.fit_score, 2); }
+{ const r = ruleFit(J({ keep: false, fit_score: 3, open_state: "closed", quote: "entries closed on 29 October 2025", open_quote: "entries closed on 29 October 2025" }), ev1, F, now);
+  assert.equal(r.keep, true, "dropped only on a stale 'closed': kept"); assert.equal(r.fit_score, 3); }
+assert.equal(ruleFit(J({ keep: false, fit_score: 1, open_state: "closed", quote: "entries closed on 29 October 2025", open_quote: "entries closed on 29 October 2025" }), ev1, F, now).keep, false, "a poor-fit drop is the judge's call, not a freshness one");
+// quotes: markdown from an Exa highlight matches the plain live text; "..." joins match parts in order
+assert.equal(citeSource("## Who can apply: consortia with a minimum of two independent legal entities", EV([page("https://eit.eu/call", "Who can apply: consortia with a minimum of two independent legal entities established in two states.")], [])), "live");
+assert.equal(citeSource("Strategic Innovation Open Call ... applicants co-fund at least 35%", eit), "live");
+assert.equal(citeSource("applicants co-fund at least 35% ... Strategic Innovation Open Call", eit), null, "parts out of order");
 assert.equal(ruleFit(J({ keep: true, open_state: "closed", open_quote: "Annual Awards close 17 December 2026", quote: "Annual Awards close 17 December 2026" }), ev1, F, now).keep, false, "closed on a live page: dropped");
 assert.equal(ruleFit(J({ keep: false, fit_score: 1, reason: "Community for individual tech pros, not companies.", quote: "Apply to JIMSO", open_state: "open", open_quote: "Entries open" }), ev1, F, now).keep, false, "a fit drop with a live quote stands");
 assert.equal(ruleFit(J({ requirements: [{ kind: "min_founders", value: "2", quote: "Entries open" }] }), ev1, F, now).fit_score, 3, "unknown founders: capped at 3");
@@ -95,7 +100,7 @@ const site: Record<string, PageRead> = {
   "https://dead.example/": page("https://dead.example/", "", { parked: "redirects to forsale.godaddy.com" }),
 };
 const fetcher = async (u: string) => site[u] ?? page(u, "", { status: 404 });
-let exaCalls = 0; const exaFake = (on = true, impl?: () => Promise<any>): any => ({ decisions: decisionsConfig(on ? {} : { EXA_DECISIONS: "off" }), contents: async () => [],
+let exaCalls = 0; const exaFake = (on = true, impl?: () => Promise<any>): any => ({ decisions: decisionsConfig(on ? { EXA_DECISIONS_FIT_MAX: "40" } : { EXA_DECISIONS: "off" }), contents: async () => [],
   search: async (_k: string, s: any) => { exaCalls++; assert.ok(s.highlights && s.includeDomains?.length === 1, "own site, highlights"); assert.equal(s.decisions, undefined); return impl ? impl() : [{ url: "https://p.example/rules", publishedDate: "2026-11-30T00:00:00Z", highlights: ["Rules: applicants must be EU based."] }]; } });
 { exaCalls = 0; const ev = await gatherEvidence({ name: "Dead", url: "https://dead.example/" }, { exa: exaFake(), fetcher, opKey: "k", today: now });
   assert.equal(ev.dead!.kind, "parked"); assert.equal(exaCalls, 0, "a parked domain costs no Exa call"); }
@@ -106,6 +111,13 @@ let exaCalls = 0; const exaFake = (on = true, impl?: () => Promise<any>): any =>
   assert.equal(ev.pages.length, 1); assert.match(ev.exa_error!, /exa_500/); }
 await assert.rejects(gatherEvidence({ name: "P", url: "https://p.example/" }, { exa: exaFake(true, async () => { throw new BudgetDenied("pool_exhausted"); }), fetcher, opKey: "k", today: now }), /pool_exhausted/);
 { exaCalls = 0; await gatherEvidence({ name: "P", url: "https://p.example/" }, { exa: exaFake(false), fetcher, opKey: "k", today: now }); assert.equal(exaCalls, 0, "flag off: no Exa"); }
+{ // a bot wall nothing passes: Exa's stored copy is used, marked INDEXED, and cannot support a live quote
+  site["https://wall.example/a"] = page("https://wall.example/a", "Just a moment...", { status: 403, blocked: "bot_check" });
+  const ex = { ...exaFake(true, async () => []), contents: async () => [{ url: "https://wall.example/a", title: "Bus safety checks", text: "School trip bus safety checks by the transport ministry. ".repeat(10) }] };
+  const ev = await gatherEvidence({ name: "W", url: "https://wall.example/a" }, { exa: ex, fetcher, opKey: "k", today: now });
+  assert.equal(ev.pages[1].via, "exa"); assert.equal(citeSource("School trip bus safety checks", ev), "indexed");
+  const t = evidenceText(ev, "2026-12-04"); assert.match(t, /nothing could be read live today/); assert.match(t, /INDEXED copy of https:\/\/wall.example\/a/); assert.ok(!/LIVE page 1: https:\/\/wall/.test(t), "a bot wall is not shown as a live page");
+  assert.equal(ruleFit(J({ quote: "School trip bus safety checks", open_quote: "", open_state: "unknown" }), ev, F, now).fit_score, 3); }
 
 // ---------------- Exa never decides alone: fit sweep ----------------
 const FP = (id: string, url: string): FitPlace => ({ id, name: id, url, category: "grant_program", fit_reason: "x", how_to: null, fees: null, deadline_at: null, found_by: "press_scout" });
@@ -124,6 +136,18 @@ site["https://eit.eu/call"] = page("https://eit.eu/call", EIT_TEXT);
   const r = await fitSweep(db, llm, exaFake(), "s1", "Aloya", aloya as any, { fetcher, now });
   assert.equal(r.rated, 1); assert.equal(r.evidence.gated, 1); const u = updates[0].p; assert.equal(u.fit_score, 0); assert.equal(u.readiness, "ineligible"); assert.match(u.critic_note, /^Not eligible/); noDash(u);
   assert.match(prompts[0], /LIVE page 1: https:\/\/eit.eu\/call/);
+}
+{ // a page nothing could read live: not judged on thin evidence, it goes to the old path (never weaker than the old judge)
+  site["https://walled.example/"] = page("https://walled.example/", "Just a moment...", { status: 403, blocked: "bot_check" });
+  const { db, updates } = fakeDb([FP("w1", "https://walled.example/")]); const seen: string[] = [];
+  const llm: any = { configured: true, json: async (req: any) => { seen.push(req.schemaName); return { data: { ratings: [{ id: "w1", keep: true, fit_score: 3, reason: "From the team's note." }] } }; } };
+  const r = await fitSweep(db, llm, exaFake(true, async () => []), "s1", "Aloya", aloya as any, { fetcher, now });
+  assert.equal(r.evidence.unreadable, 1); assert.deepEqual(seen, ["place_fit"]); assert.equal(updates[0].p.fit_score, 3);
+}
+{ // default (EXA_DECISIONS_FIT_MAX unset = 0): the fit sweep stays on the old judge path
+  const { db } = fakeDb([FP("e1", "https://eit.eu/call")]); exaCalls = 0; const seen: string[] = [];
+  const llm: any = { configured: true, json: async (req: any) => { seen.push(req.schemaName); return { data: { ratings: [{ id: "e1", keep: false, fit_score: 1, reason: "Needs a consortium." }] } }; } };
+  await fitSweep(db, llm, { ...exaFake(), decisions: decisionsConfig({}) }, "s1", "Aloya", aloya as any, { fetcher, now }); assert.equal(exaCalls, 0); assert.deepEqual(seen, ["place_fit"]);
 }
 { // flag off: the old path (Exa Contents pages, old prompt), no evidence search
   const { db } = fakeDb([FP("e1", "https://eit.eu/call")]); exaCalls = 0; const seen: string[] = [];

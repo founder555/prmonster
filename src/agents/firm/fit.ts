@@ -1,7 +1,7 @@
 import type { Db } from "../../lib/db";
 import type { Llm } from "../../lib/llm";
 import { hostOfUrl as hostOf, type Exa } from "../../lib/exa";
-import { gatherEvidence, judgeBatch, ruleFit, type PlaceEvidence } from "./evidence";
+import { gatherEvidence, judgeBatch, readLive, ruleFit, type Judged, type PlaceEvidence, type Ruled } from "./evidence";
 import { subjectFacts, type SubjectFacts } from "./gates";
 import type { fetchPage, Renderer } from "./verify";
 import { BudgetDenied } from "../../lib/budget";
@@ -26,11 +26,12 @@ const SCHEMA = { type: "object", additionalProperties: false, required: ["rating
 // and the pages they came from are read live too; the judge (StaRouter) rates from that evidence, cites its quote and lists
 // hard requirements; evidence.ts ruleFit applies the gates and the live-quote rules. No judge answer = unrated, as before.
 export interface FitSubject { name: string; url: string | null; profile: Profile }
-export interface EvidenceFitOpts { renderer?: Renderer | null; fetcher?: typeof fetchPage; facts?: Partial<SubjectFacts>; now?: Date }
+export interface EvidenceFitOpts { renderer?: Renderer | null; fetcher?: typeof fetchPage; facts?: Partial<SubjectFacts>; now?: Date;
+  /** Called once per judged place with its evidence, the judge's answer and the ruled rating (logs, the lab). */ onJudged?: (id: string, ev: PlaceEvidence, j: Judged, r: Ruled) => void }
 
 async function evidenceFits(llm: Llm, exa: Exa, scanId: string, places: FitPlace[], subj: FitSubject, max: number, run: string, o: EvidenceFitOpts) {
   const now = o.now ?? new Date(); const today = now.toISOString().slice(0, 10);
-  const out = new Map<string, FitRating>(); const stat = { asked: 0, read_live: 0, exa_calls: 0, judged: 0, gated: 0, dead: 0, errors: 0 };
+  const out = new Map<string, FitRating>(); const stat = { asked: 0, read_live: 0, unreadable: 0, exa_calls: 0, judged: 0, gated: 0, dead: 0, errors: 0 };
   const todo = places.filter((p) => /^https?:\/\//.test(p.url) && hostOf(p.url)).slice(0, max);
   const evs = new Map<string, PlaceEvidence>(); let stop = false;
   for (let i = 0; i < todo.length && !stop; i += 4) {
@@ -42,6 +43,9 @@ async function evidenceFits(llm: Llm, exa: Exa, scanId: string, places: FitPlace
     }));
   }
   const facts = subjectFacts(subj.profile, o.facts); const js = { name: subj.name, url: subj.url, profile: subj.profile };
+  // A place nothing could read live (bot wall) is not judged here: unreadable is not unfit. It goes back to the old path
+  // (Exa Contents copy + team notes, capped at 3 when no page), so the evidence path is never weaker than the old judge.
+  for (const p of todo) { const ev = evs.get(p.id); if (ev && !ev.dead?.hard && !readLive(ev)) { evs.delete(p.id); stat.unreadable++; } }
   const ready = todo.filter((p) => evs.has(p.id));
   const passes: { alias: "smart" | "balanced" | "json"; size: number }[] = [{ alias: "smart", size: 4 }, { alias: "balanced", size: 2 }, { alias: "json", size: 1 }];
   for (const pass of passes) {
@@ -50,7 +54,7 @@ async function evidenceFits(llm: Llm, exa: Exa, scanId: string, places: FitPlace
       const batch = left.slice(i, i + pass.size);
       try {
         const got = await judgeBatch(llm, pass.alias, js, batch.map((p) => ({ id: p.id, place: p, ev: evs.get(p.id)! })), today);
-        for (const j of got) { const p = batch.find((x) => x.id === j.id)!; const r = ruleFit(j, evs.get(p.id)!, facts, now); stat.judged++;
+        for (const j of got) { const p = batch.find((x) => x.id === j.id)!; const r = ruleFit(j, evs.get(p.id)!, facts, now); stat.judged++; o.onJudged?.(p.id, evs.get(p.id)!, j, r);
           if (r.gates.some((g) => g.status === "fail")) stat.gated++; if (evs.get(p.id)!.dead) stat.dead++;
           out.set(p.id, { id: p.id, keep: r.keep, fit_score: r.fit_score, reason: r.reason.slice(0, 300), basis: r.basis }); }
       } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("fit_judge_failed", pass.alias, String(e).slice(0, 200)); }
@@ -84,7 +88,7 @@ function prompt(subject: string, profile: Profile, batch: FitPlace[], pages: Rec
 export async function fitSweep(db: Db, llm: Llm, exa: Exa | null, scanId: string, subject: string, profile: Profile, opts: { batch?: number; all?: boolean; subjectUrl?: string | null } & EvidenceFitOpts = {}) {
   const places = await db.select<FitPlace>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible${opts.all ? "" : "&fit_score=is.null"}&select=id,name,url,category,fit_reason,how_to,fees,deadline_at,found_by&limit=200`);
   const res = { unrated: places.length, rated: 0, kept: 0, rejected: 0, on_team_notes: 0, failed: [] as string[], pages_read: 0, llm_calls: 0,
-    evidence: { asked: 0, read_live: 0, exa_calls: 0, judged: 0, gated: 0, dead: 0, errors: 0 } };
+    evidence: { asked: 0, read_live: 0, unreadable: 0, exa_calls: 0, judged: 0, gated: 0, dead: 0, errors: 0 } };
   if (!places.length) return res;
   const done = new Map<string, FitRating>(); const viaEvidence = new Set<string>();
   if (exa?.decisions.on && exa.decisions.fitMax > 0) {

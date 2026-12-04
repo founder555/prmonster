@@ -13,11 +13,13 @@ export interface DecisionsConfig { on: boolean; fitMax: number; matchMax: number
 export const DECISIONS_OFF: DecisionsConfig = { on: false, fitMax: 0, matchMax: 0 };
 export interface DecisionsEnv { EXA_DECISIONS?: string; EXA_DECISIONS_FIT_MAX?: string; EXA_DECISIONS_MATCH_MAX?: string }
 /** EXA_DECISIONS: anything but "off" = on. EXA_DECISIONS_FIT_MAX: places per fit sweep read through the evidence path
- * (default 40). EXA_DECISIONS_MATCH_MAX: new matches per match-plan run given an open check (default 20). */
+ * (default 0 = the fit sweep stays on the old judge path: in the 2026-12-04 lab rerun with a stand-in judge the evidence
+ * prompt scored 6 to 7 of 11 against 7 to 8 for the old prompt with the same judge, so it is opt-in until a StaRouter A/B
+ * shows it is at least as good). EXA_DECISIONS_MATCH_MAX: new matches per match-plan run given an open check (default 20). */
 export function decisionsConfig(env: DecisionsEnv | null | undefined): DecisionsConfig {
   const on = String(env?.EXA_DECISIONS ?? "").trim().toLowerCase() !== "off";
   const n = (v: unknown, d: number) => { if (v === undefined || v === null || String(v).trim() === "") return d; const m = Number(v); return Number.isInteger(m) && m >= 0 ? Math.min(m, 200) : d; };
-  return { on, fitMax: n(env?.EXA_DECISIONS_FIT_MAX, 40), matchMax: n(env?.EXA_DECISIONS_MATCH_MAX, 20) };
+  return { on, fitMax: n(env?.EXA_DECISIONS_FIT_MAX, 0), matchMax: n(env?.EXA_DECISIONS_MATCH_MAX, 20) };
 }
 
 /** Host without www, lowercased; "" when not a URL. */

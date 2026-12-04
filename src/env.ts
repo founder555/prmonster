@@ -5,7 +5,7 @@ export interface Env {
   STAROUTER_BASE_URL?: string;
   EXA_API_KEY?: string;
   EXA_DECISIONS?: string;              // Exa as EVIDENCE for the StaRouter judge (live read + dated Exa quotes; Exa never decides): "off" = old paths (default on)
-  EXA_DECISIONS_FIT_MAX?: string;      // places per fit sweep read through the evidence path (default 40; one Exa search each, about $0.011)
+  EXA_DECISIONS_FIT_MAX?: string;      // places per fit sweep read through the evidence path (default 0 = old judge path; opt-in, e.g. "40"; one Exa search each, about $0.011)
   EXA_DECISIONS_MATCH_MAX?: string;    // new matches per match-plan run given an open check (default 20; one Exa search each + one judge call per 4)
   EXA_BASE_URL?: string;               // test override only                // Absent => research desks report "provider not connected".
   INNGEST_EVENT_KEY?: string;

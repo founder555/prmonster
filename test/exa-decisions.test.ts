@@ -7,7 +7,7 @@ import { DECISIONS_OFF, Exa, decisionsConfig, onSite, undash } from "../src/lib/
 // ---- flag: on unless "off"; caps
 assert.equal(decisionsConfig({}).on, true); assert.equal(decisionsConfig(undefined).on, true);
 assert.equal(decisionsConfig({ EXA_DECISIONS: " OFF " }).on, false); assert.equal(decisionsConfig({ EXA_DECISIONS: "true" }).on, true);
-assert.equal(decisionsConfig({}).fitMax, 40); assert.equal(decisionsConfig({ EXA_DECISIONS_FIT_MAX: "0" }).fitMax, 0); assert.equal(decisionsConfig({ EXA_DECISIONS_FIT_MAX: "999" }).fitMax, 200);
+assert.equal(decisionsConfig({}).fitMax, 0, "fit evidence path is opt-in"); assert.equal(decisionsConfig({ EXA_DECISIONS_FIT_MAX: "40" }).fitMax, 40); assert.equal(decisionsConfig({ EXA_DECISIONS_FIT_MAX: "0" }).fitMax, 0); assert.equal(decisionsConfig({ EXA_DECISIONS_FIT_MAX: "999" }).fitMax, 200);
 assert.equal(decisionsConfig({}).matchMax, 20); assert.equal(decisionsConfig({ EXA_DECISIONS_MATCH_MAX: "x" }).matchMax, 20);
 assert.equal(DECISIONS_OFF.on, false);
 for (const gone of ["readNoul", "readChoice", "readScore", "validateDecisions", "quoteFrom"]) assert.equal((exaLib as any)[gone], undefined, `${gone} retired`);

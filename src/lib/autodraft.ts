@@ -107,7 +107,9 @@ export interface OpenDeps { exa: Exa | null; llm?: Llm | null; renderer?: Render
  */
 export async function checkOpen(deps: OpenDeps, subject: DecideSubject, seeds: MatchSeed[], opPrefix: string) {
   const closed = new Map<MatchSeed, { quote: string | null; url: string | null; why: "closed_on_own_page" | "dead_on_live_read" }>(); const stat: OpenChecks = { asked: 0, open: 0, closed: 0, unsettled: 0, dead: 0 };
-  const { exa, llm } = deps; if (!exa?.decisions.on || exa.decisions.matchMax <= 0) return { closed, stat };
+  /** Per place: what the policy concluded and from which kind of evidence (for logs and the lab). */
+  const detail = new Map<MatchSeed, { state: string; source: string | null; quote: string | null }>();
+  const { exa, llm } = deps; if (!exa?.decisions.on || exa.decisions.matchMax <= 0) return { closed, stat, detail };
   const now = deps.now ?? new Date(); const today = now.toISOString().slice(0, 10);
   const todo = seeds.filter((s) => s.opportunity_id && s.url && /^https?:\/\//.test(s.url)).slice(0, exa.decisions.matchMax);
   const evs = new Map<MatchSeed, PlaceEvidence>();
@@ -116,6 +118,7 @@ export async function checkOpen(deps: OpenDeps, subject: DecideSubject, seeds: M
     try { evs.set(s, await gatherEvidence({ name: String(s.name ?? s.url), url: String(s.url), category: s.category }, { exa, renderer: deps.renderer, fetcher: deps.fetcher, opKey: `${opPrefix}:open:${s.opportunity_id}`, today: now })); }
     catch (e) { if (e instanceof BudgetDenied) { stat.stopped = e.reason; break; } }
   }
+  for (const [s, ev] of evs) if (ev.dead) detail.set(s, { state: ev.dead.hard ? "dead" : "unread", source: "live", quote: ev.dead.why });
   for (const [s, ev] of evs) if (ev.dead?.hard) { stat.dead++; closed.set(s, { quote: ev.dead.why, url: ev.pages[0]?.final_url ?? null, why: "dead_on_live_read" }); }
   const ask = [...evs].filter(([, ev]) => !ev.dead); for (const [, ev] of evs) if (ev.dead && !ev.dead.hard) stat.unsettled++; // an outage is not a verdict
   const js: JudgeSubject = { name: subject.name, url: subject.url, profile: { one_line: subject.one_line ?? "", segments: [], topics: [], regions: [], entity_kind: "unknown", ...(deps.profile ?? {}) } };
@@ -126,13 +129,13 @@ export async function checkOpen(deps: OpenDeps, subject: DecideSubject, seeds: M
     catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) break; console.error("open_judge_failed", String(e).slice(0, 160)); }
   }
   for (const [s, ev] of ask) {
-    const j = judged.get(s); if (!j) { stat.unsettled++; continue; }
-    const o = openFrom(j, ev, now);
+    const j = judged.get(s); if (!j) { stat.unsettled++; detail.set(s, { state: "no_judge", source: null, quote: null }); continue; }
+    const o = openFrom(j, ev, now); detail.set(s, { state: o.state, source: o.source, quote: o.quote });
     if (o.state === "closed" && o.source === "live") { stat.closed++; closed.set(s, { quote: o.quote, url: ev.pages.find((p) => o.quote && p.text.includes(o.quote.slice(0, 40)))?.final_url ?? ev.pages[0]?.final_url ?? null, why: "closed_on_own_page" }); }
     else if ((o.state === "open" || o.state === "rolling") && o.source === "live") stat.open++;
     else stat.unsettled++;
   }
-  return { closed, stat };
+  return { closed, stat, detail };
 }
 
 export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<OpenDeps> = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {

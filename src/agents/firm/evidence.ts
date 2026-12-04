@@ -74,6 +74,12 @@ export async function gatherEvidence(place: PlaceRef, deps: EvidenceDeps): Promi
       ev.indexed = indexedDocs(res, host, deps.today); pointed = ev.indexed.map((d) => d.url); if (ev.indexed.length) ev.method.push("exa_evidence");
     } catch (e) { if (e instanceof BudgetDenied && e.reason !== "duplicate_operation_key") throw e; ev.exa_error = String(e).slice(0, 160); }
   }
+  // Nothing readable live (a bot wall the browsers could not pass): Exa's stored copy of the page, marked as INDEXED.
+  if (thin(main) && deps.exa?.decisions.on && /^https?:\/\//.test(place.url)) {
+    try { ev.exa_calls++; const [c] = await deps.exa.contents(`${deps.opKey}:copy`, [place.url]);
+      if (c?.text && c.text.length > main.text.length) { ev.pages.push({ ...main, url: c.url, final_url: c.url, status: null, error: null, title: String(c.title ?? ""), text: c.text.slice(0, 20_000), links: [], via: "exa", shell: false, blocked: null, parked: null }); ev.method.push("exa_copy"); } }
+    catch (e) { if (e instanceof BudgetDenied && e.reason !== "duplicate_operation_key") throw e; }
+  }
   // Pages to read live: the bank's own submit URL, the pages Exa pointed at, then the best route link on the page.
   const seen = new Set([normUrl(main.url), normUrl(main.final_url ?? "")].filter(Boolean));
   const want = [place.submit_url ?? null, ...pointed, ...(main.text ? routeLinks(main, 2) : [])].map((u) => (u ? normUrl(u) : null)).filter((u): u is string => !!u && !seen.has(u) && (u.includes(host) || hostOfUrl(u).endsWith(host)));
@@ -84,20 +90,25 @@ export async function gatherEvidence(place: PlaceRef, deps: EvidenceDeps): Promi
 }
 
 /** Where a quote was found: on a live page (ground truth), only on an indexed copy, or nowhere. Pure. */
+/** True when at least one page was read live today with real text (not a bot wall, not an indexed copy). Pure. */
+export const readLive = (ev: Pick<PlaceEvidence, "pages">) => ev.pages.some((p) => p.via !== "exa" && p.text.length >= 200 && !p.blocked);
+
 export function citeSource(quote: string, ev: Pick<PlaceEvidence, "pages" | "indexed">): QuoteSource {
   if (!quote || normText(quote).length < 8) return null;
   if (quoteOn(quote, ev.pages.filter((p) => p.via !== "exa"))) return "live";
-  const q = normText(quote).replace(/^\.{3}|\.{3}$/g, "").trim();
-  if (ev.pages.some((p) => p.via === "exa" && normText(p.text).includes(q)) || ev.indexed.some((d) => d.highlights.some((h) => normText(h).includes(q)))) return "indexed";
+  const asPages = ev.indexed.map((d) => ({ url: d.url, final_url: d.url, status: 200, error: null, title: "", text: d.highlights.join("\n"), links: [], via: "exa" as const, shell: false, blocked: null, parked: null }));
+  if (quoteOn(quote, [...ev.pages.filter((p) => p.via === "exa"), ...asPages])) return "indexed";
   return null;
 }
-const pageOf = (quote: string, ev: PlaceEvidence) => quoteOn(quote, ev.pages)?.final_url ?? ev.indexed.find((d) => d.highlights.some((h) => normText(h).includes(normText(quote))))?.url ?? null;
+const pageOf = (quote: string, ev: PlaceEvidence) => quoteOn(quote, ev.pages)?.final_url ?? ev.indexed.find((d) => quoteOn(quote, [{ title: "", text: d.highlights.join("\n") } as PageRead]))?.url ?? null;
 
 /** The evidence as the judge reads it: LIVE pages first, then INDEXED copies with their dates. Pure. */
 export function evidenceText(ev: PlaceEvidence, today: string, perPage = 1600): string {
-  const live = ev.pages.filter((p) => p.text).map((p, i) => `--- LIVE page ${i + 1}: ${p.final_url ?? p.url} (read today ${today} via ${p.via}, HTTP ${p.status ?? p.error}${p.blocked ? `, ${p.blocked}` : ""})\nTitle: ${p.title.slice(0, 120)}\n${p.text.slice(0, i === 0 ? perPage : Math.round(perPage * 0.75))}`);
+  const live = ev.pages.filter((p) => p.text && !(p.blocked && p.text.length < 600)).map((p, i) => p.via === "exa"
+    ? `--- INDEXED copy of ${p.final_url ?? p.url} (Exa's stored copy, NOT live, undated: the live page could not be read today)\nTitle: ${p.title.slice(0, 120)}\n${p.text.slice(0, perPage)}`
+    : `--- LIVE page ${i + 1}: ${p.final_url ?? p.url} (read today ${today} via ${p.via}, HTTP ${p.status ?? p.error}${p.blocked ? `, ${p.blocked}` : ""})\nTitle: ${p.title.slice(0, 120)}\n${p.text.slice(0, i === 0 ? perPage : Math.round(perPage * 0.75))}`);
   const idx = ev.indexed.map((d) => `--- INDEXED copy (Exa index, NOT live; ${d.published ? `dated ${d.published}` : "undated"}${d.stale ? ", may be STALE" : ""}): ${d.url}\n${d.highlights.map((h) => `"${h.slice(0, 400)}"`).join("\n")}`);
-  return [...(live.length ? live : ["--- LIVE: nothing could be read live today."]), ...idx].join("\n");
+  return [...(ev.pages.some((p) => p.via !== "exa" && p.text.length >= 200 && !p.blocked) ? [] : ["--- LIVE: nothing could be read live today (bot wall or empty page)."]), ...live, ...idx].join("\n");
 }
 
 // ---------- the judge (StaRouter) ----------
@@ -115,9 +126,10 @@ export const JUDGE_SYSTEM = (today: string) => `You are the Outlet-fit Critic at
 Evidence comes in two kinds. LIVE pages were read today and are the truth about the place now. INDEXED copies come from a search index, carry a date and may be out of date. When they disagree, the LIVE page wins. Never call a way in open or closed from an INDEXED copy when a LIVE page covers it.
 - fit_score: 5 = clearly takes this kind of subject and a LIVE page shows the way in is open now; 4 = good fit; 3 = plausible but unproven; 2 = weak; 1 = poor.
 - keep = false when the subject is not eligible, the way in is closed or past, it is pay-to-play dressed as editorial, or it is listicle padding.
-- requirements: every HARD eligibility rule the place states, each with an exact quote: min_legal_entities (value = the number of separate legal entities an applicant needs, e.g. a consortium of "2"), countries (value = where applicants must be based, e.g. "EU member states"), co_funding (value = the percent the applicant must fund), fee (value = the price to enter or list, "0" if free), min_founders, entity_type (e.g. "registered company", "university"), stage, other. Do not list soft preferences. Empty list if none are stated.
+- requirements: every HARD eligibility rule that limits who may apply or list, each with an exact quote: min_legal_entities (value = the number of separate legal entities an applicant needs, e.g. a consortium of "2"), countries (value = where applicants must be based, e.g. "EU member states"), co_funding (value = the percent the applicant must fund), fee (value = the price to enter or list, "0" if free), min_founders, entity_type (e.g. "registered company", "university"), stage, other. Do not list soft preferences or things that are NOT required. Empty list if none are stated.
 - open_state: open, rolling, closed (the page says closed, or its deadline is before today), no_route (no way in for a subject like this), or unknown. open_quote: the exact words that show it ("" if unknown).
-- quote: the exact words (max 200 characters) your verdict relies on most, copied character for character from the evidence. reason: one plain line naming that evidence (who it takes, region, cost, deadline). No em or en dashes.
+- quote, open_quote and requirement quotes: exact words copied character for character from one passage of the evidence (max 200 characters, no "..." joins).
+- quote: the words your verdict relies on most. reason: one plain line naming that evidence (who it takes, region, cost, deadline). No em or en dashes.
 Never invent facts the evidence does not show. Rate every id given, once.`;
 
 export function judgeMessages(subj: JudgeSubject, items: { id: string; place: PlaceRef & { fit_reason?: string | null; how_to?: string | null; fees?: string | null; deadline_at?: string | null }; ev: PlaceEvidence }[], today: string) {
@@ -173,7 +185,7 @@ export function ruleFit(j: Judged, ev: PlaceEvidence, facts: SubjectFacts, now: 
   if (open.state === "closed" && open.source === "live") keep = false; // a live page says the way in is shut
   else if (open.state === "no_route" && open.source === "live") { score = Math.min(score, 3); notes.push("no way in shown on its live page yet"); }
   // Dropped only because something said "closed" that no live page shows: stale evidence cannot drop a place.
-  else if (!keep && (j.open_state === "closed" || j.open_state === "no_route") && open.source !== "live" && qs !== "live") { keep = true; score = Math.min(score, 3); notes.push("kept: closed was not seen on a live page today"); }
+  else if (!keep && j.fit_score >= 3 && (j.open_state === "closed" || j.open_state === "no_route") && open.source !== "live" && qs !== "live") { keep = true; score = Math.min(score, 3); notes.push("kept: closed was not seen on a live page today"); }
   const unknown = gates.filter((g) => g.status === "unknown" && CAPPING.includes(g.kind));
   if (unknown.length) { score = Math.min(score, 3); notes.push(`check first: ${unknown.map((g) => g.why).join("; ")}`); }
   if (score === 5 && !(open.source === "live" && (open.state === "open" || open.state === "rolling"))) score = 4; // a 5 needs a live page showing the way in open now

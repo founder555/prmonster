@@ -67,7 +67,7 @@ export function checkGates(reqs: Requirement[], f: SubjectFacts, sourceOf: (quot
         g = pct === 0 ? res("pass", "no co-funding") : f.cofund_ok === false ? res("fail", `needs ${pct ?? r.value}% co-funding`) : f.cofund_ok ? res("pass", "co-funding possible") : res("unknown", `needs ${pct !== null ? `${pct}%` : r.value} co-funding`); break; }
       case "fee": { const amt = num(r.value);
         g = !amt ? res("pass", "free") : f.can_pay === false ? res("fail", `costs ${r.value}`) : res("pass", `costs ${r.value}`); break; } // a fee is shown, never a fit cap
-      case "entity_type": g = res("unknown", `open to ${r.value}`); break;
+      case "entity_type": g = /^(none|any|not required|no|n\/a|anyone|open to all)\b/i.test(r.value.trim()) ? res("pass", "no entity type required") : res("unknown", `open to ${r.value}`); break;
       default: g = res("pass", String(r.value).slice(0, 120)); // stage and other: shown in the reason, never gated
     }
     // A fail needs a quote on a page we fetched live today. Indexed only (or not found) = we are careful, not decisive.

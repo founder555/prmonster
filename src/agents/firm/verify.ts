@@ -138,7 +138,14 @@ export function priceHints(text: string) {
 export const normText = (s: string) => s.toLowerCase().replace(/[\u2018\u2019\u201b]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/\s+/g, " ").trim();
 export function quoteOn(quote: string, pages: PageRead[]): PageRead | null {
   const q = normText(quote).replace(/^\.{3}|\.{3}$/g, "").trim(); if (q.length < 8) return null;
-  return pages.find((p) => normText(`${p.title}\n${p.text}`).includes(q)) ?? null;
+  const hit = pages.find((p) => normText(`${p.title}\n${p.text}`).includes(q)); if (hit) return hit;
+  // Exa highlights are markdown ("## Who can apply?"), live pages are plain text: compare without markdown marks too.
+  const bare = (t: string) => t.replace(/[#*_`>|\[\]]+/g, " ").replace(/\s+/g, " ").trim(); const qb = bare(q);
+  if (qb.length >= 8) { const b = pages.find((p) => bare(normText(`${p.title}\n${p.text}`)).includes(qb)); if (b) return b; }
+  // A quote shortened with "..." counts when every part (8+ characters each) is on the same page, in order.
+  const parts = q.split(/\s*\.{3}\s*/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.some((x) => x.length < 8)) return null;
+  return pages.find((p) => { const t = normText(`${p.title}\n${p.text}`); let at = 0; for (const x of parts) { const i = t.indexOf(x, at); if (i < 0) return false; at = i + x.length; } return true; }) ?? null;
 }
 
 /** What the verifier read for one place: the main page, up to two route pages, and how. */
