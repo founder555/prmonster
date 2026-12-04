@@ -83,13 +83,14 @@ let cs = S.sessions.at(-1)!;
 assert.equal(cs.mode, "subscription"); assert.equal(cs.line_items[0].price, proPrice); assert.equal(cs.line_items[0].quantity, "1");
 assert.equal(cs.allow_promotion_codes, "true"); assert.equal(cs.client_reference_id, user.id);
 assert.equal(cs.subscription_data.metadata.user_id, user.id); assert.equal(cs.subscription_data.metadata.plan, "pro");
-assert.equal(cs.success_url, "https://prmonster.stauniverse.tech/brief/9f0e?paid=1"); assert.equal(cs.cancel_url, "https://prmonster.stauniverse.tech/brief/9f0e");
+// success lands in the app handoff with Stripe's {CHECKOUT_SESSION_ID} template (filled by Stripe); cancel goes back to the brief
+assert.equal(cs.success_url, "https://prmonster.stauniverse.tech/app/paid?session_id={CHECKOUT_SESSION_ID}"); assert.equal(cs.cancel_url, "https://prmonster.stauniverse.tech/brief/9f0e");
 assert.equal(cs.automatic_tax, undefined);
 assert.equal(S.customers.length, 1); assert.equal(S.customers[0].metadata.user_id, user.id);
 const cus = S.customers[0].id; assert.equal(cs.customer, cus); assert.equal(store.rows.get(user.id)!.stripe_customer_id, cus);
 r = await createCheckout(stripe, store, { user, plan: "starter", origin: "https://x.test", returnPath: "/account" });
 assert.equal(S.customers.length, 1, "customer reused"); assert.equal(S.sessions.at(-1)!.line_items[0].price, starterPrice);
-assert.equal(S.sessions.at(-1)!.success_url, "https://x.test/account?paid=1");
+assert.equal(S.sessions.at(-1)!.success_url, "https://x.test/app/paid?session_id={CHECKOUT_SESSION_ID}"); assert.equal(S.sessions.at(-1)!.cancel_url, "https://x.test/account");
 // a lost row still finds the customer by metadata (no duplicate customer)
 const store2 = new MemStore();
 await createCheckout(stripe, store2, { user, plan: "starter", origin: "https://x.test", returnPath: "/account" });
