@@ -7,7 +7,7 @@ import { firmModel } from "./kit";
 import { StaRouter } from "../../lib/llm";
 import { undash } from "./copy";
 import { AGENTS } from "./catalog";
-import { applyClaimCheck, CLAIM_SCHEMA, claimCheckPrompt, copyDeskPrompt, DRAFT_SCHEMA, editorRead, guardDraft, isBreak, partsFor, partText, render, salvage, writerPrompt,
+import { applyClaimCheck, itemLine, itemOfPlace, CLAIM_SCHEMA, claimCheckPrompt, copyDeskPrompt, DRAFT_SCHEMA, editorRead, guardDraft, isBreak, partsFor, partText, render, salvage, writerPrompt,
   type ClaimVerdict, type DraftIn, type GuardCtx, type OtherDraft, type PartSpec, type Place, type Problem, type Rendered, type Source } from "./pitch-desk";
 import { firstSentence, sameShape, templatePhrases } from "./copy-style";
 import { normalizeDraft, outletLanguage, type OutletLanguage } from "./pitch-sense";
@@ -84,7 +84,8 @@ export async function planPitches(targets: PlanTarget[], pack: Source[], subject
 }
 
 export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step: any): Promise<WriterResult> {
-  const specs = partsFor(input.place.type, input.place.questions);
+  const item = itemOfPlace(input.place);
+  const specs = partsFor(input.place.type, input.place.questions, item);
   const subjectNames = [input.subject.name, input.subject.lead ?? ""].filter(Boolean);
   const language = outletLanguage(input.place, input.pack);
   const gctx: GuardCtx = { pack: input.pack, place: input.place, subjectNames, specs };
@@ -106,8 +107,8 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
   }
   if (!facts.length) facts = factsFrom(input.pack, subjectNames);
   // v6 sense rules on every check from here (first person, trivia opener, exact name, placeholder questions, language).
-  gctx.sense = { type: input.place.type, name: input.subject.name, lead: input.subject.lead ?? null, angle: plan?.angle ?? null, language };
-  const norm = (d: DraftIn) => normalizeDraft(d, { name: input.subject.name, lead: input.subject.lead ?? null, type: input.place.type });
+  gctx.sense = { type: input.place.type, item, name: input.subject.name, lead: input.subject.lead ?? null, angle: plan?.angle ?? null, language };
+  const norm = (d: DraftIn) => normalizeDraft(d, { name: input.subject.name, lead: input.subject.lead ?? null, type: input.place.type, item });
 
   const submit = createTool({
     name: "submit_draft", description: "Submit the whole draft. Returns 'accepted' or the problems to fix.", parameters: SUBMIT,
@@ -146,7 +147,7 @@ export async function runPitchWriter(input: WriterInput, db: Db, env: Env, step:
   const state = createState<WriterState>({ done: false, styleSent: false, repeatSent: false, repeatsAtAccept: [], sentBack: [], warnings: [], turns: 0, draft: null, problems: [], last: null, capped: null, tokens: { p: 0, c: 0 } });
   const network = createNetwork<WriterState>({ name: "pitch-desk", agents: [agent], defaultModel: firmModel(env, alias), maxIter: PITCH_MAX_TURNS, defaultState: state,
     router: ({ network: n, callCount }) => { n.state.data.turns = callCount; return n.state.data.done || n.state.data.capped || callCount >= PITCH_MAX_TURNS ? undefined : agent; } });
-  const run: any = await network.run(`Draft the ${input.place.type.replace(/_/g, " ")} for ${input.place.name}.`);
+  const run: any = await network.run(`Draft ${itemLine(input.place)} for ${input.place.name}.`);
   const st: WriterState = (run?.state ?? network.state).data;
   try { await step.run("pitch-llm-tokens", () => meter.tokens(st.tokens.p, st.tokens.c)); } catch { /* metering is best effort */ }
   const base = { turns: Math.max(st.turns, infer), llm_calls: planCalls + infer - (st.capped ? 1 : 0), tokens: st.tokens };

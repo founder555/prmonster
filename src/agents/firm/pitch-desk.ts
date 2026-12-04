@@ -3,6 +3,8 @@ import { BANNED_PHRASES, COPY_STYLE, LANGUAGE_RULE, PITCH_CRAFT, PITCH_EXAMPLES,
 import { AGENTS } from "./catalog";
 import { jobFor } from "./pitch-plan";
 import { languageLine, senseProblems, type OutletLanguage, type SenseCtx } from "./pitch-sense";
+import { MISSION } from "../../lib/mission";
+import { ITEM, formatOf, isItemType, itemTypeOf, type ItemType } from "../../lib/item-types";
 
 /**
  * Pitch Desk (2026-11-27). The firm drafts a pitch or submission for one place the brief chose, for the customer to
@@ -16,16 +18,16 @@ import { languageLine, senseProblems, type OutletLanguage, type SenseCtx } from 
 export const PLACE_TYPES = ["directory_listing", "saas_showcase", "journalist_email", "podcast_guest", "program_application"] as const;
 export type PlaceType = (typeof PLACE_TYPES)[number];
 
-/** Place Bank / brief category -> what we draft there. */
+/**
+ * Place Bank / brief category -> the draft format (outreach.place_type). The item type (lib/item-types.ts) names what it is;
+ * the format is the shape the writer fills. Only press outlets, journalists and expert requests are journalist emails
+ * (Pro only); articles, newsletters, communities, talks and unknown channels are email-shaped items of their own.
+ */
 export function placeType(channel: string | null | undefined): PlaceType {
-  switch (String(channel ?? "")) {
-    case "listing_directory": case "review_platform": case "marketplace": case "backlink_resource": case "research_deposit": return "directory_listing";
-    case "launch_showcase": case "gallery_exhibition": return "saas_showcase";
-    case "podcast": case "speaking_event": return "podcast_guest";
-    case "grant_program": case "award": return "program_application";
-    default: return "journalist_email"; // press_outlet, journalist, newsletter, contributed_article, community
-  }
+  return formatOf(itemTypeOf(channel));
 }
+/** What the item is, for a place: its stored item_type, else from its channel. */
+export const itemOfPlace = (p: { item_type?: unknown; channel_type?: string | null }): ItemType => (isItemType(p.item_type) ? p.item_type : itemTypeOf(p.channel_type));
 export const CHANNEL: Record<PlaceType, string> = { directory_listing: "web_form", saas_showcase: "web_form", journalist_email: "email", podcast_guest: "email", program_application: "web_form" };
 
 export interface PartSpec { key: string; label: string; maxWords: number; minWords?: number; required: boolean; kind: "subject" | "short" | "body" }
@@ -44,8 +46,20 @@ export const DEFAULT_AWARD_QUESTIONS = [
   "Who is on the team?",
   "Why does this recognition matter to you now?",
 ];
+/** Email-shaped items that are not journalist emails or podcast requests: their own subject and body labels and length ceilings. */
+const ITEM_PARTS: Partial<Record<ItemType, [string, number, string, number]>> = {
+  talk_proposal: ["Talk title", 12, "Talk proposal", 200], article: ["Working title", 12, "Article proposal", 200],
+  newsletter_feature: ["Subject line", 10, "Feature request", 150], community_post: ["Post title", 12, "Post", 220],
+  review_request: ["Subject line", 10, "Review request", 150], release: ["Headline", 12, "Release", 400], data_story: ["Headline", 12, "Data story", 350],
+  rapid_reaction: ["Subject line", 10, "Reaction", 200], wire_piece: ["Headline", 12, "Article", 600], editor_email: ["Subject line", 10, "Email", 150],
+};
 /** The parts a draft must have for each place type. Program applications answer the place's own questions when the brief has them. */
-export function partsFor(type: PlaceType, questions?: string[]): PartSpec[] {
+export function partsFor(type: PlaceType, questions?: string[], item?: ItemType): PartSpec[] {
+  const ip = item && type === "podcast_guest" ? ITEM_PARTS[item] : undefined;
+  if (ip) return [
+    { key: "subject_line", label: ip[0], maxWords: ip[1], required: true, kind: "subject" },
+    { key: "body", label: ip[2], maxWords: ip[3], required: true, kind: "body" },
+  ];
   switch (type) {
     case "directory_listing": return [
       { key: "name", label: "Name", maxWords: 6, required: true, kind: "short" },
@@ -79,8 +93,32 @@ export const TYPE_BRIEF: Record<PlaceType, string> = {
   saas_showcase: "A product showcase or launch post. The maker's comment is first person from the founder (I or we), never the founder's full name.",
   journalist_email: "A short email to a reporter or news desk, first person from the founder (I or we). The sender never names themselves in full or talks about themselves in the third person; the sign-off is the first name only. Never promise attachments the sources do not show.",
   podcast_guest: "A guest request to a podcast or event host, first person from the founder (I or we), built only on topics the sources support. The sender never names themselves in full or talks about themselves in the third person; the sign-off is the first name only.",
-  program_application: "Answers to an application form. First person plural ('we') for a company, first person ('I') for a person. When the sources do not answer a question, the answer is one [placeholder] that is a plain question to the customer, e.g. [What would the program let you do that you cannot do now?].",
+  program_application: "Answers to an application or award entry form. First person plural ('we') for a company, first person ('I') for a person. When the sources do not answer a question, the answer is one [placeholder] that is a plain question to the customer, e.g. [What would the program let you do that you cannot do now?].",
 };
+
+/** What to write for item types that share a format with another (lib/item-types.ts); the format's brief covers the rest. */
+export const ITEM_BRIEF: Partial<Record<ItemType, string>> = {
+  talk_proposal: "A talk proposal to an event's organisers or call for speakers, first person from the founder (I or we). The subject line is the talk's working title. The body says what the audience will take away in two or three plain points, why the speaker can give this talk, and one clear ask. Only topics the sources support. The sign-off is the first name only.",
+  article: "A proposal to the editor of an outlet that takes contributed articles or guest posts, first person from the author (I or we). The subject line is the article's working title. The body gives the article's argument in two or three sentences, why it suits this outlet's readers, what the author knows first hand (from the sources only), and offers to write it to their guidelines. It proposes the article; it is not the article. The sign-off is the first name only.",
+  newsletter_feature: "A short note to a newsletter's editor suggesting the customer for a feature, a mention or a reader offer, first person (I or we). The subject line is the item as the newsletter would title it. The body says what their readers get, in a few lines, and makes one easy ask. The sign-off is the first name only.",
+  community_post: "A post for an online community, written as a member sharing something useful, never an ad, first person (I or we). The subject line is the post title. The body leads with what is useful to members (a lesson, a resource, a question), names the product once, and follows the community's rules in our notes. No greeting and no sign-off.",
+  review_request: "A short request to a creator or reviewer to try the product and review it honestly, first person (I or we): what it is, why it suits their audience, what they get to try. Never offer payment or anything in return for a positive review. The sign-off is the first name only.",
+  release: "A news release in the third person. The subject line is the headline (the news, subject plus verb). The body opens with the news in one sentence, then the facts that prove it, then one short line on who the customer is. Only facts and quotes the sources give. No greeting and no sign-off.",
+  data_story: "A data story in the third person. The subject line states the finding as a headline. The body gives the finding, how the data was gathered (from the sources only) and why it matters to readers. Never a number the sources do not give. No greeting and no sign-off.",
+  rapid_reaction: "A short reaction to news, first person from the founder (I or we): what happened in one line, then the customer's view and what it means for readers, from the sources only. The sign-off is the first name only.",
+  wire_piece: "An Expert Wire article in the third person that outlets may republish for free. The subject line is the headline. The body is a useful, self-contained piece built on the customer's first-hand knowledge from the sources, with at most one line on who wrote it. No greeting and no sign-off.",
+  profile_fix: "Updated text for a profile or directory page the customer already has: name, tagline and descriptions brought up to standard, third person, only facts from the sources.",
+  editor_email: "A short email to the editor or the person who runs this place, first person from the founder (I or we): what the customer offers their readers or members, why it fits, and one clear ask. The sign-off is the first name only.",
+};
+/** How the other side writes, for item types without a format of their own. */
+const ITEM_CRAFT = "Write the way this place's own best pieces read for its readers: specific, plain and useful, the point first, one idea per sentence, nothing a reader could not check in the sources.";
+/** Items that read as a letter (greeting and first-name sign-off). Posts, releases, data stories and Wire pieces do not. */
+const LETTER: ReadonlySet<ItemType> = new Set<ItemType>(["journalist_email", "podcast_guest", "talk_proposal", "article", "newsletter_feature", "review_request", "rapid_reaction", "editor_email"]);
+const OWN_BRIEF = new Set<ItemType>(["listing", "showcase", "application", "award_entry", "podcast_guest", "journalist_email"]);
+export const briefFor = (p: Pick<Place, "type" | "item_type" | "channel_type">) => { const it = itemOfPlace(p); return (!OWN_BRIEF.has(it) && ITEM_BRIEF[it]) || TYPE_BRIEF[p.type]; };
+export const craftFor = (p: Pick<Place, "type" | "item_type" | "channel_type">) => { const it = itemOfPlace(p); return OWN_BRIEF.has(it) || it === "profile_fix" ? PITCH_CRAFT[p.type] : ITEM_CRAFT; };
+/** "a directory listing", "an article proposal": what the draft is, in a sentence. */
+export const itemLine = (p: Pick<Place, "type" | "item_type" | "channel_type">) => ITEM[itemOfPlace(p)].line;
 
 /** One thing the writer may say: an approved voice line, a cited brief finding, or a fact from the customer's own file. */
 export interface Source { ref: string; id: string; kind: "voice_line" | "evidence" | "self_supplied"; text: string; quote: string; url: string | null; label: string }
@@ -115,7 +153,7 @@ export function sourcePack(content: any, voice: VoiceLine[]): Source[] {
 }
 const hostOf = (u: string | null | undefined) => { try { return new URL(String(u)).hostname.replace(/^www\./, ""); } catch { return null; } };
 
-export interface Place { name: string; url: string | null; channel_type: string; type: PlaceType; fit_reason?: string; access?: string; missing_proof?: string; questions?: string[] }
+export interface Place { name: string; url: string | null; channel_type: string; type: PlaceType; item_type?: ItemType; fit_reason?: string; access?: string; missing_proof?: string; questions?: string[] }
 /** The place the customer chose, looked up in the brief (destinations, then team places); never a place the brief does not name. */
 export function placeFromBrief(content: any, pick: { index?: number; url?: string; category?: string }): Place | null {
   const dests: any[] = content?.strategy?.destinations ?? [];
@@ -129,7 +167,7 @@ export function placeFromBrief(content: any, pick: { index?: number; url?: strin
     if (d && !d.channel_type) d = { ...d, channel_type: d.category, fit_reason: d.why, access: [d.how_to, d.cost ? `Cost: ${d.cost}` : ""].filter(Boolean).join(" ") || undefined }; }
   if (!d?.name) return null;
   const channel = d.channel_type ?? d.category ?? "press_outlet";
-  return { name: String(d.name), url: d.url ?? null, channel_type: channel, type: placeType(channel), fit_reason: d.fit_reason ?? undefined, access: d.access ?? undefined, missing_proof: d.missing_proof ?? undefined,
+  return { name: String(d.name), url: d.url ?? null, channel_type: channel, type: placeType(channel), item_type: itemTypeOf(channel), fit_reason: d.fit_reason ?? undefined, access: d.access ?? undefined, missing_proof: d.missing_proof ?? undefined,
     questions: Array.isArray(d.questions) ? d.questions.map(String).slice(0, 8) : channel === "award" ? DEFAULT_AWARD_QUESTIONS : undefined };
 }
 const norm = (u: unknown) => String(u ?? "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
@@ -345,10 +383,13 @@ export const SENSE_RULES = `SENSE CHECK (every sentence must pass; examples are 
 export function writerPrompt(place: Place, subject: { name: string; lead?: string | null; voice: "we" | "I" }, pack: Source[], specs: PartSpec[], today: string, others: OtherDraft[] = [], plan = "", language: OutletLanguage | null = null) {
   const parts = specs.map((s) => `- ${s.key}: ${s.label} (up to ${s.maxWords} words; a ceiling, not a target)`).join("\n");
   const lines = pack.map((s) => `${s.ref} [${s.kind === "voice_line" ? "approved voice line" : s.kind === "self_supplied" ? "customer's own file" : "public evidence"}${s.url ? `, ${s.url}` : ""}]: ${s.text.replace(/\s+/g, " ").slice(0, 500)}`).join("\n");
-  return `You are the Pitch Desk at PRmonster, a PR firm. You draft text the customer will read and approve before anything is sent. You never send anything.
+  const letter = LETTER.has(itemOfPlace(place));
+  return `${MISSION}
+
+You are the Writer on the customer's PR team at PRmonster. You draft ${itemLine(place)} the customer will read and approve before anything is sent. You never send anything.
 ${today}
-WHAT TO WRITE: ${TYPE_BRIEF[place.type]}
-HOW THE OTHER SIDE WRITES: ${PITCH_CRAFT[place.type]}
+WHAT TO WRITE: ${briefFor(place)}
+HOW THE OTHER SIDE WRITES: ${craftFor(place)}
 TONE: the approved voice lines (V refs) are how the customer sounds. Match their rhythm and plainness.
 ${PITCH_EXAMPLES}
 PLACE: ${place.name}${place.url ? ` (${place.url})` : ""}
@@ -373,7 +414,7 @@ HOW TO BUILD EACH PART: a list of segments, each a sentence or a short phrase.
 - The listing name is "${subject.name}" exactly; never shorten or change it.
 - Pick the hook for THIS place's readers (WHY IT FITS says who they are and what they cover): the fact from the sources that matters most to them goes first, even when it is not the company's own headline.
 - Keep a source's plans as plans, in plain words ("wants to", "is building", "next"), never copied word for word when the copy reads stiff.
-- For an email: start the body with a connective greeting segment and end with a connective sign-off with ${subject.lead ? `the first name only ("${subject.lead.split(/\s+/)[0]}")` : "the sender's first name"}. The sender writes as I or we: never their full name, never about themselves in the third person. Name ${subject.name} at least once. Use a segment with text "\\n" between paragraphs.
+- ${letter ? "For an email" : "Only if this were an email (it is not: no greeting and no sign-off here)"}: start the body with a connective greeting segment and end with a connective sign-off with ${subject.lead ? `the first name only ("${subject.lead.split(/\s+/)[0]}")` : "the sender's first name"}. The sender writes as I or we: never their full name, never about themselves in the third person. Name ${subject.name} at least once. Use a segment with text "\\n" between paragraphs.
 
 SOURCES (the only facts you may use):
 ${lines}
@@ -393,8 +434,10 @@ const packLines = (pack: Source[]) => pack.map((s) => `${s.ref}: ${s.text.replac
 export function copyDeskPrompt(place: Place, subject: { name: string; lead?: string | null }, d: DraftIn, specs: PartSpec[], pack: Source[], others: OtherDraft[] = [], plan = "", language: OutletLanguage | null = null) {
   const a = AGENTS.copy_desk;
   const parts = specs.map((s) => `- ${s.key}: ${s.label} (up to ${s.maxWords} words; a ceiling, not a target)`).join("\n");
-  const system = `You are the ${a.title} at PRmonster. ${a.mission}
-Here you edit a ${place.type.replace(/_/g, " ")} for ${place.name} before the customer (${subject.name}${subject.lead ? `, ${subject.lead}` : ""}) approves it. Make it read like the best copy the person on the other side sees: a reader should want to keep going after the first line. Open with what the reader gets or what is new (in a long description: what the product does for its users), never with a definition of the company and never with a minor or future detail. Cut any fact that is said twice.
+  const system = `${MISSION}
+
+You are the ${a.title} at PRmonster. ${a.mission}
+Here you edit ${itemLine(place)} for ${place.name} before the customer (${subject.name}${subject.lead ? `, ${subject.lead}` : ""}) approves it. Make it read like the best copy the person on the other side sees: a reader should want to keep going after the first line. Open with what the reader gets or what is new (in a long description: what the product does for its users), never with a definition of the company and never with a minor or future detail. Cut any fact that is said twice.
 WHO IS ON THE OTHER SIDE: ${place.name}${place.url ? ` (${place.url})` : ""}. Why it fits (our research): ${place.fit_reason ?? "not stated"}. How it takes submissions: ${place.access ?? "not stated"}.
 READ IT AS THEIR EDITOR, THEN FIX WHAT FAILS:
 1. Hook: would they read past the first line (the subject line for an email)? It must carry the news or the benefit for THEIR readers, not the company's name and a definition.
@@ -407,8 +450,9 @@ ${plan ? `${plan}\nKeep the plan's angle and each part's job; never move a fact 
 ${TEMPLATE_LINE}
 ${LANGUAGE_RULE}
 ${languageLine(language)}
-In emails and maker comments the sender writes as I or we, never names themselves in full, and signs off with the first name only. The listing name is "${subject.name}" exactly.
-${PITCH_CRAFT[place.type]}
+In letters and maker comments the sender writes as I or we, never names themselves in full, and signs off with the first name only. The listing name is "${subject.name}" exactly.
+${briefFor(place)}
+${craftFor(place)}
 ${othersBlock(others)}
 
 ${PITCH_EXAMPLES}
@@ -439,7 +483,9 @@ export function claimCheckPrompt(d: DraftIn, pack: Source[], place: Place, ctx: 
   // Placeholders are listed too (v6): only to judge whether a real line in the same part already fills their slot.
   const items = d.parts.flatMap((p) => p.segments.map((s, i) => ({ s, i, key: p.key })).filter(({ s }) => !isBreak(s)).map(({ s, i, key }) => ({
     part: key, field: spec(key)?.label ?? key, job: jobFor(key), seg: i, kind: s.kind, text: s.text, cited: s.kind === "claim" ? s.sources.map((r) => ({ ref: r, quote: byRef.get(r)?.text.replace(/\s+/g, " ").slice(0, 500) ?? "(no such source)" })) : [] })));
-  const system = `You are the fact-checker at a PR firm. For each sentence of a draft (a ${place.type.replace(/_/g, " ")} to ${place.name}) decide if what it SAYS is supported.
+  const system = `${MISSION}
+
+You are the fact-checker on the customer's PR team. For each sentence of a draft (${itemLine(place)} for ${place.name}) decide if what it SAYS is supported.
 - A claim is supported when its cited quotes support its meaning. Paraphrase, shorter wording and plain restatement are fine. Ordinary inference is fine ("is live at example.com" supports "you can try it today in the browser").
 - A claim is unsupported when it adds anything the quotes do not say: a new fact, a "first" or "only", an outcome, a scale ("thousands", "popular", "growing"), a problem or audience the quotes never name, a promise, a motive, or a time ("this week", "now launching") the quotes do not give, or a dropped hedge (the quote says "starts with", "on the way" or "beta" and the sentence states it as done).
 - Keep the tense and the hedges of the quotes. What a quote states as a plan, a roadmap, an aspiration or a future ("starts with", "will", "plans to", "aims to", "on the way", "coming", "building toward") stays that in the sentence. A list the quote gives as where the product "starts" or what it aims at is not proof each item is live today (example, a made-up bakery: "It starts with one oven for every street, bakery and cafe" does not support "Order from every cafe in the app"). The fix keeps the hedge in plain, natural words ("wants an oven on every street", "is building toward every street, bakery and cafe"); it does not paste the quote's wording when that reads stiff, and it does not repeat a fact the draft already states.

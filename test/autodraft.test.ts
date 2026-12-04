@@ -143,7 +143,7 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     assert.equal(d4.skipped, "cap_reached", "month cap holds");
   }
   // default (no AUTODRAFT_SUBMISSION_ROUTE): listings are drafted by the Pitch Desk so Review shows them; a community place
-  // drafted as an editor email is Pro only
+  // is a community post (Starter)
   { const { db } = world("starter"); bigBrief.firm.places.team.push({ id: id(9), name: "Forum", url: "https://forum.example", category: "community" });
     await runMatchPlan(db, SID);
     const d: any = await runDispatch(db, async () => null, { ...ENV, AUTODRAFT_SUBMISSION_ROUTE: undefined }, SID, NOW);
@@ -151,8 +151,9 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     bigBrief.firm.places.team.pop(); }
   { const { db } = world("starter"); (db.T.briefs[0].content as any) = { strategy: {}, firm: { places: { team: [{ id: id(9), name: "Forum", url: "https://forum.example", category: "community" }], bank: [] } } };
     await runMatchPlan(db, SID); const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
-    assert.equal(d.started.length, 0); assert.ok(d.skipped.some((x: any) => x.why === "journalist_pro_only"), "editor email for a community place: Pro only");
-    assert.equal(db.T.outreach.length, 0); }
+    // 2026-12-05 (Sam, vision fix 3): only real journalist emails are Pro only; a community post stays on Starter.
+    assert.equal(d.started.length, 1, "community post: drafted on Starter"); assert.ok(!d.skipped.some((x: any) => x.why === "journalist_pro_only"));
+    assert.equal(db.T.outreach[0].place_type, "podcast_guest", "email-shaped format, not journalist_email"); assert.equal(db.T.outreach[0].place.item_type, "community_post"); }
   // Pro: 5 a day, journalists allowed (last)
   { const { db, send } = world("pro"); await runMatchPlan(db, SID);
     const d: any = await runDispatch(db, send, ENV, SID, NOW);

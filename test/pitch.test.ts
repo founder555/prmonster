@@ -41,6 +41,18 @@ assert.equal(placeType("press_outlet"), "journalist_email");
 assert.equal(placeType("journalist"), "journalist_email");
 assert.equal(placeType("podcast"), "podcast_guest");
 assert.equal(placeType("grant_program"), "program_application");
+// 2026-12-05 vision fix 3: articles, newsletters, communities and unknown channels are not journalist emails (Starter keeps them).
+for (const c of ["contributed_article", "newsletter", "community", "speaking_event", "creator_review_call", "paid_release", "something_new"]) assert.equal(placeType(c), "podcast_guest", c);
+assert.equal(placeType("expert_request"), "journalist_email"); assert.equal(placeType("award"), "program_application");
+assert.deepEqual(partsFor("podcast_guest", undefined, "article").map((p) => p.label), ["Working title", "Article proposal"]);
+assert.deepEqual(partsFor("podcast_guest", undefined, "podcast_guest").map((p) => p.label), ["Subject line", "Guest request"]);
+{ const art = placeFromBrief({ strategy: { destinations: [{ name: "Trade Weekly", url: "https://tw.example", channel_type: "contributed_article" }] } }, { index: 0 })!;
+  assert.equal(art.type, "podcast_guest"); assert.equal(art.item_type, "article");
+  const wp = writerPrompt(art, { name: "Crumb", voice: "we" }, [], partsFor(art.type, undefined, art.item_type), "Today is x.");
+  assert.match(wp, /^WHO WE ARE: PRmonster is a PR firm that runs on its own/); assert.match(wp, /You draft an article proposal the customer/);
+  assert.match(wp, /It proposes the article; it is not the article/); assert.doesNotMatch(wp, /Pitch Desk/);
+  const comm = placeFromBrief({ strategy: { destinations: [{ name: "Forum", url: "https://f.example", channel_type: "community" }] } }, { index: 0 })!;
+  assert.match(writerPrompt(comm, { name: "Crumb", voice: "we" }, [], partsFor(comm.type, undefined, comm.item_type), "x"), /no greeting and no sign-off here/); }
 assert.deepEqual(partsFor("journalist_email").map((p) => p.key), ["subject_line", "body"]);
 assert.deepEqual(partsFor("program_application", ["A?", "B?"]).map((p) => p.label), ["A?", "B?"]);
 assert.equal(partsFor("program_application").length, 5, "default program questions");

@@ -1,6 +1,8 @@
 import { distance } from "fastest-levenshtein";
 import type { PartSpec, Place, PlaceType, Source } from "./pitch-desk";
 import { angleIsHistory, isTrivia, placeholderQuestion } from "./pitch-sense";
+import { MISSION } from "../../lib/mission";
+import { ITEM, isItemType, itemTypeOf } from "../../lib/item-types";
 
 /**
  * Pitch Desk angle planner and repetition check (2026-11-27, after Sam's read of v4: "Most are just repetitions that
@@ -173,11 +175,13 @@ export interface PlanTarget { place: Place; specs: PartSpec[] }
 export interface PriorAngle { place: string; angle: string; lead: string | null }
 /** One planner call for one or several places of one customer. Made-up examples only; the facts come from the pack. */
 export function planPrompt(targets: PlanTarget[], facts: Fact[], subject: { name: string; lead?: string | null }, prior: PriorAngle[] = []) {
-  const placeLines = targets.map((t, i) => `${i + 1}. ${t.place.name} (${t.place.type.replace(/_/g, " ")})${t.place.url ? ` ${t.place.url}` : ""}
+  const placeLines = targets.map((t, i) => `${i + 1}. ${t.place.name} (${ITEM[isItemType(t.place.item_type) ? t.place.item_type : itemTypeOf(t.place.channel_type)].line})${t.place.url ? ` ${t.place.url}` : ""}
    Who reads it / why it fits (our research): ${t.place.fit_reason ?? "not stated"}
    How it takes submissions: ${t.place.access ?? "not stated"}${t.place.missing_proof ? `\n   Note: ${t.place.missing_proof}` : ""}
    Parts: ${t.specs.map((s) => `${s.key} (${s.label}; job: ${jobFor(s.key)})`).join("; ")}`).join("\n");
-  const system = `You are the planning editor at PRmonster, a PR firm. Before anyone writes, you decide for each place below the ONE angle that suits that place's readers, and which facts go in which part. Writers then use only the facts you give each part.
+  const system = `${MISSION}
+
+You are the planning editor on the customer's PR team. Before anyone writes, you decide for each place below the ONE angle that suits that place's readers, and which facts go in which part. Writers then use only the facts you give each part.
 RULES
 - One angle per place: one sentence naming the story or benefit THIS place's readers care about (from "who reads it"), and "readers": who they are, in a few words. The angle comes from the facts; never invent an audience need, a problem, a result or a number the facts do not state.
 - lead_fact: the one fact id that opens the draft (the body's first fact; a subject line may preview it). Across the places below${prior.length ? " and the drafts already written" : ""}, use a different angle and, when the facts allow it, a different lead fact for each place.

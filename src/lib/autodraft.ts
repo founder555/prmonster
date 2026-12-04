@@ -269,8 +269,8 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
       const url = urlOf(m); const cat = m.destination_id ? dests.get(m.destination_id)?.category : undefined;
       place = placeFromBrief(live.brief.content, { url: url ? String(url) : undefined, category: cat ?? undefined });
       if (!place) { await db.update("matches", `id=eq.${m.id}`, { state: "blocked", blocked_reason: "place_not_in_brief" }); skipped.push({ id: m.id, why: "place_not_in_brief" }); continue; }
-      // Some "other" routes (community, newsletter, contributed article) are drafted as an email to an editor, which the
-      // plan gate treats as journalist pitching: Pro only, so never start one the DB would refuse at save time.
+      // Only a real journalist email (press outlet, journalist, expert request) is Pro only: the plan gate refuses it at save
+      // time, so never start one. Articles, newsletters and community posts are their own items and stay on Starter.
       if (place.type === "journalist_email" && !journalists) { await db.update("matches", `id=eq.${m.id}`, { state: "proposed", blocked_reason: "journalist_pro_only" }).catch(() => []);
         skipped.push({ id: m.id, why: "journalist_pro_only" }); continue; }
     }

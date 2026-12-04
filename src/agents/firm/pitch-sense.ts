@@ -1,6 +1,7 @@
 import { franc } from "franc-min";
 import { getDomain } from "tldts";
 import type { PlaceType } from "./pitch-desk";
+import { ITEM, type ItemType } from "../../lib/item-types";
 
 /**
  * Pitch Desk sense rules (2026-11-28, v6, after the v5 read: 7 of 10 drafts fell short on sense, not on repeats).
@@ -17,7 +18,8 @@ import type { PlaceType } from "./pitch-desk";
  */
 
 /** Parts written in the sender's own voice. */
-export function firstPersonParts(type: PlaceType): string[] {
+export function firstPersonParts(type: PlaceType, item?: ItemType): string[] {
+  if (item && ITEM[item].third) return [];
   return type === "journalist_email" || type === "podcast_guest" ? ["body"] : type === "saas_showcase" ? ["maker_comment"] : [];
 }
 /** The part whose first line is the opening hook, per place type (subject lines are headlines and judged with the body). */
@@ -36,9 +38,9 @@ const SIGN_OFF = /^(best|thanks|thank you|regards|kind regards|warm regards|chee
  * Deterministic fixes before any check: the Name field is the customer's listing name exactly; a sign-off that carries the
  * sender's full name keeps the first name only ("Thanks, Samuel Adu-Berekorang" -> "Thanks, Samuel").
  */
-export function normalizeDraft<D extends { parts: { key: string; segments: { text: string; kind: string; sources: string[] }[] }[] }>(d: D, o: { name: string; lead?: string | null; type: PlaceType }): D {
+export function normalizeDraft<D extends { parts: { key: string; segments: { text: string; kind: string; sources: string[] }[] }[] }>(d: D, o: { name: string; lead?: string | null; type: PlaceType; item?: ItemType }): D {
   const lead = String(o.lead ?? "").trim(); const first = firstName(lead);
-  const fp = new Set(firstPersonParts(o.type));
+  const fp = new Set(firstPersonParts(o.type, o.item));
   return { ...d, parts: d.parts.map((p) => {
     if (p.key === "name") return { ...p, segments: [{ text: o.name, kind: "connective", sources: [] }] };
     if (!fp.has(p.key) || !lead || lead.split(/\s+/).length < 2) return p;
@@ -96,7 +98,7 @@ export function languageLine(lang: OutletLanguage | null): string {
 }
 
 // ---------------- the deterministic sense checks ----------------
-export interface SenseCtx { type: PlaceType; name: string; lead?: string | null; angle?: string | null; language?: OutletLanguage | null }
+export interface SenseCtx { type: PlaceType; item?: ItemType; name: string; lead?: string | null; angle?: string | null; language?: OutletLanguage | null }
 export interface SenseProblem { part: string; seg: number; reason: string; hard: boolean }
 type SegLike = { text: string; kind: string };
 const isBreak = (s: SegLike) => /^\s*(\\n|\n)+\s*$/.test(String(s.text ?? ""));
@@ -110,7 +112,7 @@ export function senseProblems(d: { parts: { key: string; segments: SegLike[] }[]
   const nm = parts.get("name");
   if (nm) { const t = nm.segments.map((s) => s.text).join(" ").trim(); if (t !== c.name) out.push({ part: "name", seg: 0, reason: `the Name field must be "${c.name}" exactly, as the listing name`, hard: true }); }
   // 1. First person in the sender's own parts.
-  for (const key of firstPersonParts(c.type)) {
+  for (const key of firstPersonParts(c.type, c.item)) {
     const p = parts.get(key); if (!p || !lead) continue;
     p.segments.forEach((s, i) => {
       if (isBreak(s) || s.kind === "placeholder") return;
