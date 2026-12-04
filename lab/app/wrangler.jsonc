@@ -1,0 +1,12 @@
+// LAB ONLY: the real app on prmonster-lab as a preview version (never deployed over the lab's concept pages).
+// Upload: npx wrangler versions upload --config lab/app/wrangler.jsonc --preview-alias app   (needs lab/app/fixture.json:
+// python3 tools/lab-app/snapshot.py <user> <subject>). No secrets, no bindings to production; see lab/app/worker.ts.
+{
+  "name": "prmonster-lab",
+  "main": "worker.ts",
+  "workers_dev": true,
+  "preview_urls": true,
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "ratelimits": [{ "name": "SCAN_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }]
+}
