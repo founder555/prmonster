@@ -1,5 +1,6 @@
 import type { Desk, DeskOutput, IdentityDraft, EvidenceDraft, IdentityCandidate } from "../desk";
 import { hostOf, originOf, passageSupported } from "./common";
+import { identityDecisions, identityFromDecisions } from "../firm/decide";
 
 /**
  * Identity/presence researcher: owned site + genuine linked profiles. A name match alone is never enough.
@@ -57,7 +58,19 @@ export const identityDesk: Desk = {
       }
       ownText = anchorPages.map((p) => p.text.slice(0, Math.floor(6000 / Math.max(1, anchorPages.length)))).join("\n\n"); ownTitle = anchorPages[0]?.title ?? null;
     }
-    const hits = confirmed && s.inputKind !== "url" ? [] : await t.search({ query: s.inputKind === "url" ? `${s.host}` : `${s.input}`, numResults: 8, type: "auto", highlights: true });
+    // Name scans: the same search also asks Exa Decisions whether its results are one entity or several (entity
+    // consistency). Settled (p >= threshold) it decides the identity stop; unsettled, refused or failed, the identity
+    // model's `ambiguous` and the same-name-domains rule decide, as before.
+    const ask = !confirmed && s.inputKind !== "url" && !!t.decisions;
+    let oneEntity: boolean | null = null;
+    let hits: Awaited<ReturnType<typeof t.search>> = [];
+    if (!(confirmed && s.inputKind !== "url")) {
+      const q = { query: s.inputKind === "url" ? `${s.host}` : `${s.input}`, numResults: 8, type: "auto" as const, highlights: true };
+      if (ask) {
+        try { const d = await t.searchDecide(q, identityDecisions(s.input, s.fileContext)); hits = d.results; oneEntity = identityFromDecisions(d, t.decisions!.threshold); }
+        catch (e) { if (String(e).includes("desk_call_limit")) throw e; console.error("identity_decisions_failed", String(e).slice(0, 160)); hits = await t.search(q); }
+      } else hits = await t.search(q);
+    }
     const sameNameDomains = new Set<string>();
     for (const h of hits) {
       const d = hostOf(h.url);
@@ -84,12 +97,13 @@ export const identityDesk: Desk = {
           themes.push(th.theme);
           evidence.push({ kind: "fact", claim: `Works on: ${th.theme}`, passage: th.passage, url: page.url, title: page.title, originClass: s.inputKind === "url" ? "owned" : originOf(page.url, s), entityMatch: "matched", verification: "supported", retrievedVia: "exa.contents" });
         }
-        if (r.data.ambiguous && !confirmed) gaps.push(`Identity ambiguous: ${r.data.reason}`);
+        if (!confirmed && (oneEntity === null ? r.data.ambiguous : !oneEntity)) gaps.push(`Identity ambiguous: ${oneEntity === null ? r.data.reason : "the results that use this name are about more than one entity."}`);
         candidates.push(...describedCandidates(r.data.results ?? [], hits));
       } catch { gaps.push("Reasoning step unavailable; identity based on links only."); }
     } else if (!t.reasoning) gaps.push("Reasoning (StaRouter) not connected; themes not extracted.");
     if (s.inputKind !== "url" && !identities.some((i) => i.state === "confirmed")) {
-      gaps.push(sameNameDomains.size > 1 ? "Several different people or organisations share this name. One identifying link is needed." : "No owned site anchors this name yet. One identifying link would confirm it.");
+      const several = oneEntity === null ? sameNameDomains.size > 1 : !oneEntity;
+      gaps.push(several ? "Several different people or organisations share this name. One identifying link is needed." : "No owned site anchors this name yet. One identifying link would confirm it.");
       // Fallback list when the model gave none: one result per site, title + first highlight.
       if (!candidates.length) { const seen = new Set<string>();
         for (const h of hits) { const d = hostOf(h.url); if (seen.has(d) || candidates.length >= 8) continue; seen.add(d);

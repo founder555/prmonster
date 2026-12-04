@@ -9,9 +9,10 @@ import { PLACE_CATEGORIES } from "./catalog";
  * Place Bank persistence for the verifier, shared by the Inngest functions (places.ts) and the Place Verifier desk's tools.
  * Every write sits behind PLACE_VERIFY_ENABLED at the caller.
  */
-export const PLACE_COLS = "id,name,official_url,submit_url,category,channel_type,place_type,segments,audience_topics,fit_notes,cost_note,how_to,deadline_at,verify_runs";
+export const PLACE_COLS = "id,name,official_url,submit_url,category,channel_type,place_type,segments,audience_topics,fit_notes,cost_note,how_to,deadline_at,verify_runs,verify_status";
 export const toPlaceIn = (r: any): PlaceIn => ({ id: r.id, name: r.name, url: r.official_url, submit_url: r.submit_url ?? null, category: r.category ?? r.channel_type, place_type: r.place_type ?? null,
-  segments: r.segments ?? [], audience_topics: r.audience_topics ?? [], fit_notes: r.fit_notes ?? null, cost_note: r.cost_note ?? null, how_to: r.how_to ?? null, deadline_at: r.deadline_at ?? null });
+  segments: r.segments ?? [], audience_topics: r.audience_topics ?? [], fit_notes: r.fit_notes ?? null, cost_note: r.cost_note ?? null, how_to: r.how_to ?? null, deadline_at: r.deadline_at ?? null,
+  prior_status: r.verify_status ?? null });
 
 /** Writes verdicts: the latest on the destination row, every one in place_verifications. */
 export async function saveVerdicts(db: Db, verdicts: Verdict[], runs: Record<string, number>, meta: { llm_calls: number; exa_pages: number }) {

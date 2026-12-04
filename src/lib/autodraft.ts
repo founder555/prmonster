@@ -1,7 +1,10 @@
 /**
  * Phase 2 autodrafts (docs/plans/34-phase2-plan.md §2; Sam approved S1, S2, S7 defaults 2026-12-01 14:30).
  *   runMatchPlan   builds a subject's matches from its live brief: the places the brief's team named (opportunities, in the
- *                  brief's plan order) plus verified Place Bank rows the brief matched (destinations). No LLM, no Exa.
+ *                  brief's plan order) plus verified Place Bank rows the brief matched (destinations). No LLM. With Exa
+ *                  Decisions on (EXA_DECISIONS, default on), each new team place is checked on its own site for an open way
+ *                  in: settled closed (p >= 0.85) = skipped with the page's words, settled open = queued, anything else =
+ *                  queued as before (bank rows are skipped: the Place Verifier already set their open_state).
  *   runDispatch    takes the top queued matches up to today's cap and starts one draft per match: verified listings with a
  *                  form go to the Submission Desk (dry run), the rest to the Pitch Desk; journalists only on a plan with
  *                  journalist_pitching (Pro). The desks then write the approval card (pitch-service.saveDraft,
@@ -15,6 +18,9 @@
 import { routeKindOf, routeRank, type Difficulty, type RouteKind } from "./routes";
 import { CHANNEL, placeFromBrief } from "../agents/firm/pitch-desk";
 import { sha256Hex } from "./crypto";
+import type { Exa } from "./exa";
+import { BudgetDenied } from "./budget";
+import { openCheck, type DecideSubject } from "../agents/firm/decide";
 
 type Any = Record<string, any>;
 export interface AutoDb {
@@ -45,7 +51,7 @@ export const normUrl = (u: unknown) => String(u ?? "").trim().toLowerCase().repl
 
 export interface MatchSeed {
   destination_id: string | null; opportunity_id: string | null; route_kind: RouteKind; difficulty: Difficulty | null;
-  rank: number; reason: string | null; created_by: string; url: string | null; category: string | null;
+  rank: number; reason: string | null; created_by: string; url: string | null; category: string | null; name?: string | null;
 }
 export interface DestRow { id: string; category?: string | null; channel_type?: string | null; verify_status?: string | null; do_not_misroute?: boolean | null;
   pay_to_play?: boolean | null; open_state?: string | null; difficulty?: Difficulty | null; submit_url?: string | null }
@@ -65,7 +71,7 @@ export function seedsFromBrief(content: Any, dests: Map<string, DestRow>): Match
     const key = `o:${t.id}`; if (seen.has(key)) continue; seen.add(key);
     const cat = t.category ?? t.channel_type ?? null;
     out.push({ destination_id: null, opportunity_id: String(t.id), route_kind: routeKindOf(cat), difficulty: null, rank: out.length + 1, reason: t.why ?? t.fit_reason ?? null,
-      created_by: "desk:match-plan", url: t.url ?? null, category: cat });
+      created_by: "desk:match-plan", url: t.url ?? null, category: cat, name: t.name ?? null });
   }
   let nBank = 0;
   for (const b of bank) {
@@ -75,7 +81,7 @@ export function seedsFromBrief(content: Any, dests: Map<string, DestRow>): Match
     if (out.some((o) => o.url && normUrl(o.url) === normUrl(b.url))) continue; // the team already named this place
     const cat = d!.category ?? d!.channel_type ?? b.category ?? null;
     out.push({ destination_id: String(b.id), opportunity_id: null, route_kind: routeKindOf(cat), difficulty: d!.difficulty ?? null, rank: out.length + 1, reason: b.how_to ?? null,
-      created_by: "desk:match-plan", url: b.url ?? null, category: cat }); nBank++;
+      created_by: "desk:match-plan", url: b.url ?? null, category: cat, name: b.name ?? null }); nBank++;
   }
   return out.slice(0, MAX_MATCHES_PER_PLAN);
 }
@@ -88,7 +94,23 @@ export async function liveBrief(db: AutoDb, subjectId: string): Promise<{ scanId
   return b ? { scanId: s.active_scan_id, brief: b } : null;
 }
 
-export async function runMatchPlan(db: AutoDb, subjectId: string): Promise<{ created: number; existing: number; skipped?: string }> {
+export interface OpenChecks { asked: number; open: number; closed: number; unsettled: number; stopped?: string }
+/** Exa Decisions on new team places (not bank rows): which are settled closed or open. Pure apart from the Exa calls. */
+export async function checkOpen(exa: Exa | null, subject: DecideSubject, seeds: MatchSeed[], opPrefix: string) {
+  const closed = new Map<MatchSeed, { quote: string | null; url: string | null }>(); const stat: OpenChecks = { asked: 0, open: 0, closed: 0, unsettled: 0 };
+  if (!exa?.decisions.on || exa.decisions.matchMax <= 0) return { closed, stat };
+  const todo = seeds.filter((s) => s.opportunity_id && s.url && /^https?:\/\//.test(s.url)).slice(0, exa.decisions.matchMax);
+  for (const s of todo) {
+    stat.asked++;
+    try {
+      const r = await openCheck(exa, `${opPrefix}:open:${s.opportunity_id}`, { name: String(s.name ?? s.url), url: String(s.url), category: s.category }, subject);
+      if (!r) stat.unsettled++; else if (r.value) stat.open++; else { stat.closed++; closed.set(s, { quote: r.quote, url: r.evidence_url }); }
+    } catch (e) { stat.unsettled++; if (e instanceof BudgetDenied) { stat.stopped = e.reason; break; } }
+  }
+  return { closed, stat };
+}
+
+export async function runMatchPlan(db: AutoDb, subjectId: string, opts: { exa?: Exa | null } = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {
   const live = await liveBrief(db, subjectId); if (!live) return { created: 0, existing: 0, skipped: "no_live_brief" };
   const ids = (live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[];
   const dests = new Map<string, DestRow>();
@@ -100,8 +122,17 @@ export async function runMatchPlan(db: AutoDb, subjectId: string): Promise<{ cre
   const have = await db.select<Any>("matches", `subject_id=eq.${subjectId}&select=destination_id,opportunity_id&limit=1000`);
   const haveD = new Set(have.map((h) => h.destination_id).filter(Boolean)); const haveO = new Set(have.map((h) => h.opportunity_id).filter(Boolean));
   const fresh = seeds.filter((s) => !(s.destination_id && haveD.has(s.destination_id)) && !(s.opportunity_id && haveO.has(s.opportunity_id)));
+  const subject: DecideSubject = { name: String(live.brief.content?.subject ?? ""), url: await subjectUrl(db, live.scanId) };
+  const { closed, stat } = await checkOpen(opts.exa ?? null, subject, fresh, `mp:${subjectId}:${live.brief.id}`);
   let created = 0;
   for (const s of fresh) {
+    const shut = closed.get(s);
+    if (shut) { // settled closed on its own page: kept as a skipped match (never drafts), with the page's words as the reason
+      await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: s.opportunity_id, route_kind: s.route_kind, difficulty: s.difficulty,
+        rank: s.rank, reason: (shut.quote ? `Closed now. Its own page says: "${shut.quote}"` : "Closed now, per its own pages.").slice(0, 500), state: "skipped",
+        blocked_reason: "closed_on_own_page", created_by: s.created_by }).then(() => { created++; }, (e: any) => { if (e?.code !== "23505") throw e; });
+      continue;
+    }
     try {
       await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: s.opportunity_id, route_kind: s.route_kind, difficulty: s.difficulty,
         rank: s.rank, reason: s.reason ? String(s.reason).slice(0, 500) : null, state: "queued", created_by: s.created_by });
@@ -114,7 +145,13 @@ export async function runMatchPlan(db: AutoDb, subjectId: string): Promise<{ cre
       throw e;
     }
   }
-  return { created, existing: seeds.length - fresh.length };
+  return { created, existing: seeds.length - fresh.length, ...(stat.asked ? { open_checks: stat } : {}) };
+}
+
+/** The URL the subject was scanned by, when it is one (Decisions prompts name the subject by it). */
+async function subjectUrl(db: AutoDb, scanId: string): Promise<string | null> {
+  try { const [r] = await db.select<Any>("scans", `id=eq.${scanId}&select=input_raw`); const u = String(r?.input_raw ?? "").trim(); return /^https?:\/\//i.test(u) ? u : null; }
+  catch { return null; }
 }
 
 export interface QueueMatch { id: string; route_kind: RouteKind; difficulty: Difficulty | null; route_rank?: number | null; rank?: number | null; state: string;
