@@ -7,7 +7,7 @@
  */
 import type { Env } from "../env";
 import { sendMail } from "./mail";
-import { esc, renderEmail } from "./email-layout";
+import { dateline, esc, renderEmail, type Story } from "./email-layout";
 import { PUBLIC_ORIGIN } from "./notify";
 import { allowlisted } from "./autodraft";
 
@@ -23,19 +23,30 @@ export const DEFAULT_HOUR = 9;
 export const digestEnabled = (env: { APPROVAL_DIGEST_ENABLED?: string }) => env.APPROVAL_DIGEST_ENABLED === "true";
 
 const NUM: Record<number, string> = { 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten" };
-export function digestEmail(d: DigestPayload) {
+/** Kicker and title for one draft. "Where: what" titles split at the colon; otherwise the kind is the kicker. */
+export function storyOf(i: DigestItem): Story {
+  const t = String(i.title ?? "").trim(); const k = t.indexOf(": ");
+  return k > 0 ? { kicker: esc(t.slice(0, k)), head: esc(t.slice(k + 2)) } : { kicker: i.kind === "submission" ? "Submission" : "Pitch", head: esc(t) };
+}
+export const DIGEST_SHOWN = 5;
+/** The daily digest: the customer's "<name> edition". Subject and plain text unchanged. */
+export function digestEmail(d: DigestPayload, now = new Date(), tz = DEFAULT_TZ) {
   const n = d.items.length; const head = `${NUM[n] ?? n} ${n === 1 ? "draft waits" : "drafts wait"} for you`;
-  const rows = d.items.slice(0, 8).map((i) => String(i.title ?? "").trim()).filter(Boolean);
-  const more = n - rows.length;
+  const titled = d.items.filter((i) => String(i.title ?? "").trim());
+  const rows = titled.slice(0, 8).map((i) => String(i.title).trim());
+  const shown = titled.slice(0, DIGEST_SHOWN).map(storyOf);
+  const more = n - shown.length; const textMore = n - rows.length;
+  const name = esc(d.subjectName);
   const html = renderEmail({
-    title: `${esc(head)}.`, preheader: "Nothing goes out without your approval.",
-    paragraphs: ["Your PR team prepared these for you to check."],
-    list: [...rows.map(esc), ...(more > 0 ? [`+${more} more`] : [])],
-    cta: { label: "Review drafts", href: esc(d.link) },
-    note: `${esc(d.subjectName)}. Nothing goes out without your approval.`,
+    title: `${esc(head)}`, preheader: `${rows[0] ? `${esc(rows[0])}${n > 1 ? ` and ${n - 1} more` : ""}. ` : ""}Nothing goes out without your approval.`,
+    date: esc(dateline(now, tz)), edition: `${name} edition`,
+    headline: `${esc(NUM[n] ?? String(n))} ${n === 1 ? "draft waits" : "drafts wait"} for your yes`,
+    lede: `Your PR team drafted ${n === 1 ? "it" : "them"} for ${name}. Nothing goes out without your approval.`,
+    cta: { label: "Review drafts", href: esc(d.link), width: 168 },
+    stories: shown, more: more > 0 ? `And ${more} more on your Review page.` : undefined,
     footer: "You get this once a day while drafts wait for you.",
   });
-  const text = `${head}.\n\n${rows.join("\n")}${more > 0 ? `\n+${more}` : ""}\n\nReview drafts: ${d.link}\n\n${d.subjectName}. Nothing goes out without your approval.`;
+  const text = `${head}.\n\n${rows.join("\n")}${textMore > 0 ? `\n+${textMore}` : ""}\n\nReview drafts: ${d.link}\n\n${d.subjectName}. Nothing goes out without your approval.`;
   return { subject: `${head}`, html, text };
 }
 

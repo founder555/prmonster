@@ -20,13 +20,8 @@
   "text": "Here is a fresh link to your brief.\n\nYour PR team finished researching Aloya CY. Open your brief (signs you in, works once within 15 minutes):\n\nhttps://prmonster.stauniverse.tech/auth/callback?preview=1\n\nIf it has expired, open it anyway and ask for a fresh one. You asked for this email on PRmonster. We send it once."
  },
  "approval-digest-resend": {
-  "subject": "Two drafts wait for you",
+  "subject": "Three drafts wait for you",
   "source": "src/lib/approval-notify.ts digestEmail (Resend fallback)",
-  "text": "Two drafts wait for you.\n\nSample draft: pitch to a local news desk\nSample draft: startup directory listing\n\nReview drafts: https://prmonster.stauniverse.tech/app/review\n\nAloya CY. Nothing goes out without your approval."
- },
- "approval-needed-novu": {
-  "subject": "2 items waiting for your approval",
-  "source": "Novu workflow approval-needed, step approval-email (lab/email/novu-approval-needed.html)",
-  "text": ""
+  "text": "Three drafts wait for you.\n\nPitch to Cyprus Mail: Aloya maps Nicosia bus stops\nPitch to In-Cyprus: A rider app built in Nicosia\nListing on BetaList: Aloya CY rider app\n\nReview drafts: https://prmonster.stauniverse.tech/app/review\n\nAloya CY. Nothing goes out without your approval."
  }
 }

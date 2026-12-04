@@ -8,7 +8,7 @@
 import type { Env } from "../env";
 import type { Db } from "./db";
 import { sendMail } from "./mail";
-import { renderEmail } from "./email-layout";
+import { dateline, renderEmail } from "./email-layout";
 import { sha256Hex } from "./crypto";
 
 export const PUBLIC_ORIGIN = "https://prmonster.stauniverse.tech";
@@ -29,15 +29,18 @@ export async function mintMagicLink(env: Env, email: string, redirect: string): 
   return j.action_link ?? j.properties?.action_link ?? null;
 }
 
-export function readyEmail(link: string, subject: string, fresh = false) {
+/** Brief ready ("First edition") or a fresh link to it ("Reprint"). Subject and plain text unchanged. */
+export function readyEmail(link: string, subject: string, fresh = false, now = new Date()) {
   const s = esc(subject);
   const html = renderEmail({
-    title: fresh ? "Here is a fresh link to your brief" : "Your press brief is ready",
-    preheader: fresh ? "Your new link signs you in and opens your brief." : `Your PR team finished researching ${s}.`,
-    paragraphs: [`Your PR team finished researching ${s}. The button signs you in and opens your brief.`],
-    cta: { label: "Open my brief", href: esc(link) }, showLink: true,
-    note: "The button works once within 15 minutes. If it has expired, open it anyway and ask for a fresh one.",
-    footer: "You asked for this email on PRmonster. We send it once.",
+    title: fresh ? "A fresh link to your brief" : "Your press brief is ready",
+    preheader: fresh ? "Here is a new link. It works once within 15 minutes." : `Your PR team finished researching ${s}.`,
+    date: esc(dateline(now)), edition: fresh ? "Reprint" : "First edition",
+    headline: fresh ? "A fresh link to your brief" : "Your press brief is ready",
+    lede: fresh ? `Here is a new link to your brief on ${s}. The button signs you in and opens it.` : `Your PR team finished researching ${s}. The button signs you in and opens your brief.`,
+    cta: { label: "Open my brief", href: esc(link), width: 176 },
+    under: "Works once within 15 minutes. If it has expired, open it anyway and ask for a fresh one.", showLink: true,
+    footer: fresh ? "You got this because you asked for a fresh link to your brief." : "You asked for this email on PRmonster. We send it once.",
   });
   const text = `${fresh ? "Here is a fresh link to your brief." : "Your press brief is ready."}\n\nYour PR team finished researching ${subject}. Open your brief (signs you in, works once within 15 minutes):\n\n${link}\n\nIf it has expired, open it anyway and ask for a fresh one. You asked for this email on PRmonster. We send it once.`;
   return { subject: fresh ? "A fresh link to your PRmonster brief" : "Your PRmonster brief is ready", html, text };
