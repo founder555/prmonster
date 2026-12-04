@@ -26,6 +26,7 @@ import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
 import { heroDecision, siteHeroCandidates, storeImage } from "../agents/firm/profiles";
 import { composeBrief, matchBank } from "../agents/firm/brief";
+import { fitSweep } from "../agents/firm/fit";
 import { briefView } from "./brief10";
 import { IDENTITY_SCHEMA, describedCandidates, identityPrompt } from "../agents/desks/identity";
 import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-cluster";
@@ -633,6 +634,24 @@ api.post("/ops/verify-test", async (c) => {
     return c.json({ dry_run: true, saved: false, id, name: rows[0].name, prior_status: rows[0].verify_status, decisions_on: !!exa?.decisions.on, verdict: { status: v.status, open_state: v.open_state, quote: v.quote, evidence_url: v.evidence_url, deadline_at: v.deadline_at, reasons: v.reasons, method: v.method },
       pages: g.pages.map((p) => `${p.via}:${p.status}:${p.final_url ?? p.url}:${p.text.length}`), indexed: (g.indexed ?? []).map((d) => `${d.url} ${d.published ?? "undated"}${d.stale ? " stale" : ""}`), evidence: r.evidence, llm_calls: r.llm_calls, errors: r.errors, ms: Date.now() - t0 }, 200, PRIVATE);
   } finally { await renderer?.close(); }
+});
+
+/** Operator: DRY RUN of the fit sweep (old path, no Exa) on up to `limit` places of one scan; reports which model answered each
+ * StaRouter call. Reads opportunities and the latest brief's profile; never writes a rating (the update is captured, not sent). */
+api.post("/ops/fit-test", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const { scan_id, limit } = await c.req.json<{ scan_id: string; limit?: number }>().catch(() => ({ scan_id: "", limit: 3 }));
+  if (!/^[0-9a-f-]{36}$/.test(String(scan_id))) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env); const t0 = Date.now(); const n = Math.max(1, Math.min(6, Number(limit) || 3));
+  const [b] = await db.select<any>("briefs", `scan_id=eq.${scan_id}&select=content&order=version.desc,created_at.desc&limit=1`);
+  const profile = b?.content?.firm?.profile; if (!profile?.one_line) return c.json({ error: "no_profile" }, 409, PRIVATE);
+  const subject = typeof b.content.subject === "string" ? b.content.subject : (b.content.subject?.name ?? "");
+  const real = makeLlm(c.env, new LlmMeter(db, null, "other")); const calls: { alias: string; model: string | null; downgraded?: boolean; error?: string }[] = [];
+  const llm = { configured: real.configured, async json<T>(req: any) { try { const r = await real.json<T>(req); calls.push({ alias: req.alias, model: r.model, downgraded: r.downgraded }); return r; } catch (e) { calls.push({ alias: req.alias, model: null, error: String(e).slice(0, 160) }); throw e; } } };
+  const writes: any[] = [];
+  const dry = { select: async (t: string, q: string) => (await db.select<any>(t, q)).slice(0, n), update: async (_t: string, q: string, patch: any) => { writes.push({ q, patch }); return []; } } as unknown as Db;
+  const r = await fitSweep(dry, llm, null, scan_id, subject, profile, { all: true });
+  return c.json({ dry_run: true, saved: false, scan_id, subject, places: n, calls, ratings: writes.map((w) => ({ id: /id=eq\.([0-9a-f-]+)/.exec(w.q)?.[1], fit: w.patch.fit_score, readiness: w.patch.readiness, note: String(w.patch.critic_note ?? "").slice(0, 200) })), sweep: { rated: r.rated, failed: r.failed, llm_calls: r.llm_calls }, ms: Date.now() - t0 }, 200, PRIVATE);
 });
 
 /** Operator: re-run the Outlet-fit Critic (agent + fit sweep) on a finished firm scan; ratings land on the latest brief in place. ?agent=0 skips the agent. */
