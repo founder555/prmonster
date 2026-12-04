@@ -1,6 +1,6 @@
 import { BudgetGuard } from "../lib/budget";
 import { Db } from "../lib/db";
-import { Exa } from "../lib/exa";
+import { Exa, decisionsConfig } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
 import { LlmMeter } from "../lib/meter";
 import { getRuntimeEnv, inngest } from "./client";
@@ -25,7 +25,7 @@ export const PLACE_EVENTS = { verify: "prmonster/places.verify", verifyBatch: "p
 const on = (k: string) => (getRuntimeEnv() as any)[k] === "true";
 function deps() {
   const env = getRuntimeEnv(); const db = new Db(env);
-  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:harvest"), env.EXA_BASE_URL || undefined) : null;
+  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:harvest"), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
   return { env, db, exa, llm: makeLlm(env, new LlmMeter(db, null, "other")) };
 }
 const PER_STEP = 6; const PER_BATCH = 48;

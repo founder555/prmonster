@@ -1,7 +1,7 @@
 import { pitchFunctions } from "./pitch";
 import { BudgetDenied, BudgetGuard } from "../lib/budget";
 import { Db, audit, scanEvent } from "../lib/db";
-import { Exa } from "../lib/exa";
+import { Exa, decisionsConfig } from "../lib/exa";
 import { makeLlm } from "../lib/llm";
 import { LlmCapped, LlmMeter, llmClosed, scanLlmUsage, type LlmPhase } from "../lib/meter";
 import { Daytona } from "../lib/daytona";
@@ -37,12 +37,14 @@ import { sendReadyEmail } from "../lib/notify";
  * parallel -> Fact-checker and Outlet-fit Critic -> Interviewer -> Brief Editor -> pitch -> Copy Desk. firmRescore reruns the
  * relevant work when the customer answers questions. placeHarvest grows the shared Place Bank on a schedule.
  */
+/** The subject's own URL (a confirmed page, else the URL they scanned): Exa Decisions prompts name the subject by it. */
+const subjectUrlOf = (subj: any): string | null => { const u = subj?.anchor ?? subj?.input; return typeof u === "string" && /^https?:\/\//.test(u) ? u : null; };
 const TERMINAL = new Set(["succeeded", "partial", "failed", "cancelled", "expired"]);
 const today = () => new Date().toISOString().slice(0, 10);
 
 function deps(pool: string, scanId?: string, phase: LlmPhase = "agent") {
   const env = getRuntimeEnv(); const db = new Db(env);
-  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, pool, scanId), env.EXA_BASE_URL || undefined) : null;
+  const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, pool, scanId), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
   const daytona = (env as any).DAYTONA_API_KEY ? new Daytona((env as any).DAYTONA_API_KEY) : null;
   return { db, exa, llm: makeLlm(env, new LlmMeter(db, scanId ?? null, scanId ? phase : "other")), daytona, today: today(), env };
 }
@@ -198,7 +200,7 @@ async function reviewPhase(step: any, scanId: string, subject: any, profile: Pro
   await Promise.all([invoke(step, `${label}run-fact-checker`, fc), invoke(step, `${label}run-critic`, oc)]);
   // Every place the critic left unrated gets a score and a reason from its page and the team's notes (fit.ts).
   await step.run(`${label}fit-sweep`, async () => { const d = deps("exa:free_scan", scanId, "compose");
-    return fitSweep(d.db, d.llm, d.exa, scanId, subject?.name ?? "", profile).catch((e) => ({ error: String(e).slice(0, 200) })); });
+    return fitSweep(d.db, d.llm, d.exa, scanId, subject?.name ?? "", profile, { subjectUrl: subjectUrlOf(subject) }).catch((e) => ({ error: String(e).slice(0, 200) })); });
   await interviewerPhase(step, scanId, subject, profile, label);
 }
 
@@ -786,7 +788,7 @@ export const fitRefresh = inngest.createFunction(
     }
     const afterAgent = await step.run("after-agent", async () => { const { db } = deps("exa:free_scan", scanId);
       const ops = await db.select<any>("opportunities", `scan_id=eq.${scanId}&readiness=neq.ineligible&select=id,fit_score&limit=300`); return { open_places: ops.length, open_null: ops.filter((o: any) => o.fit_score == null).length }; });
-    const sweep = await step.run("fit-sweep", async () => { const d = deps("exa:free_scan", scanId, "compose"); return fitSweep(d.db, d.llm, d.exa, scanId, ctx.subject.name ?? "", ctx.profile); });
+    const sweep = await step.run("fit-sweep", async () => { const d = deps("exa:free_scan", scanId, "compose"); return fitSweep(d.db, d.llm, d.exa, scanId, ctx.subject.name ?? "", ctx.profile, { subjectUrl: subjectUrlOf(ctx.subject) }); });
     const brief = await step.run("sync-brief", async () => { const { db } = deps("exa:free_scan", scanId); return syncBriefPlaces(db, scanId); });
     return { before: ctx.before, after_agent: afterAgent, sweep, brief };
   },
