@@ -1,0 +1,44 @@
+{
+ "A-digest": {
+  "subject": "3 items waiting for your approval",
+  "images": [
+   "a-logo.png",
+   "a-monster.png"
+  ]
+ },
+ "A-signin": {
+  "subject": "Your PRmonster sign-in link",
+  "images": [
+   "a-logo.png",
+   "a-monster.png"
+  ]
+ },
+ "B-digest": {
+  "subject": "3 items waiting for your approval",
+  "images": [
+   "b-logo.png",
+   "b-seal-digest.png"
+  ]
+ },
+ "B-signin": {
+  "subject": "Your PRmonster sign-in link",
+  "images": [
+   "b-logo.png",
+   "b-seal-signin.png"
+  ]
+ },
+ "C-digest": {
+  "subject": "3 items waiting for your approval",
+  "images": [
+   "c-logo.png",
+   "c-team.png"
+  ]
+ },
+ "C-signin": {
+  "subject": "Your PRmonster sign-in link",
+  "images": [
+   "c-logo.png",
+   "c-team.png"
+  ]
+ }
+}
