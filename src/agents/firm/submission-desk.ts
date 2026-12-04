@@ -16,6 +16,7 @@
 import type { Llm } from "../../lib/llm";
 import { sha256Hex } from "../../lib/crypto";
 import { requestItemApproval, type Send } from "../../lib/approvals";
+import { itemTypeOf } from "../../lib/item-types";
 import {
   FORM_SCAN_JS, HANDOFF_ONLY, approvalPayload, detectStops, planFields,
   type FormScan, type PlannedField, type Stop, type SubjectData, type SubjectKey,
@@ -225,7 +226,7 @@ export async function runPlan(d: DeskDeps, id: string): Promise<SubmissionPlan> 
     // Phase 2: a plan ready for approval gets its card in the one queue, bound to the exact values shown.
     if (state === "awaiting_approval" && sub.subject_id)
       await requestItemApproval(d.db as any, d.send, { subjectId: sub.subject_id, kind: "submission", refId: id, payloadHash: await sha256Hex(approvalPayload(plan)),
-        matchId: sub.match_id ?? null, routeKind: "listing", title: place.name, type: "submission", desk: "submission" });
+        matchId: sub.match_id ?? null, routeKind: "listing", title: place.name, type: "submission", item: itemTypeOf(place.category) === "showcase" ? "showcase" : "listing", desk: "submission" });
     return plan;
   } catch (e) {
     await d.db.update("submissions", `id=eq.${id}`, { state: "failed", error: String(e).slice(0, 300), updated_at: new Date().toISOString() }); throw e;

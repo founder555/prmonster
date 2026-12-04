@@ -5,6 +5,7 @@
  * stopped subject, and refuses journalist cards when the plan lacks journalist_pitching.
  */
 import { EVENTS } from "../inngest/client";
+import { ITEM, isItemType, itemLabel, itemOfRow, type ItemType } from "./item-types";
 
 export type ApprovalKind = "outreach" | "submission" | "question" | "stop" | "follow_up" | "reply_response";
 export type ApprovalState = "pending" | "approved" | "rejected" | "stale" | "expired" | "voided";
@@ -105,8 +106,8 @@ export async function voidPendingApprovals(db: Pick<QueueDb, "update">, subjectI
 
 // ---- Phase 2: the desks write their own cards (docs/plans/34-phase2-plan.md §2.3) ---------------------------------
 export interface ItemDb { insert<T = any>(t: string, rows: unknown): Promise<T[]>; update<T = any>(t: string, q: string, p: unknown): Promise<T[]>; rpc?<T = any>(fn: string, a: Record<string, unknown>): Promise<T> }
-const TYPE_LINE: Record<string, string> = { directory_listing: "a directory listing", saas_showcase: "a showcase listing", journalist_email: "an email to a newsroom",
-  podcast_guest: "a guest request", program_application: "an application", submission: "a submission" };
+/** The customer-safe feed line for a new card (Today reads it: today-view.ts preparedOf). */
+export const preparedLine = (item: ItemType, name: string) => `Your team prepared ${ITEM[item].line}${name ? ` for ${name}` : ""}. It is ready for your approval.`;
 /**
  * A desk finished a draft: write the pending card (the expiry timer and the digest read it), move its match to
  * awaiting_approval and log one customer-safe event. Idempotent: a second call for the same pending item is a no-op
@@ -114,14 +115,17 @@ const TYPE_LINE: Record<string, string> = { directory_listing: "a directory list
  * Never throws: a missing card is caught by the next dispatch, a lost draft is not.
  */
 export async function requestItemApproval(db: ItemDb, send: Send | null | undefined, it: { subjectId: string; kind: "outreach" | "submission"; refId: string;
-  payloadHash: string; matchId?: string | null; routeKind?: string | null; title?: string | null; type?: string | null; desk: "pitch" | "submission"; expiresAt?: string | null }) {
+  payloadHash: string; matchId?: string | null; routeKind?: string | null; title?: string | null; type?: string | null; item?: ItemType | null; desk: "pitch" | "submission"; expiresAt?: string | null }) {
   try {
+    // The item type rides on the card as its label in approvals.summary ("Listing · Crunchbase"), so the digest and Today
+    // name it without reading the item row (no migration: summary is an existing customer-safe text column).
+    const item: ItemType = isItemType(it.item) ? it.item : itemOfRow({ place_type: it.type ?? null, kind: it.kind });
     const row = await requestApproval(db as QueueDb, send ?? (async () => null), { subjectId: it.subjectId, kind: it.kind, refId: it.refId, payloadHash: it.payloadHash,
-      matchId: it.matchId ?? null, routeKind: it.routeKind ?? null, title: it.title ?? undefined, expiresAt: it.expiresAt ?? null, requestedBy: `desk:${it.desk}` });
+      matchId: it.matchId ?? null, routeKind: it.routeKind ?? null, title: it.title ?? undefined, summary: itemLabel(item, it.title), expiresAt: it.expiresAt ?? null, requestedBy: `desk:${it.desk}` });
     if (it.matchId) await db.update("matches", `id=eq.${it.matchId}&state=in.(queued,proposed,drafting)`, { state: "awaiting_approval" }).catch(() => []);
     const name = String(it.title ?? "").slice(0, 120);
     await db.rpc?.("append_subject_event", { p_subject: it.subjectId, p_kind: "approval", p_actor: `desk:${it.desk}`, p_visible: true,
-      p_message: `${it.desk === "pitch" ? "The Pitch Desk" : "The Submission Desk"} drafted ${TYPE_LINE[it.type ?? it.kind] ?? "an item"}${name ? ` for ${name}` : ""}. It waits for you in Review.`,
+      p_message: preparedLine(item, name),
       p_refs: { approval_id: row.id, kind: it.kind, ref_id: it.refId, match_id: it.matchId ?? null } }).catch(() => null);
     return { ok: true as const, id: row.id };
   } catch (e: any) {

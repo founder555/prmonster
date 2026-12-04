@@ -1,5 +1,6 @@
 import { makeLlm } from "../lib/llm";
 import { digestNotifier } from "../lib/novu";
+import { digestItem, labelItems } from "../lib/approval-notify";
 import { PUBLIC_ORIGIN } from "../lib/notify";
 import { checkClaim, limitBody } from "../lib/workspaces";
 import { LlmMeter } from "../lib/meter";
@@ -669,7 +670,8 @@ api.post("/ops/digest-test", async (c) => {
   if (!/^[0-9a-f-]{36}$/.test(String(subject_id))) return c.json({ error: "bad_id" }, 400, PRIVATE);
   const db = new Db(c.env);
   const [s] = await db.select<any>("subjects", `id=eq.${subject_id}&select=display_name`); if (!s) return c.json({ error: "no_subject" }, 404, PRIVATE);
-  const items = await db.select<any>("approvals", `subject_id=eq.${subject_id}&state=eq.pending&select=title,kind,route_kind,expires_at&order=route_rank.asc,requested_at.asc&limit=50`);
+  const rows = await db.select<any>("approvals", `subject_id=eq.${subject_id}&state=eq.pending&select=ref_id,title,summary,kind,route_kind,expires_at&order=route_rank.asc,requested_at.asc&limit=50`);
+  const items = await labelItems(db, rows.map(digestItem));
   if (!items.length) return c.json({ error: "nothing_pending" }, 409, PRIVATE);
   const n = digestNotifier(c.env);
   const r = await n.digest(OPS_DIGEST_TO, { subjectName: String(s.display_name ?? ""), items, link: `${PUBLIC_ORIGIN}/app/review` }, `digest-test-${subject_id}-${Date.now()}`);

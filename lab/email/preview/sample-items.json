@@ -1,20 +1,5 @@
 [
- {
-  "title": "Pitch to Cyprus Mail: Aloya maps Nicosia bus stops",
-  "kind": "outreach",
-  "route_kind": "email",
-  "expires_at": null
- },
- {
-  "title": "Pitch to In-Cyprus: A rider app built in Nicosia",
-  "kind": "outreach",
-  "route_kind": "email",
-  "expires_at": null
- },
- {
-  "title": "Listing on BetaList: Aloya CY rider app",
-  "kind": "submission",
-  "route_kind": "form",
-  "expires_at": null
- }
+ { "title": "Crunchbase", "summary": "Listing \u00b7 Crunchbase", "kind": "outreach", "route_kind": "listing", "expires_at": null, "kicker": "Listing", "head": "Crunchbase", "label": "Listing \u00b7 Crunchbase" },
+ { "title": "EIT Urban Mobility", "summary": "Application \u00b7 EIT Urban Mobility", "kind": "outreach", "route_kind": "other", "expires_at": null, "kicker": "Application", "head": "EIT Urban Mobility", "label": "Application \u00b7 EIT Urban Mobility" },
+ { "title": "Cyprus Mail", "summary": "Journalist email \u00b7 Cyprus Mail", "kind": "outreach", "route_kind": "journalist", "expires_at": null, "kicker": "Journalist email", "head": "Cyprus Mail", "label": "Journalist email \u00b7 Cyprus Mail" }
 ]

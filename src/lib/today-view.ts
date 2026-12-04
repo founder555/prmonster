@@ -6,6 +6,7 @@
  * runs with no job behind them yet, so they are not shown (docs/plans/36-app-build.md, next steps).
  * loadToday reads rows (SELECT only); buildToday is pure, so tests feed it rows directly. Nothing here writes or sends.
  */
+import { ITEM, itemLabel, itemOfRow, numberWord, readyLine, splitLabel, type ItemType } from "./item-types";
 type Any = Record<string, any>;
 export interface TodayDb { select<T = unknown>(table: string, query: string): Promise<T[]> }
 
@@ -25,7 +26,7 @@ export interface TodayRows {
   outside: { now: number; first: number | null };
 }
 
-export interface TodayRow { place: string; dom: string; gaps: number; type: string }
+export interface TodayRow { place: string; dom: string; gaps: number; type: string; label: string }
 export interface FeedItem { at: string; text: string }
 export interface NextItem { title: string; line: string; dom: string | null }
 export interface PresenceItem { id: string; title: string; status: string; tone: "ok" | "mid" | "bad"; key: string; body: string; note: string | null }
@@ -47,7 +48,18 @@ export const dom = (u: unknown) => { try { return new URL(String(u)).hostname.re
 export const undash = (t: unknown) => String(t ?? "").replace(/(\d)\s*[\u2013\u2014]\s*(\d)/g, "$1 to $2").replace(/\s+[\u2013\u2014]\s+/g, ", ").replace(/[\u2013\u2014]/g, ", ");
 const shortPlace = (n: string) => undash(n.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+-\s+.*$/, "").trim() || n);
 const n0 = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const TYPE: Record<string, string> = { directory_listing: "listing", saas_showcase: "showcase listing", journalist_email: "email to a newsroom", podcast_guest: "guest request", program_application: "application" };
+/** The feed line a desk writes for a new card (approvals.ts preparedLine), and the older desk line it replaced (2026-12-05). */
+const PREPARED = /^Your team prepared (?:a|an) (.+?) for (.+?)\. It is ready for your approval\.$/;
+const OLD_DESK = /^The (?:Pitch|Submission) Desk drafted (?:a|an) (.+?) for (.+?)\. It waits for you in Review\.$/;
+const OLD_TYPE: Record<string, ItemType> = { "directory listing": "listing", "showcase listing": "showcase", "email to a newsroom": "journalist_email", "guest request": "podcast_guest",
+  application: "application", submission: "listing" };
+const BY_LINE = new Map(Object.entries(ITEM).map(([k, d]) => [d.line.replace(/^an? /, ""), k as ItemType]));
+/** A desk's feed line as [item type, place] (old "The Pitch Desk drafted ..." lines read as the new ones). */
+export function preparedOf(text: string): [ItemType, string] | null {
+  const m = PREPARED.exec(text); if (m && BY_LINE.has(m[1])) return [BY_LINE.get(m[1])!, m[2]];
+  const o = OLD_DESK.exec(text); if (o) return [OLD_TYPE[o[1]] ?? "listing", o[2]];
+  return null;
+}
 /** "25 Nov" in the subject's zone (server side; the page re-renders times in the viewer's zone). */
 export function dayOf(iso: string, tz: string) {
   try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: tz }); }
@@ -79,18 +91,24 @@ export function buildToday(r: TodayRows): TodayView {
   const pending = r.approvals.filter((a) => a.state === "pending" && (a.kind === "outreach" || a.kind === "submission"))
     .sort((a, b) => (a.route_rank ?? 99) - (b.route_rank ?? 99) || String(a.expires_at ?? "9").localeCompare(String(b.expires_at ?? "9")) || String(a.requested_at).localeCompare(String(b.requested_at)));
   const carded = new Set(pending.map((a) => a.ref_id));
-  const rows: TodayRow[] = pending.map((a) => { const o = byId.get(a.ref_id) ?? {}; const pl = o.place ?? {};
-    return { place: shortPlace(String(pl.name ?? a.title ?? "An item")), dom: dom(pl.url), gaps: (o.draft?.placeholders ?? []).length, type: TYPE[o.place_type] ?? "draft" }; });
-  for (const o of r.outreach) if (o.state === "awaiting_approval" && !carded.has(o.id))
-    rows.push({ place: shortPlace(String(o.place?.name ?? "A draft")), dom: dom(o.place?.url), gaps: (o.draft?.placeholders ?? []).length, type: TYPE[o.place_type] ?? "draft" });
+  // Each row is named by its type and place ("Listing · Crunchbase"): from the item row, else the card's label.
+  const rowOf = (o: Any, a: Any | null): TodayRow => {
+    const pl = o.place ?? {}; const place = shortPlace(String(pl.name ?? a?.title ?? "An item"));
+    const sp = splitLabel(a?.summary);
+    const it: ItemType = o.id ? itemOfRow(o) : a?.kind === "submission" ? "listing" : itemOfRow({ kind: a?.kind });
+    return { place, dom: dom(pl.url), gaps: (o.draft?.placeholders ?? []).length, type: ITEM[it].line.replace(/^an? /, ""), label: undash(sp && !o.id ? String(a?.summary) : itemLabel(it, place)) };
+  };
+  const rows: TodayRow[] = pending.map((a) => rowOf(byId.get(a.ref_id) ?? {}, a));
+  for (const o of r.outreach) if (o.state === "awaiting_approval" && !carded.has(o.id)) rows.push(rowOf(o, null));
   const qOpen = r.questions.filter((q) => q.state === "open").length;
   const drafts = rows.length;
   let line: string;
-  if (drafts && qOpen) line = `${n0(drafts, "draft", "drafts")} and ${n0(qOpen, "question", "questions")} wait for you.`;
-  else if (drafts) line = `${n0(drafts, "draft waits", "drafts wait")} for you.`;
-  else if (qOpen) line = `${n0(qOpen, "question waits", "questions wait")} for you in your brief.`;
+  const qWord = (n: number) => `${numberWord(n).toLowerCase()} ${n === 1 ? "question waits" : "questions wait"}`;
+  if (drafts && qOpen) line = `${readyLine(drafts)}, and ${qWord(qOpen)} in your brief.`;
+  else if (drafts) line = `${readyLine(drafts)}.`;
+  else if (qOpen) line = `${qWord(qOpen).replace(/^./, (c) => c.toUpperCase())} for you in your brief.`;
   else line = "Nothing needs you right now.";
-  if (drafts && r.outside.now === 0) line += ` Each one is a chance at your first outside link.`;
+  if (drafts && r.outside.now === 0) line += ` Each one is a chance at your first outside listing or feature.`;
   const SHOW = 5;
   const needs = { drafts, questions: qOpen, line, rows: rows.slice(0, SHOW), more: Math.max(0, drafts - SHOW), review: drafts > 0,
     brief_href: r.activeScanId ? `/app/brief/${r.activeScanId}` : "/app/brief" };
@@ -105,7 +123,9 @@ export function buildToday(r: TodayRows): TodayView {
       feed.push({ at: e.created_at, text: `${a.state === "approved" ? "You approved" : "You skipped"} ${shortPlace(String(a.title ?? "an item"))}.${a.state === "approved" ? " It goes out when live submissions start." : ""}` });
       decided.delete(a.id); continue;
     }
-    feed.push({ at: e.created_at, text: undash(String(e.message ?? "")).replace(/\s*\([^)]*\)(?=\.)/, "") });
+    const msg = undash(String(e.message ?? "")).replace(/\s*\([^)]*\)(?=\.)/, "");
+    const pr = preparedOf(msg); // older desk lines read in today's words
+    feed.push({ at: e.created_at, text: pr ? `Your team prepared ${ITEM[pr[0]].line} for ${pr[1]}. It is ready for your approval.` : msg });
   }
   for (const a of decided.values()) if (a.decided_at)
     feed.push({ at: a.decided_at, text: `${a.state === "approved" ? "You approved" : "You skipped"} ${shortPlace(String(a.title ?? "an item"))}.` });
@@ -115,15 +135,14 @@ export function buildToday(r: TodayRows): TodayView {
   if (lastV && lastV.version > 1) { const t = sv.get(`${lastV.scan_id}:${lastV.version}`); feed.push({ at: lastV.created_at, text: `Brief version ${lastV.version}.${t != null ? ` Score ${t}.` : ""}` }); }
   if (first) feed.push({ at: first.created_at, text: `First scan${site ? ` of ${site}` : ""}. Score ${first.total}.` });
   feed.sort((a, b) => b.at.localeCompare(a.at));
-  // One line for a desk's run of drafts of one kind within two hours ("drafted 3 directory listings: A, B and C").
-  const DR = /^The (Pitch|Submission) Desk drafted (?:a|an) (.+?) for (.+?)\. It waits for you in Review\.$/;
+  // One line for the team's run of items of one type within two hours ("Your team prepared 3 listings: A, B and C.").
   for (let i = 0; i < feed.length; i++) {
-    const m = DR.exec(feed[i].text); if (!m) continue;
-    const names = [m[3]]; let j = i + 1;
-    while (j < feed.length) { const n = DR.exec(feed[j].text); if (!n || n[1] !== m[1] || n[2] !== m[2] || Date.parse(feed[i].at) - Date.parse(feed[j].at) > 2 * 3600e3) break; names.push(n[3]); j++; }
+    const m = preparedOf(feed[i].text); if (!m) continue;
+    const names = [m[1]]; let j = i + 1;
+    while (j < feed.length) { const n = preparedOf(feed[j].text); if (!n || n[0] !== m[0] || Date.parse(feed[i].at) - Date.parse(feed[j].at) > 2 * 3600e3) break; names.push(n[1]); j++; }
     if (names.length > 1) {
       const list = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-      feed.splice(i, j - i, { at: feed[i].at, text: `The ${m[1]} Desk drafted ${names.length} ${m[2].replace(/^(\w+) (\w+)$/, "$1 $2s").replace(/^(\w+)$/, "$1s").replace(/ys$/, "ies")}: ${list}. They wait for you in Review.` });
+      feed.splice(i, j - i, { at: feed[i].at, text: `Your team prepared ${names.length} ${ITEM[m[0]].plural}: ${list}. They are ready for your approval.` });
     }
   }
   const team = firm.team ?? null;
@@ -176,7 +195,7 @@ export async function loadToday(db: TodayDb, subjectId: string, userId: string):
     activeScanId ? db.select<Any>("briefs", `scan_id=eq.${activeScanId}&select=scan_id,version,created_at&order=version.asc&limit=100`) : Promise.resolve([]),
     activeScanId ? db.select<Any>("briefs", `scan_id=eq.${activeScanId}&select=scan_id,version,created_at,content&order=version.desc&limit=1`) : Promise.resolve([]),
     scanIds.length ? db.select<Any>("scores", `scan_id=${inScans}&select=scan_id,brief_version,total,created_at&order=created_at.asc&limit=200`) : Promise.resolve([]),
-    db.select<Any>("approvals", `subject_id=eq.${subjectId}&state=in.(pending,approved,rejected)&select=id,kind,ref_id,state,title,route_kind,route_rank,expires_at,requested_at,decided_at&order=requested_at.desc&limit=200`),
+    db.select<Any>("approvals", `subject_id=eq.${subjectId}&state=in.(pending,approved,rejected)&select=id,kind,ref_id,state,title,summary,route_kind,route_rank,expires_at,requested_at,decided_at&order=requested_at.desc&limit=200`),
     db.select<Any>("outreach", `subject_id=eq.${subjectId}&state=in.(awaiting_approval,approved)&select=id,state,place,place_type,draft,created_at,approved_at&limit=200`),
     activeScanId ? db.select<Any>("customer_questions", `scan_id=eq.${activeScanId}&select=state&limit=100`) : Promise.resolve([]),
     db.select<Any>("subject_events", `subject_id=eq.${subjectId}&customer_visible=eq.true&select=seq,kind,message,refs,customer_visible,created_at&order=seq.desc&limit=20`),

@@ -1,7 +1,7 @@
 /**
  * Today markup: the lab Today v2 structure (lab/concepts/app1/today-v2.html) filled from TodayView. Server-rendered so the
  * page has its content on first paint; times are re-shown in the viewer's own zone by a small inline script.
- * Copy rules: no em/en dashes, light only, one focal point (the headline) and one primary button (Review drafts).
+ * Copy rules: no em/en dashes, light only, one focal point (the headline) and one primary button (Open Review).
  */
 import type { TodayView } from "./today-view";
 
@@ -34,12 +34,12 @@ export function todayMain(v: TodayView) {
 
   const N = v.needs;
   const rows = N.rows.map((r) => `<li><a class="row" href="/app/review">${r.dom ? `<img class="fv" src="${fav(r.dom)}" width="20" height="20" alt="">` : `<span class="fv" aria-hidden="true"></span>`}` +
-    `<span class="pn s w">${E(r.place)}</span><span class="g s${r.gaps ? " gp" : " m"}">${r.gaps ? (r.gaps === 1 ? "1 gap" : `${r.gaps} gaps`) : "Ready"}</span></a></li>`).join("");
+    `<span class="pn s w">${E(r.label)}</span><span class="g s${r.gaps ? " gp" : " m"}">${r.gaps ? (r.gaps === 1 ? "1 gap" : `${r.gaps} gaps`) : "Ready"}</span></a></li>`).join("");
   const more = N.more ? `<p class="s m mr">And ${N.more} more in Review.</p>` : "";
   const qa = N.questions ? `<p class="s bd qa"><a class="lnk" href="${E(N.brief_href)}">Answer ${N.questions === 1 ? "1 question" : `${N.questions} questions`} in your brief</a></p>` : "";
   const nd = `<section class="nd" aria-labelledby="h-nd"><h2 id="h-nd">What needs you</h2><p class="s bd sub">${E(N.line)}</p>` +
     (rows ? `<ul class="rows">${rows}</ul>${more}` : "") +
-    (N.review ? `<a class="btn" href="/app/review">Review drafts</a>` : "") + qa + `</section>`;
+    (N.review ? `<a class="btn" href="/app/review">Open Review</a>` : "") + qa + `</section>`;
 
   const feed = v.did.feed.map((f) => `<li><time class="s m num" datetime="${E(f.at)}">${E(when(f.at, v.tz))}</time><p class="s bd">${E(f.text)}</p></li>`).join("");
   const tm = `<section class="tm" aria-labelledby="h-tm"><h2 id="h-tm">What the team did</h2>${v.did.sub ? `<p class="s m sub">${E(v.did.sub)}</p>` : ""}` +

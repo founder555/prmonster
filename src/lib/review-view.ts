@@ -2,6 +2,8 @@
  * App Review view model (lab /review, approved 2026-11-28): Pitch Desk outreach rows -> the item shape the Review screen
  * renders (port of lab/concepts/app1/data.py item()). Pure; no I/O. Nothing here sends.
  */
+import { ITEM, itemLabel, itemOfRow, type ItemType } from "./item-types";
+import { routeKindOf } from "./routes";
 type Any = Record<string, any>;
 
 export function nodash(t: unknown): string {
@@ -20,13 +22,16 @@ export function plain(q: unknown): string {
 }
 export const host = (u: unknown) => { try { return new URL(String(u)).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const shortUrl = (u: unknown) => String(u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
-const KIND: Record<string, [string, string, string]> = {
-  directory_listing: ["listing", "Directory listing", "Approve listing"], journalist_email: ["email", "Email to a newsroom", "Approve email"],
-  program_application: ["application", "Application", "Approve application"], podcast_guest: ["email", "Guest request", "Approve request"],
-  saas_showcase: ["listing", "Showcase listing", "Approve listing"],
-};
-/** Route order as the lab shows it: listings first, applications last. */
-export const ORDER = ["directory_listing", "journalist_email", "podcast_guest", "saas_showcase", "program_application"];
+/**
+ * Route order (HANDOFF rule 29, VISION §3): listings first, then the other routes (showcases, applications, awards,
+ * podcasts, talks, articles...), journalist emails last. Inside a route, item types keep the ITEM order.
+ */
+const ITEM_ORDER = Object.keys(ITEM) as ItemType[];
+export function reviewRank(o: Any): number {
+  const it = itemOfRow(o);
+  const route = it === "journalist_email" ? 3 : it === "listing" || it === "profile_fix" || routeKindOf(o.place?.channel_type) === "listing" ? 1 : 2;
+  return route * 100 + ITEM_ORDER.indexOf(it);
+}
 const shortPlace = (n: string) => n.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+-\s+.*$/, "").trim() || n;
 
 export function reviewItem(o: Any, tz?: string | null) {
@@ -54,10 +59,11 @@ export function reviewItem(o: Any, tz?: string | null) {
     url: refs[ref].url, dom: shortUrl(refs[ref].url), quote: nodash(plain(refs[ref].quote)) }));
   const checks = (g.claim_check?.flagged ?? []).filter((f: Any) => f?.action === "rewritten")
     .map((f: Any) => ({ part: f.part, was: nodash(f.text), why: nodash(f.problem).replace('"', "\u201c").replace('"', "\u201d"), now: nodash(f.fix ?? "") }));
-  const [kind, type, cta] = KIND[o.place_type] ?? ["listing", "Listing", "Approve listing"];
+  const item = itemOfRow(o);
+  const [kind, type, cta] = ITEM[item].review;
   const approvedAt = o.approved_at ? new Date(o.approved_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz || "UTC" }) : null;
   return {
-    id: o.id, kind, type, cta, place: nodash(shortPlace(String(pl.name ?? ""))), place_full: nodash(pl.name), url: pl.url ?? null, dom: host(pl.url),
+    id: o.id, kind, type, cta, item, label: nodash(itemLabel(item, String(pl.name ?? ""))), place: nodash(shortPlace(String(pl.name ?? ""))), place_full: nodash(pl.name), url: pl.url ?? null, dom: host(pl.url),
     why: pl.fit_reason ? nodash(pl.fit_reason) : null, subject, parts, sources, checks,
     gaps: parts.reduce((n, p) => n + p.paras.flat().filter((l: Any) => l.k === "gap").length, 0),
     checked: g.claim_check?.checked ?? null, st: o.state, hash: o.state === "approved" ? o.approved_hash : o.body_hash, approved_at: approvedAt,
@@ -69,7 +75,7 @@ export function reviewItem(o: Any, tz?: string | null) {
 /** D for the Review page: the owner's subject and the drafts waiting for them (approved ones fill the Approved folder). */
 export function reviewData(rows: Any[], subject: { name: string; site: string }, tz?: string | null) {
   const items = rows.filter((o) => o.state === "awaiting_approval" || o.state === "approved")
-    .sort((a, b) => (ORDER.indexOf(a.place_type) - ORDER.indexOf(b.place_type)) || String(a.created_at).localeCompare(String(b.created_at)))
+    .sort((a, b) => (reviewRank(a) - reviewRank(b)) || String(a.created_at).localeCompare(String(b.created_at)))
     .map((o) => reviewItem(o, tz));
   return { subject, items };
 }

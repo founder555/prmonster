@@ -6,6 +6,7 @@ import { CHANNEL, checkEdit, openingOf, placeFromBrief, sourcePack, type OtherDr
 import { runPitchWriter, type WriterResult } from "./pitch-writer";
 import { closeItemCard, requestItemApproval, type Send } from "../../lib/approvals";
 import { routeKindOf } from "../../lib/routes";
+import { itemOfRow } from "../../lib/item-types";
 
 /**
  * Pitch Desk records. A draft is one outreach row: created in state draft, filled by the pitch-draft Inngest function and
@@ -90,7 +91,7 @@ export function leadFrom(content: Any): string | null {
 
 export async function draftCard(db: Db, o: Any, send?: Send | null) {
   return requestItemApproval(db, send, { subjectId: o.subject_id, kind: "outreach", refId: o.id, payloadHash: o.body_hash, matchId: o.match_id ?? null,
-    routeKind: routeKindOf(o.place?.channel_type), title: o.place?.name ?? null, type: o.place_type, desk: "pitch" });
+    routeKind: routeKindOf(o.place?.channel_type), title: o.place?.name ?? null, type: o.place_type, item: itemOfRow(o), desk: "pitch" });
 }
 /** Saves a writer result on the row: awaiting_approval with the draft, or failed with the reason. */
 export async function saveDraft(db: Db, id: string, r: WriterResult, send?: Send | null) {

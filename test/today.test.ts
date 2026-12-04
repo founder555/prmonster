@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { buildToday, loadToday, pickSubject } from "../src/lib/today-view.ts";
 import { todayMain } from "../src/lib/today-html.ts";
+import { reviewData } from "../src/lib/review-view.ts";
 import { makeAppUi } from "../src/routes/appui.ts";
 import { makeAppRoutes } from "../src/routes/app.ts";
 import { appBriefPage, appReviewPage, appTodayPage } from "../src/pages/app1.gen.ts";
@@ -82,12 +83,16 @@ assert.equal(v.lead, "Since your first scan on 25 Nov, your score went from 22 t
 assert.deepEqual(v.base.map((b) => [b.label, b.when, b.value, b.was]), [["First scan", "25 Nov", "22", null], ["Last read", "26 Nov", "35", null], ["Outside mentions", null, "0", "0"]]);
 // needs: queue cards in queue order first (same rank: oldest request first), then the older draft without a card
 assert.deepEqual(v.needs.rows.map((r) => [r.place, r.gaps, r.dom]), [["AgentHub", 2, "agent-hub.example"], ["Build Stack Tools", 0, "buildstacktools.com"], ["IDEA Innovation Center", 4, "ideacy.net"]]);
+// 2026-12-05 (vision fix 1): each row is named by its type and place
+assert.deepEqual(v.needs.rows.map((r) => r.label), ["Listing \u00b7 AgentHub", "Listing \u00b7 Build Stack Tools", "Application \u00b7 IDEA Innovation Center"]);
 assert.equal(v.needs.drafts, 3); assert.equal(v.needs.questions, 2);
-assert.equal(v.needs.line, "3 drafts and 2 questions wait for you. Each one is a chance at your first outside link.");
+assert.equal(v.needs.line, "Three items are ready for your approval, and two questions wait in your brief. Each one is a chance at your first outside listing or feature.");
+assert.equal(buildToday({ ...rows, questions: [], approvals: rows.approvals.filter((a: any) => a.ref_id === id(4) || a.state !== "pending"), outreach: rows.outreach.filter((o: any) => o.id === id(4) || o.state === "approved") }).needs.line,
+  "One item is ready for your approval. Each one is a chance at your first outside listing or feature.", "singular");
 assert.equal(v.needs.brief_href, `/app/brief/${SCAN}`);
 // feed: newest first, the generic approval line names its place, hidden events stay hidden, brief versions and first scan
 assert.deepEqual(v.did.feed.map((f) => f.text), [
-  "The Pitch Desk drafted a directory listing for AgentHub. It waits for you in Review.",
+  "Your team prepared a listing for AgentHub. It is ready for your approval.", // an old desk line, read in today's words
   "You approved Cyprus Tech Ecosystem Map. It goes out when live submissions start.",
   "Brief version 6. Score 35.", "First scan of aloya.cy. Score 22."]);
 assert.equal(v.did.sub, "12 agents, 29 tasks since your first scan.");
@@ -96,14 +101,17 @@ assert.deepEqual(v.next.map((n) => [n.title, n.dom]), [["ToolDEX", "tool-dex.com
 assert.equal(v.presence[1].body, "One item is approved and goes out when live submissions start. 2 places in your plan fit you.");
 
 // a desk's run of drafts becomes one line; a planned place that already has a draft is not "next"
-const ev2 = [...rows.events, { subject_id: SUBJ, seq: 4, kind: "approval", message: "The Pitch Desk drafted a directory listing for Build Stack Tools. It waits for you in Review.", refs: {}, customer_visible: true, created_at: "2026-12-04T04:18:44Z" }];
+const ev2 = [...rows.events, { subject_id: SUBJ, seq: 4, kind: "approval", message: "Your team prepared a listing for Build Stack Tools. It is ready for your approval.", refs: {}, customer_visible: true, created_at: "2026-12-04T04:18:44Z" }];
 const v2 = buildToday({ ...rows, events: ev2, matches: [...rows.matches, { state: "queued", route_rank: 11, rank: 1, destinations: { name: "AgentHub", official_url: "https://agent-hub.example" } }] });
-assert.equal(v2.did.feed[0].text, "The Pitch Desk drafted 2 directory listings: Build Stack Tools and AgentHub. They wait for you in Review.");
+assert.equal(v2.did.feed[0].text, "Your team prepared 2 listings: Build Stack Tools and AgentHub. They are ready for your approval.");
+{ const ev3 = [{ subject_id: SUBJ, seq: 7, kind: "approval", message: "Your team prepared an application for EIT. It is ready for your approval.", refs: {}, customer_visible: true, created_at: "Fri 2026-12-04 6:20 AM EET (UTC+02:00)" },
+    { subject_id: SUBJ, seq: 8, kind: "approval", message: "Your team prepared an application for Seedcamp. It is ready for your approval.", refs: {}, customer_visible: true, created_at: "Fri 2026-12-04 6:19 AM EET (UTC+02:00)" }];
+  assert.equal(buildToday({ ...rows, events: ev3 }).did.feed[0].text, "Your team prepared 2 applications: EIT and Seedcamp. They are ready for your approval."); }
 assert.equal(v2.next[0].title, "ToolDEX", "AgentHub already has a draft");
 
 // ---------- markup (v2 structure), no dashes, escaping
 const H = todayMain(v);
-for (const k of ['class="td"', 'class="now"', 'class="base"', 'class="pls"', 'class="nd"', 'class="tm"', 'class="nx"', 'href="/app/review">Review drafts</a>'])
+for (const k of ['class="td"', 'class="now"', 'class="base"', 'class="pls"', 'class="nd"', 'class="tm"', 'class="nx"', 'href="/app/review">Open Review</a>'])
   assert.ok(H.includes(k), k);
 assert.ok(H.includes("Aloya&nbsp;CY is known only through <b>its own pages</b>"));
 assert.ok(H.includes(`href="/app/brief/${SCAN}">Answer 2 questions in your brief</a>`));
@@ -166,4 +174,10 @@ assert.equal(r.status, 422); assert.equal((await r.json() as Obj).error, "placeh
 T.outreach.find((x) => x.id === id(4))!.draft.placeholders = [];
 r = await app.request(`/approvals/${id(102)}/decide`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "approved", shown_hash: "h4" }) }, env);
 assert.equal(r.status, 200); assert.equal(T.approvals.find((a) => a.id === id(102))!.state, "approved"); assert.equal(T.outreach.find((x) => x.id === id(4))!.state, "approved");
+// Review order (vision fix 5 / HANDOFF rule 29): listings first, other routes next, journalist emails last; labels by type
+{ const mk = (i: number, place_type: string, channel_type: string, name: string) => ({ id: id(300 + i), state: "awaiting_approval", place_type, place: { name, channel_type }, created_at: `2026-12-0${i}T00:00:00Z` });
+  const d = reviewData([mk(1, "journalist_email", "press_outlet", "Daily"), mk(2, "podcast_guest", "podcast", "Show"), mk(3, "directory_listing", "listing_directory", "Dir"),
+    mk(4, "podcast_guest", "contributed_article", "Trade Weekly"), mk(5, "program_application", "grant_program", "EIT")], { name: "X", site: "x.com" });
+  assert.deepEqual(d.items.map((i: any) => i.label), ["Listing \u00b7 Dir", "Application \u00b7 EIT", "Podcast \u00b7 Show", "Article \u00b7 Trade Weekly", "Journalist email \u00b7 Daily"]);
+  assert.deepEqual(d.items.map((i: any) => i.type), ["Directory listing", "Application", "Podcast guest request", "Article proposal", "Journalist email"]); }
 console.log("today.test: ok");

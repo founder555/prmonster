@@ -195,6 +195,8 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     assert.equal(db.T.approvals.length, 1); assert.equal(db.T.approvals[0].requested_by, "desk:pitch");
     assert.equal(db.T.matches[0].state, "awaiting_approval"); assert.equal(db.T.subject_events[0].actor, "desk:pitch", "the event is credited to the desk that did it");
     assert.ok(!/[\u2013\u2014]/.test(db.T.subject_events[0].message));
+    assert.equal(db.T.approvals[0].summary, "Podcast \u00b7 Pod", "the card keeps its type as a label");
+    assert.equal(db.T.subject_events[0].message, "Your team prepared a podcast guest request for Pod. It is ready for your approval.");
     assert.equal(db.sends.filter((e: Row) => e.name === "prmonster/approval.requested").length, 1);
     assert.equal(await closeItemCard(db, "outreach", id(60), "approved", "user-1", "other-hash"), 0, "a card for other words stays open");
     assert.equal(await closeItemCard(db, "outreach", id(60), "approved", "user-1", "h1"), 1); assert.equal(db.T.approvals[0].state, "approved"); }
@@ -212,11 +214,13 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     await runDigest(db, on, n, email, at9); await runDigest(db, on, n, email, at9);
     assert.equal(sent.length, 1, "one digest a local day"); assert.equal(sent[0].key, `digest-${SID}-2026-12-02`);
     assert.equal(sent[0].d.link, "https://prmonster.stauniverse.tech/app/review");
+    // vision fix 1: every item in the payload has a type kicker and a "Type · Place" label (never "Pitch")
+    assert.ok(sent[0].d.items.length && sent[0].d.items.every((i: any) => i.kicker && i.kicker !== "Pitch" && / \u00b7 /.test(i.label)), JSON.stringify(sent[0].d.items));
     await runDigest(db, { ...on, AUTODRAFT_SUBJECTS: "" }, n, email, new Date("2026-12-03T07:00:00Z")); assert.equal(sent.length, 1, "not allowlisted: no mail");
     db.T.approval_prefs.push({ subject_id: SID, cadence: "daily_digest", digest_hour: 9, tz: "America/New_York" });
     await runDigest(db, on, n, email, new Date("2026-12-03T07:00:00Z")); assert.equal(sent.length, 1, "owner tz wins over Nicosia");
     await runDigest(db, on, n, email, new Date("2026-12-03T14:00:00Z")); assert.equal(sent.length, 2, "09:00 New York");
-    const m = digestEmail(sent[0].d); assert.equal(m.subject, "Two drafts wait for you"); assert.ok(m.html.includes("Review drafts"));
+    const m = digestEmail(sent[0].d); assert.equal(m.subject, "Two items are ready for your approval"); assert.ok(m.html.includes("Open Review"));
     for (const x of [m.subject, m.html, m.text]) assert.ok(!/[\u2013\u2014]/.test(x), "no em or en dashes"); }
   assert.deepEqual(localParts(new Date("2026-12-02T07:30:00Z"), "Bad/Zone"), { day: "2026-12-02", hour: 9, tz: "Europe/Nicosia" });
   console.log("autodraft tests passed");

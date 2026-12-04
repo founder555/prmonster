@@ -1,0 +1,1 @@
+{% case payload.items.size %}{% when 1 %}One{% when 2 %}Two{% when 3 %}Three{% when 4 %}Four{% when 5 %}Five{% when 6 %}Six{% when 7 %}Seven{% when 8 %}Eight{% when 9 %}Nine{% when 10 %}Ten{% else %}{{ payload.items.size }}{% endcase %} {% if payload.items.size == 1 %}item is{% else %}items are{% endif %} ready for your approval

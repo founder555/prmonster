@@ -6,7 +6,7 @@ import { digestNotifier, novuEnabled, novuNotifier, withFallback } from "../src/
 import type { ApprovalNotifier, DigestPayload } from "../src/lib/approval-notify.ts";
 
 const d: DigestPayload = { subjectName: "Aloya CY", link: "https://prmonster.stauniverse.tech/app/review",
-  items: [{ title: "Pitch to Cyprus Mail", kind: "outreach", route_kind: "journalist", expires_at: null }] };
+  items: [{ title: "Cyprus Mail", summary: "Journalist email \u00b7 Cyprus Mail", kind: "outreach", route_kind: "journalist", expires_at: null }] };
 const calls: { url: string; init: RequestInit }[] = [];
 const reply = (status: number, body: unknown) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(body), { status }); };
 

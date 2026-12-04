@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PREPARED 2026-12-04, NOT RUN. Swaps only the HTML body of Novu workflow `approval-needed` (step approval-email) for
+# Swaps the HTML body (and, since 2026-12-05, the subject from lab/email/novu-approval-needed.subject.txt) of Novu workflow `approval-needed` (step approval-email) for
 # lab/email/novu-approval-needed.html. Subject, payload schema, preferences and every other field stay as they are.
 # Usage (from repo root, after the Worker serving /a/email-logo-v1.png and /a/email-monster-v1.png is live):
 #   NOVU_SECRET_KEY=<Dev key>  ./tools/novu-update-approval-body.sh dev
@@ -16,6 +16,8 @@ import json, sys, pathlib
 env = sys.argv[1]
 d = json.load(open(f"novu-approval-needed.{env}.before.json"))["data"]
 body = pathlib.Path("lab/email/novu-approval-needed.html").read_text()
+subj_f = pathlib.Path("lab/email/novu-approval-needed.subject.txt")
+subject = subj_f.read_text().strip() if subj_f.exists() else None
 assert "{{ payload.link }}" in body and "payload.items" in body
 steps = []
 for s in d["steps"]:
@@ -23,6 +25,7 @@ for s in d["steps"]:
     if s["stepId"] == "approval-email":
         assert cv.get("editorType") == "html", cv.get("editorType")
         cv["body"] = body
+        if subject: cv["subject"] = subject  # 2026-12-05: subject matches the headline ("Three items are ready for your approval")
     steps.append({"_id": s["_id"], "stepId": s["stepId"], "name": s["name"], "type": s["type"], "controlValues": cv})
 upd = {k: d[k] for k in ("name", "workflowId", "description", "tags", "active", "payloadSchema", "validatePayload", "severity") if k in d}
 upd["origin"] = d.get("origin", "novu-cloud"); upd["steps"] = steps
