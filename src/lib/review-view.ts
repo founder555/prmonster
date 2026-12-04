@@ -61,6 +61,8 @@ export function reviewItem(o: Any, tz?: string | null) {
     why: pl.fit_reason ? nodash(pl.fit_reason) : null, subject, parts, sources, checks,
     gaps: parts.reduce((n, p) => n + p.paras.flat().filter((l: Any) => l.k === "gap").length, 0),
     checked: g.claim_check?.checked ?? null, st: o.state, hash: o.state === "approved" ? o.approved_hash : o.body_hash, approved_at: approvedAt,
+    // Its pending card in the approvals queue (approve goes through it); null for older drafts without one.
+    card: o.card?.id ? { id: o.card.id } : null, subject_id: o.card?.subject_id ?? o.subject_id ?? null,
   };
 }
 

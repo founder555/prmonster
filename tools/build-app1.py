@@ -102,13 +102,22 @@ r0 = rep(r0, "setTimeout(function () { fall(it, fold, land, finish); }, ls.lengt
          "setTimeout(function () { fall(it, fold, land, finish); }, ls.length * step + 450); }, function () { busy = false; var b = $('#ok'); if (b) { b.removeAttribute('aria-disabled'); b.innerHTML = E(it.cta) + ' <span class=\"kc\" aria-hidden=\"true\">A</span>'; } }); }")
 SAVE = r"""
   function post(u, b) { return fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  // The approvals queue (2026-12-04): the draft's pending card, matched on the exact words (hash) about to be approved.
+  function cardFor(it, h) { if (!it.subject_id) return Promise.resolve(null);
+    return fetch('/api/app/subjects/' + encodeURIComponent(it.subject_id) + '/approvals', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : { items: [] }; })
+      .then(function (j) { var c = (j.items || []).filter(function (x) { return x.ref_id === it.id && x.payload_hash === h; })[0]; return c ? c.id : null; }).catch(function () { return null; }); }
   function saveApproval(it) { var f = S.fill[it.id] || {}, ed = {};
     Object.keys(f).forEach(function (k) { var l = lineOf(it, k); if (!l || l.k !== 'gap') return; var p = k.indexOf('s.') === 0 ? it.subject : it.parts[+k.split('.')[0]];
       ed[p.key] = (ed[p.key] != null ? ed[p.key] : p.text).replace('[' + l.t + ']', f[k]); });
     var parts = Object.keys(ed).map(function (key) { return { key: key, text: ed[key] }; }), base = '/api/pitches/' + encodeURIComponent(it.id);
     return (parts.length ? post(base + '/edit', { parts: parts }) : Promise.resolve({ body_hash: it.hash }))
-      .then(function (v) { return post(base + '/approve', { body_hash: v.body_hash }); })
-      .then(function (v) { if (v.status !== 'approved') throw new Error('not_approved'); it.hash = v.body_hash; return String(v.body_hash || '').toUpperCase(); }); }
+      .then(function (v) { var h = v.body_hash;
+        // Edited words get a new card (the old one went stale); unedited words use the card the page was given.
+        return (parts.length || !it.card ? cardFor(it, h) : Promise.resolve(it.card.id)).then(function (cid) {
+          if (cid) return post('/api/app/approvals/' + encodeURIComponent(cid) + '/decide', { decision: 'approved', shown_hash: h })
+            .then(function (x) { if (x.state !== 'approved') throw new Error('not_approved'); return h; });
+          return post(base + '/approve', { body_hash: h }).then(function (x) { if (x.status !== 'approved') throw new Error('not_approved'); return x.body_hash; }); }); })
+      .then(function (h) { it.hash = h; it.card = null; return String(h || '').toUpperCase(); }); }
 """
 r0 = rep(r0, "  function approve() {", SAVE + "  function approve() {")
 r0 = rep(r0, "var q = new URLSearchParams(location.search); (q.get('skip') || '').split(',').filter(Boolean).forEach(function (id) { var it = byId(id); if (!it) return; S.done[id] = { at: '09:41' }; nApproved++; sha(plainText(it)).then(function (h) { S.done[id].hash = h; }); });",

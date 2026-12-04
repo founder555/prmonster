@@ -3,14 +3,22 @@
  * tabs show but do nothing. Owner only: signed out -> /account (sign in), someone else's brief -> 404. Nothing here sends.
  *   GET /app/brief        -> 302 to the owner's newest scan that has a brief
  *   GET /app/brief/:id    the live brief design inside the app (data from the page's own GET /api/v3/scans/:id/brief)
- *   GET /app/review       the owner's Pitch Desk drafts waiting for approval; approve uses POST /api/pitches/:id/(edit|)approve
+ *   GET /app/review       the owner's Pitch Desk drafts waiting for approval. A draft with a pending card in the approvals
+ *                         queue is approved through that card (POST /api/app/approvals/:id/decide, bound to the hash shown);
+ *                         a draft without a card (older rows) keeps POST /api/pitches/:id/approve. Filled gaps go through
+ *                         /api/pitches/:id/edit first (new words, new card). Nothing sends.
+ *   GET /app/today        the app home (2026-12-04): what needs you, what your team did, next (src/lib/today-view.ts)
+ *   GET /app              -> /app/today
  * Off unless APP_APPROVALS_ENABLED and PITCH_DESK_ENABLED are "true".
  */
 import { Hono, type Context } from "hono";
 import type { Env } from "../env";
 import { currentUser, type User } from "../lib/auth";
 import { Db } from "../lib/db";
-import { appBriefPage, appReviewPage } from "../pages/app1.gen";
+import { appBriefPage, appReviewPage, appTodayPage } from "../pages/app1.gen";
+import { buildToday, loadToday, pickSubject } from "../lib/today-view";
+import { TODAY_LOCAL, todayHeader, todayMain } from "../lib/today-html";
+import { userOwnsSubject } from "../lib/subject";
 import { host, inlineJson, reviewData } from "../lib/review-view";
 
 type Any = Record<string, any>;
@@ -31,6 +39,18 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
   const r = new Hono<{ Bindings: Env }>();
   r.use("*", async (c, next) => { if (c.env.APP_APPROVALS_ENABLED !== "true" || c.env.PITCH_DESK_ENABLED !== "true") return c.notFound(); await next(); });
   const signIn = (c: Context) => c.redirect("/account", 302);
+
+  r.get("/", (c) => c.redirect("/app/today", 302));
+  r.get("/today", async (c) => {
+    const u = await deps.user(c); if (!u) return signIn(c);
+    const db = deps.db(c.env);
+    const want = c.req.query("s"); const sid = await pickSubject(db, u.id, want && UUID.test(want) ? want : null);
+    // No paid subject yet: the newest brief they own (the existing app Brief), else the homepage.
+    if (!sid || !(await userOwnsSubject(db, sid, u.id))) return c.redirect("/app/brief", 302);
+    const rows = await loadToday(db, sid, u.id); if (!rows) return c.redirect("/app/brief", 302);
+    const v = buildToday(rows);
+    return c.html(appTodayPage.replace("__APP_HEAD__", () => todayHeader(v)).replace("__APP_MAIN__", () => todayMain(v)).replace("__APP_JS__", () => TODAY_LOCAL), 200, PRIV);
+  });
 
   r.get("/brief", async (c) => {
     const u = await deps.user(c); if (!u) return signIn(c);
@@ -59,7 +79,14 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     let rows: Any[] = []; let subject = { name: "", site: "" }; const tz = scans[0]?.timezone ?? null;
     if (scans.length) {
       rows = await db.select<Any>("outreach", `origin=eq.pitch_desk&scan_id=in.(${scans.map((s) => s.id).join(",")})&state=in.(awaiting_approval,approved)` +
-        `&select=id,scan_id,state,place,place_type,draft,claims,guard,body_hash,approved_hash,approved_at,created_at&order=created_at.asc&limit=100`);
+        `&select=id,scan_id,subject_id,state,place,place_type,draft,claims,guard,body_hash,approved_hash,approved_at,created_at&order=created_at.asc&limit=100`);
+      // The one approval queue: each draft's pending card (Phase 2 desks write one per draft; older drafts may have none).
+      const waiting = rows.filter((o) => o.state === "awaiting_approval").map((o) => o.id);
+      if (waiting.length) {
+        const cards = await db.select<Any>("approvals", `kind=eq.outreach&state=eq.pending&ref_id=in.(${waiting.join(",")})&select=id,ref_id,payload_hash,subject_id&limit=200`);
+        const byRef = new Map(cards.map((a) => [a.ref_id, a]));
+        for (const o of rows) { const a = byRef.get(o.id); if (a && a.payload_hash === o.body_hash) o.card = { id: a.id, subject_id: a.subject_id }; }
+      }
       const sid = (rows.length ? scans.find((s) => s.id === rows[rows.length - 1].scan_id) : scans[0])?.subject_id;
       if (sid) { const [sj] = await db.select<Any>("subjects", `id=eq.${sid}&select=display_name,primary_url`); if (sj) subject = { name: sj.display_name ?? "", site: host(sj.primary_url) }; }
     }
