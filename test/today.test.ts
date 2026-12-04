@@ -95,6 +95,12 @@ assert.equal(v.did.sub, "12 agents, 29 tasks since your first scan.");
 assert.deepEqual(v.next.map((n) => [n.title, n.dom]), [["ToolDEX", "tool-dex.com"], ["No independent press coverage, yet", null]]);
 assert.equal(v.presence[1].body, "One item is approved and goes out when live submissions start. 2 places in your plan fit you.");
 
+// a desk's run of drafts becomes one line; a planned place that already has a draft is not "next"
+const ev2 = [...rows.events, { subject_id: SUBJ, seq: 4, kind: "approval", message: "The Pitch Desk drafted a directory listing for Build Stack Tools. It waits for you in Review.", refs: {}, customer_visible: true, created_at: "2026-12-04T04:18:44Z" }];
+const v2 = buildToday({ ...rows, events: ev2, matches: [...rows.matches, { state: "queued", route_rank: 11, rank: 1, destinations: { name: "AgentHub", official_url: "https://agent-hub.example" } }] });
+assert.equal(v2.did.feed[0].text, "The Pitch Desk drafted 2 directory listings: Build Stack Tools and AgentHub. They wait for you in Review.");
+assert.equal(v2.next[0].title, "ToolDEX", "AgentHub already has a draft");
+
 // ---------- markup (v2 structure), no dashes, escaping
 const H = todayMain(v);
 for (const k of ['class="td"', 'class="now"', 'class="base"', 'class="pls"', 'class="nd"', 'class="tm"', 'class="nx"', 'href="/app/review">Review drafts</a>'])

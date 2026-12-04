@@ -115,13 +115,27 @@ export function buildToday(r: TodayRows): TodayView {
   if (lastV && lastV.version > 1) { const t = sv.get(`${lastV.scan_id}:${lastV.version}`); feed.push({ at: lastV.created_at, text: `Brief version ${lastV.version}.${t != null ? ` Score ${t}.` : ""}` }); }
   if (first) feed.push({ at: first.created_at, text: `First scan${site ? ` of ${site}` : ""}. Score ${first.total}.` });
   feed.sort((a, b) => b.at.localeCompare(a.at));
+  // One line for a desk's run of drafts of one kind within two hours ("drafted 3 directory listings: A, B and C").
+  const DR = /^The (Pitch|Submission) Desk drafted (?:a|an) (.+?) for (.+?)\. It waits for you in Review\.$/;
+  for (let i = 0; i < feed.length; i++) {
+    const m = DR.exec(feed[i].text); if (!m) continue;
+    const names = [m[3]]; let j = i + 1;
+    while (j < feed.length) { const n = DR.exec(feed[j].text); if (!n || n[1] !== m[1] || n[2] !== m[2] || Date.parse(feed[i].at) - Date.parse(feed[j].at) > 2 * 3600e3) break; names.push(n[3]); j++; }
+    if (names.length > 1) {
+      const list = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+      feed.splice(i, j - i, { at: feed[i].at, text: `The ${m[1]} Desk drafted ${names.length} ${m[2].replace(/^(\w+) (\w+)$/, "$1 $2s").replace(/^(\w+)$/, "$1s").replace(/ys$/, "ies")}: ${list}. They wait for you in Review.` });
+    }
+  }
   const team = firm.team ?? null;
   const did = { sub: team?.agents && team?.tasks ? `${team.agents} agents, ${team.tasks} tasks since your first scan.` : null, feed: feed.slice(0, 8) };
 
   // ---- next: the top of the plan nothing has started on; else the first thing holding the brief back
+  // A place that already has a draft (older rows carry no match) is not "next".
+  const started = new Set(r.outreach.flatMap((o) => [dom(o.place?.url), shortPlace(String(o.place?.name ?? "")).toLowerCase()]).filter(Boolean));
   const next: NextItem[] = r.matches.filter((m) => m.state === "queued" || m.state === "proposed")
     .sort((a, b) => (a.route_rank ?? 99) - (b.route_rank ?? 99) || (a.rank ?? 999) - (b.rank ?? 999))
     .map((m) => { const nm = m.destinations?.name ?? m.opportunities?.name; const url = m.destinations?.official_url ?? m.opportunities?.url ?? (m.destinations?.domain ? `https://${m.destinations.domain}` : null);
+      if (!nm || started.has(shortPlace(String(nm)).toLowerCase()) || (url && started.has(dom(url)))) return null;
       return nm ? { title: shortPlace(String(nm)), line: m.state === "queued" ? "In your plan. Your team drafts it next." : "In your plan. Not drafted yet.", dom: url ? dom(url) : null } : null; })
     .filter((x): x is NextItem => !!x).slice(0, 2);
   const hb: Any[] = Array.isArray(firm.holding_back) ? firm.holding_back : [];
