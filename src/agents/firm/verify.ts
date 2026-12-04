@@ -118,15 +118,42 @@ export function routeLinks(page: PageRead, max = 2): string[] {
   return scored.sort((a, b) => b.s - a.s).slice(0, max).map((x) => x.u);
 }
 
-/** Dates on the page that sit near deadline words, read by chrono-node against today. */
+/**
+ * Dates on the page that sit near deadline words, read by chrono-node against today. Upcoming dates come first (up to 4,
+ * in page order), then past ones (up to 2), each marked, so a stale banner for an old cycle cannot crowd out the current one.
+ */
 export function deadlineHints(text: string, today: Date) {
-  const out: { text: string; date: string; context: string }[] = [];
+  const all: { text: string; date: string; context: string; upcoming: boolean }[] = []; const seen = new Set<string>();
+  const day = today.toISOString().slice(0, 10);
   for (const r of chrono.parse(text.slice(0, 40_000), today, { forwardDate: false })) {
     const ctx = text.slice(Math.max(0, r.index - 90), r.index + r.text.length + 40).replace(/\s+/g, " ");
     if (!/deadline|close[sd]?|due|until|by\b|submission|application|entries|entry|apply|cfp|call for|open|ends?\b/i.test(ctx)) continue;
-    out.push({ text: r.text, date: r.start.date().toISOString().slice(0, 10), context: ctx }); if (out.length >= 6) break;
+    const date = r.start.date().toISOString().slice(0, 10); const k = `${r.text}|${date}`; if (seen.has(k)) continue; seen.add(k);
+    all.push({ text: r.text, date, context: ctx, upcoming: date >= day }); if (all.length >= 60) break;
   }
-  return out;
+  return [...all.filter((d) => d.upcoming).slice(0, 4), ...all.filter((d) => !d.upcoming).slice(0, 2)];
+}
+/** Words that mark where a page says whether a way in is open: deadlines, entry windows, applications, submissions. */
+export const WINDOW_WORDS = /deadline|entries|entry|apply|applications?|submissions?|submit|closing|closes?d?\b|opens?\b|now open|call for|cfp|nominat|rolling|accepting/gi;
+/**
+ * The text the judge reads from one page: the top of the page, then windows of text around deadline / entry / apply /
+ * submission / closing words further down, in page order, within a size cap. Every window is a verbatim slice, so a
+ * quote copied from it is still found on the page. A page shorter than the cap is returned whole. Pure.
+ * (JIMSO, 2026-12-04: "Winter Awards 2027 Entries open" sat past the first ~1,400 chars and the judge said closed.)
+ */
+export function judgeWindows(text: string, cap: number, top = Math.round(cap * 0.35), around = 220): string {
+  if (text.length <= cap) return text;
+  const spans: [number, number][] = [[0, Math.min(text.length, top)]];
+  for (const m of text.matchAll(WINDOW_WORDS)) {
+    const at = m.index ?? 0; if (at < top) continue;
+    let a = Math.max(0, at - around), b = Math.min(text.length, at + m[0].length + around);
+    // snap to whitespace so a window does not start or end mid-word
+    const sa = text.lastIndexOf(" ", a); if (sa > a - 30 && sa >= 0) a = sa + 1; const sb = text.indexOf(" ", b); if (sb !== -1 && sb < b + 30) b = sb;
+    const last = spans[spans.length - 1]; if (a <= last[1] + 40) last[1] = Math.max(last[1], b); else spans.push([a, b]);
+  }
+  const out: string[] = []; let used = 0;
+  for (const [a, b] of spans) { const room = cap - used; if (room < 80) break; const piece = text.slice(a, Math.min(b, a + room)); out.push(piece); used += piece.length + 7; }
+  return out.join("\n[...]\n");
 }
 export function priceHints(text: string) {
   const out: string[] = []; const re = /([$€£]\s?\d[\d,.]*(\s?(usd|eur|gbp))?|\b\d[\d,.]*\s?(usd|eur|gbp|dollars|euros)\b|\bfree\b[^.\n]{0,50}|\bpaid\b[^.\n]{0,40}|\b(entry|submission|application|listing) fee\b[^.\n]{0,50})/gi;
@@ -269,10 +296,10 @@ const catLine = (c: string) => LEGACY_CATEGORIES[c] && !CAT_TEXT[c] ? `legacy "$
 function block(g: Gathered, idx: number, perPage: number) {
   const p = g.place; const pages = g.pages.filter((x) => x.text || x.status !== null || x.error);
   const head = `### PLACE ${idx} (id ${idx})\nName: ${p.name}\nBank URL: ${p.url}\nBank category: ${catLine(p.category)}${p.place_type ? ` (type ${p.place_type})` : ""}\nBank audience: ${[...(p.segments ?? []), ...(p.audience_topics ?? [])].join(", ") || "not recorded"}\nBank notes: ${String(p.fit_notes ?? "").slice(0, 200)}${p.cost_note ? ` | cost note: ${String(p.cost_note).slice(0, 80)}` : ""}`;
-  const body = pages.map((x, j) => `--- page ${j + 1}, ${x.via === "exa" ? "INDEXED copy (Exa index, not live)" : "LIVE"}: ${x.final_url ?? x.url} (HTTP ${x.status ?? x.error}, read via ${x.via}${x.blocked ? `, ${x.blocked}` : ""}${x.parked ? `, PARKED SIGNAL: ${x.parked}` : ""})\nTitle: ${x.title.slice(0, 120)}\n${x.text.slice(0, j === 0 ? perPage : Math.round(perPage * 0.8))}`).join("\n")
+  const body = pages.map((x, j) => `--- page ${j + 1}, ${x.via === "exa" ? "INDEXED copy (Exa index, not live)" : "LIVE"}: ${x.final_url ?? x.url} (HTTP ${x.status ?? x.error}, read via ${x.via}${x.blocked ? `, ${x.blocked}` : ""}${x.parked ? `, PARKED SIGNAL: ${x.parked}` : ""})\nTitle: ${x.title.slice(0, 120)}\n${x.via === "exa" ? x.text.slice(0, j === 0 ? perPage : Math.round(perPage * 0.8)) : judgeWindows(x.text, j === 0 ? perPage : Math.round(perPage * 0.8))}`).join("\n")
     + (g.indexed ?? []).map((d) => `\n--- INDEXED copy (Exa index, NOT live; ${d.published ? `dated ${d.published}` : "undated"}${d.stale ? ", may be STALE" : ""}): ${d.url}\n${d.highlights.map((h) => `"${h.slice(0, 400)}"`).join("\n")}`).join("");
   const links = g.main.links.length ? `\nLinks seen on page 1 that look like a way in: ${routeLinks(g.main, 5).join(" ") || "none"}` : "";
-  const hints = `${g.dates.length ? `\nDates near deadline words (chrono-node): ${g.dates.map((d) => `"${d.text}"=${d.date} in "${d.context}"`).join(" ; ")}` : ""}${g.prices.length ? `\nPrice mentions: ${g.prices.map((x) => `"${x}"`).join(" ; ")}` : ""}`;
+  const hints = `${g.dates.length ? `\nDates near deadline words (chrono-node): ${g.dates.map((d) => `"${d.text}"=${d.date} (${d.upcoming ? "UPCOMING" : "PAST"}) in "${d.context}"`).join(" ; ")}` : ""}${g.prices.length ? `\nPrice mentions: ${g.prices.map((x) => `"${x}"`).join(" ; ")}` : ""}`;
   return `${head}\n${body}${links}${hints}`;
 }
 
@@ -285,14 +312,16 @@ LIVE pages were read today and are the truth about the place now. INDEXED copies
 - category_match: does the place fit its Bank category? If not, suggested_category = the right one (else "").
 - audience_match: does the audience the page serves fit the Bank audience ("unclear" if the bank has none).
 - open_state + deadline_quote: copy the exact deadline text from the page (e.g. "Applications close 15 January 2027"); closed if the page says closed or the deadline is before today; rolling if it says rolling/ongoing.
+  When a page lists several cycles, rounds or programs, judge the current or next one: a past deadline of one cycle does not close the place while another cycle on a LIVE page is open or has an UPCOMING deadline; then copy that cycle's deadline as deadline_quote.
 - cost_kind + fee_quote: copy the exact price text if a fee is stated. pay_to_play = true only when payment buys editorial coverage, a feature or a review presented as independent (not for an ordinary paid listing, ad or award entry fee).
 - red_flags: parked, spam_link_farm (pages of unrelated links, SEO link farm, PBN), scam, adult_or_gambling, login_wall (nothing visible without logging in), error_page, unrelated_content, ai_submissions_banned. Small, new or low-traffic sites are NOT red flags.
+- A LIVE page may show the top of the page and then passages around deadline and entry words, separated by [...]. Read all of them. Never copy a quote across a [...] mark.
 - quote: one exact sentence or phrase (max 200 characters) copied character for character from the page text that best proves your takes_submissions / open_state verdict; evidence_url: the page it is on. Never paraphrase in quote.
 - notes: one short line.
 Return one entry per PLACE with id = the place number.`;
 
 /** Step 3: one StaRouter call per batch of up to 8 places. */
-export async function judge(llm: Llm, batch: Gathered[], todayIso: string, perPage = 1800) {
+export async function judge(llm: Llm, batch: Gathered[], todayIso: string, perPage = 3000) {
   const msg = batch.map((g, i) => block(g, i, perPage)).join("\n\n");
   const ask = (alias: "balanced" | "json") => llm.json<{ places: any[] }>({ alias, schemaName: "place_verdicts", maxTokens: Math.min(16000, 2500 + 900 * batch.length), timeoutMs: 120_000, schema: JUDGE_SCHEMA as any,
     messages: [{ role: "system", content: SYSTEM(todayIso) }, { role: "user", content: msg }] });

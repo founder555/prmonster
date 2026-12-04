@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { placeKey, siteKey, domainColumn, normUrl } from "../src/agents/firm/placekey.ts";
 import { parseMarkdown, parseSource, mergeCandidates, seedRow, categoryFor, isPlaceUrl, type SeedSource } from "../src/agents/firm/seedlists.ts";
-import { decide, quoteOn, parkedReason, verdictPatch, type Gathered, type PageRead } from "../src/agents/firm/verify.ts";
+import { decide, quoteOn, parkedReason, verdictPatch, judgeWindows, deadlineHints, type Gathered, type PageRead } from "../src/agents/firm/verify.ts";
 import { mixOrder, weightsFor, placeScore } from "../src/agents/firm/mix.ts";
 
 // ---- place keys
@@ -114,4 +114,26 @@ assert.ok(musician.press_outlet > musician.launch_showcase);
 assert.ok(placeScore(R("podcast", null, 0, { place_type: "playlist" }), { segments: ["saas"] }) < placeScore(R("podcast", null, 0, { place_type: "playlist" }), { segments: ["musician"] }));
 assert.ok(placeScore(R("award", "verified", 0, { deadline_at: "2026-01-01T00:00:00Z" }), { segments: [] }, now) < placeScore(R("award", "verified"), { segments: [] }, now), "past deadlines sink");
 assert.equal(mixOrder(rows, founder, 3).length, 3);
+// ---- judge windows (JIMSO 2026-12-04: "Entries open" sat below the first ~1,400 chars)
+{
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `Menu item ${i} about the jury and our winners.`).join("\n");
+  const page = `JIMSO Awards\nAutumn Awards Finalists announced Entry deadline 29 October 2026 Apply\n${filler(80)}\nAutumn Awards 2026 Entries closed\n${filler(40)}\nWinter Awards 2027 Entries open\nEntries open 17 November 2026\nFinal deadline 28 January 2027\n${filler(80)}`;
+  assert.ok(page.length > 9000);
+  assert.ok(!page.slice(0, 1440).includes("Winter Awards 2027 Entries open"), "the old cut missed it");
+  const w = judgeWindows(page, 2400);
+  assert.ok(w.length <= 2400 + 40, `capped: ${w.length}`);
+  assert.ok(w.startsWith("JIMSO Awards\nAutumn Awards Finalists announced"), "keeps the top");
+  assert.ok(w.includes("Winter Awards 2027 Entries open") && w.includes("Final deadline 28 January 2027"), "window around the open cycle");
+  assert.ok(w.includes("Autumn Awards 2026 Entries closed"), "window around the closed cycle too");
+  assert.ok(w.indexOf("Autumn Awards 2026 Entries closed") < w.indexOf("Winter Awards 2027"), "page order kept");
+  assert.ok(w.includes("[...]"), "gaps marked");
+  for (const piece of w.split("\n[...]\n")) assert.ok(page.includes(piece), "every window is a verbatim slice");
+  assert.ok(quoteOn("Winter Awards 2027 Entries open", [{ url: "u", final_url: "u", status: 200, error: null, title: "", text: page, links: [] } as any]), "quote from a window is on the page");
+  assert.equal(judgeWindows("short page", 2400), "short page", "short pages whole");
+  const noWords = filler(200); assert.equal(judgeWindows(noWords, 1000).length, Math.round(1000 * 0.35), "no window words: just the top");
+  const hints = deadlineHints(`Entry deadline 29 October 2026 Apply\nEarly-bird ends 24 September 2026\nRegular ends 15 October 2026\nFinal deadline 29 October 2026\nWinners 12 November 2026\nEntries closed\nWinter Awards 2027 Entries open\nEntries open 17 November 2026\nEarly-bird ends 17 December 2026\nFinal deadline 28 January 2027`, new Date("2026-12-04T12:00:00Z"));
+  assert.equal(hints[0].date, "2026-12-17", "upcoming dates first, ahead of the stale banner");
+  assert.ok(hints.some((h) => h.date === "2027-01-28" && h.upcoming));
+  assert.ok(hints.filter((h) => !h.upcoming).length <= 2, "past dates capped");
+}
 console.log("places ok");
