@@ -4,6 +4,7 @@ import type { Llm } from "../../lib/llm";
 import { VERIFY_STATUSES, quoteOn, verdictPatch, verifyBatch, type PageRead, type PlaceIn, type Renderer, type Verdict } from "./verify";
 import { normUrl, placeKey } from "./placekey";
 import { PLACE_CATEGORIES } from "./catalog";
+import { runnerOn } from "../../lib/runner";
 
 /**
  * Place Bank persistence for the verifier, shared by the Inngest functions (places.ts) and the Place Verifier desk's tools.
@@ -76,8 +77,9 @@ export async function placeDeskTool(tool: string, a: any, s: { pages: Record<str
   }
   if (tool === "render_page") {
     const url = normUrl(String(a.url ?? "")); if (!url) return "invalid url";
-    const allow = await verifyAllowance(deps.db); if (!deps.env?.BROWSER || allow.browser_ms < 20_000) return "browser unavailable (no binding or today's browser minutes are used up)";
-    const { cfRenderer, htmlText } = await import("./verify"); const r = cfRenderer(deps.env.BROWSER, Math.min(60_000, allow.browser_ms));
+    const allow = await verifyAllowance(deps.db); const vps = runnerOn(deps.env);
+    if ((!deps.env?.BROWSER && !vps) || (!vps && allow.browser_ms < 20_000)) return "browser unavailable (no binding or today's browser minutes are used up)";
+    const { pickRenderer, htmlText } = await import("./verify"); const r = pickRenderer(deps.env, Math.min(60_000, Math.max(allow.browser_ms, 0)));
     try { const out = await r.render(url); await meterDay(deps.db, { browser_ms: r.spentMs() }); if (!out?.html) return "the browser could not open the page";
       const h = htmlText(out.html, out.final_url ?? url); s.pages[out.final_url ?? url] = { title: h.title, text: h.text.slice(0, 20_000), date: null };
       return `== ${out.final_url ?? url} (HTTP ${out.status ?? "?"}, ${h.title.slice(0, 100)})\n${h.text.slice(0, 3500)}`; }

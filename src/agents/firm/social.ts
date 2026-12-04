@@ -3,6 +3,7 @@ import type { Env } from "../../env";
 import type { Exa } from "../../lib/exa";
 import type { Daytona } from "../../lib/daytona";
 import { identityMatch, type SubjectRef } from "./profiles";
+import { runnerOn, VpsBrowser } from "../../lib/runner";
 import { checkExists, ownSiteEligible, ownSiteLinkOn, siteLinkProfile, OWN_SITE_LINK_LABEL, type Existence } from "./exists";
 
 /**
@@ -11,6 +12,7 @@ import { checkExists, ownSiteEligible, ownSiteLinkOn, siteLinkProfile, OWN_SITE_
  *   1. Exa (already paid): links on the subject's own site, platform-filtered search, Contents for the profile page.
  *   2. Keyless platform metadata: TikTok/X/YouTube oEmbed, the YouTube channel page (meta + its own link list) and its RSS feed.
  *   3. Cloudflare Browser Rendering (Worker binding BROWSER, @cloudflare/puppeteer).
+ *   3b. VPS browser (browserless on our own box, src/lib/runner.ts, flag PROFILES_VPS_BROWSER): open-web reads the Daytona tier blocks.
  *   4. Daytona agent computer (Playwright in the sandbox; the org's tier may block the open web).
  *   5. Browserbase Fetch API (official SDK; off until BROWSERBASE_API_KEY and its flag are set).
  * A page that answers with a login wall or a bot check counts as not read; nothing tries to get around it.
@@ -22,7 +24,7 @@ export const SOCIAL_PLATFORMS: Platform[] = ["facebook", "instagram", "tiktok", 
 const DOMAINS: Record<Platform, string[]> = { facebook: ["facebook.com"], instagram: ["instagram.com"], tiktok: ["tiktok.com"], youtube: ["youtube.com"], x: ["x.com", "twitter.com"],
   crunchbase: ["crunchbase.com"], producthunt: ["producthunt.com"] };
 
-export type Source = "exa" | "oembed" | "youtube_page" | "youtube_rss" | "cf_browser" | "daytona" | "browserbase";
+export type Source = "exa" | "oembed" | "youtube_page" | "youtube_rss" | "cf_browser" | "vps_browser" | "daytona" | "browserbase";
 /** Flags (wrangler vars, not secrets). A source runs only when its flag is "true" and, where it needs one, its key or binding exists. */
 export function sourcesOn(env: Env): Record<Source, { on: boolean; why: string }> {
   const e = env as any; const f = (k: string) => e[k] === "true";
@@ -32,6 +34,7 @@ export function sourcesOn(env: Env): Record<Source, { on: boolean; why: string }
     youtube_page: { on: f("PROFILES_YOUTUBE_PAGE"), why: f("PROFILES_YOUTUBE_PAGE") ? "on" : "flag PROFILES_YOUTUBE_PAGE off" },
     youtube_rss: { on: f("PROFILES_YOUTUBE_PAGE"), why: f("PROFILES_YOUTUBE_PAGE") ? "on" : "flag PROFILES_YOUTUBE_PAGE off" },
     cf_browser: { on: f("PROFILES_CF_BROWSER") && !!e.BROWSER, why: !e.BROWSER ? "no BROWSER binding" : f("PROFILES_CF_BROWSER") ? "on" : "flag PROFILES_CF_BROWSER off" },
+    vps_browser: { on: f("PROFILES_VPS_BROWSER") && runnerOn(e), why: !runnerOn(e) ? "runner off (RUNNER_ENABLED / RUNNER_URL / RUNNER_TOKEN)" : f("PROFILES_VPS_BROWSER") ? "on" : "flag PROFILES_VPS_BROWSER off" },
     daytona: { on: f("PROFILES_DAYTONA_BROWSE") && !!e.DAYTONA_API_KEY, why: f("PROFILES_DAYTONA_BROWSE") ? (e.DAYTONA_API_KEY ? "on" : "no Daytona key") : "flag PROFILES_DAYTONA_BROWSE off (org tier blocks the open web)" },
     browserbase: { on: f("PROFILES_BROWSERBASE_ENABLED") && !!e.BROWSERBASE_API_KEY, why: !e.BROWSERBASE_API_KEY ? "no BROWSERBASE_API_KEY (not approved)" : f("PROFILES_BROWSERBASE_ENABLED") ? "on" : "flag PROFILES_BROWSERBASE_ENABLED off" },
   };
@@ -194,6 +197,16 @@ export async function daytonaRead(d: Daytona, url: string, probe = false): Promi
   return { url: b.final_url ?? url, title: b.title ?? null, text, via: "daytona", date: new Date().toISOString().slice(0, 10), blocked: blockedText(b.text, b.title) ?? ((b.status ?? 200) >= 400 ? `http_${b.status}` : null) };
 }
 
+/** The VPS browser (browserless), same Read contract as daytonaRead. */
+export async function vpsRead(v: VpsBrowser, url: string): Promise<Read> {
+  const b = await v.browse(url, 12000, { waitUntil: "domcontentloaded", settleMs: 2500 });
+  if (!b.ok) return { url, title: null, text: "", via: "vps_browser", date: null, blocked: b.blocked ? `url_blocked: ${b.error ?? ""}`.slice(0, 160) : `error: ${b.error ?? ""}`.slice(0, 160) };
+  const metaDesc = String(b.meta?.["og:description"] ?? b.meta?.description ?? "");
+  const text = `${metaDesc ? `description: ${metaDesc}\n` : ""}${b.text ?? ""}\nLINKS: ${(b.links ?? []).slice(0, 150).map((l) => l.h).join(" ")}`;
+  return { url, title: b.title ?? null, text, via: "vps_browser", date: new Date().toISOString().slice(0, 10), blocked: blockedText(b.text ?? "", b.title ?? null) ?? ((b.status ?? 200) >= 400 ? `http_${b.status}` : null),
+    status: b.status ?? null, finalUrl: b.final_url ?? url, meta: b.meta ?? {} };
+}
+
 export type SocialBasis = ReturnType<typeof identityMatch> | "own_site_link";
 export interface SocialHit { platform: Platform; url: string; handle: string; found_via: string[]; read_via: Source | null; tried: { via: Source; result: string }[]; basis: SocialBasis;
   /** "Linked from your site" when the match rests on the subject's own site linking the profile (identity only). */ label?: string | null; existence?: Existence | null;
@@ -248,7 +261,7 @@ export function followersOf(text: string): { n: number; label: string; text: str
  * Finds and verifies the subject's profiles on the seven platforms. Spends at most ~6 Exa searches and 2 Contents calls
  * per subject; browser reads are capped (maxBrowser) because Browser Rendering bills by browser time.
  */
-export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | null, subj: SubjectRef & { siteUrl?: string | null }, opts: { opKey: string; platforms?: Platform[]; maxBrowser?: number } = { opKey: "social" }): Promise<SocialReport> {
+export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | null, subj: SubjectRef & { siteUrl?: string | null }, opts: { opKey: string; platforms?: Platform[]; maxBrowser?: number; vps?: VpsBrowser } = { opKey: "social" }): Promise<SocialReport> {
   const on = sourcesOn(env); const platforms = opts.platforms ?? SOCIAL_PLATFORMS; const notes: string[] = [];
   const ownSiteOn = ownSiteLinkOn(env);
   const cands = new Map<string, { platform: Platform; handle: string; via: Set<string>; pre?: Read }>();
@@ -298,6 +311,7 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
   }
   let browserReads = 0; const maxBrowser = opts.maxBrowser ?? 6;
   const cf = on.cf_browser.on ? new CfBrowser((env as any).BROWSER) : null;
+  const vps = on.vps_browser.on ? (opts.vps ?? new VpsBrowser(env as any)) : null;
   const hits: SocialHit[] = [];
   try {
   for (const [root, c] of list) {
@@ -319,8 +333,9 @@ export async function findSocial(env: Env, exa: Exa | null, daytona: Daytona | n
     // Keyless platform metadata.
     if (!v && c.platform === "youtube" && on.youtube_page.on) { const y = await youtubeChannel(root); attempt(y.page, "youtube_page"); if (y.rss) attempt(y.rss, "youtube_rss"); v = verdictOf(); }
     if (!v && (c.platform === "tiktok" || c.platform === "x") && on.oembed.on) { attempt(await oembed(c.platform, root), "oembed"); v = verdictOf(); }
-    // Browsers: Cloudflare, then Daytona, then Browserbase.
+    // Browsers: Cloudflare, then the VPS browser, then Daytona, then Browserbase.
     if (!v && cf && browserReads < maxBrowser) { browserReads++; try { attempt(await cf.read(root), "cf_browser"); } catch (e) { tried.push({ via: "cf_browser", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
+    if (!v && vps && browserReads < maxBrowser) { browserReads++; try { attempt(await vpsRead(vps, root), "vps_browser"); } catch (e) { tried.push({ via: "vps_browser", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     if (!v && on.daytona.on && daytona && browserReads < maxBrowser) { browserReads++; try { attempt(await daytonaRead(daytona, root), "daytona"); } catch (e) { tried.push({ via: "daytona", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     if (!v && on.browserbase.on && browserReads < maxBrowser) { browserReads++; try { attempt(await browserbaseRead(env, root), "browserbase"); } catch (e) { tried.push({ via: "browserbase", result: `error: ${String(e).slice(0, 120)}` }); } v = verdictOf(); }
     const best = v?.p ?? pages.sort((a, b) => b.text.length - a.text.length)[0] ?? null;

@@ -38,6 +38,9 @@ export interface Env {
   AUTODRAFT_SUBJECTS?: string;        // Phase 2 autodrafts: unset/empty = nobody, "*" = every paying subject, else subject ids (comma list)
   AUTODRAFT_SUBMISSION_ROUTE?: string; // "true" = verified form listings go to the Submission Desk (dry run); default Pitch Desk
   APPROVAL_DIGEST_ENABLED?: string;   // Phase 2 daily approval digest email (Resend now, Novu later). Default off.
+  // VPS browser (browserless Docker on Alibaba ECS behind Caddy, vps/): off unless RUNNER_ENABLED="true" (var) AND RUNNER_URL (var) AND RUNNER_TOKEN (secret).
+  RUNNER_ENABLED?: string; RUNNER_URL?: string; RUNNER_TOKEN?: string;
+  PROFILES_VPS_BROWSER?: string;        // social.ts Source "vps_browser" (after Cloudflare, before Daytona); needs the runner on too
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

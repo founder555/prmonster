@@ -1,0 +1,36 @@
+# PRmonster VPS browser: official browserless Chromium image, pinned. Listens on 127.0.0.1 only; Caddy fronts it.
+# BL_TOKEN (browserless's own token) is generated on the box into /opt/prm-runner/.env and never leaves it.
+# Callers authenticate to Caddy (HTTP Basic; only a bcrypt hash is on the box) and Caddy adds BL_TOKEN upstream.
+name: prm-runner
+services:
+  browserless:
+    image: ghcr.io/browserless/chromium:v2.64.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      TOKEN: ${BL_TOKEN:?BL_TOKEN missing}
+      CONCURRENT: "3"          # browsers at once (2 vCPU / 4 GiB)
+      QUEUED: "10"             # then 429
+      TIMEOUT: "60000"         # hard per-session timeout, ms
+      HEALTH: "true"           # refuse new work above the CPU / memory caps below
+      MAX_CPU_PERCENT: "90"
+      MAX_MEMORY_PERCENT: "90"
+      ALLOW_FILE_PROTOCOL: "false"
+    dns: [1.1.1.1, 8.8.8.8]    # public resolvers, so egress.sh can block every private range (incl. Alibaba 100.100.x.x)
+    mem_limit: 2560m
+    memswap_limit: 3g
+    cpus: 1.8
+    pids_limit: 1024
+    shm_size: 1gb
+    security_opt: ["no-new-privileges:true"]
+    networks: [bl]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+networks:
+  bl:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

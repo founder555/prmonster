@@ -5,7 +5,8 @@ import { makeLlm } from "../lib/llm";
 import { LlmMeter } from "../lib/meter";
 import { getRuntimeEnv, inngest } from "./client";
 import { PLACE_COLS, meterDay, saveVerdicts, toPlaceIn, verifyAllowance } from "../agents/firm/place-desk";
-import { cfRenderer, verifyBatch, GATING } from "../agents/firm/verify";
+import { pickRenderer, verifyBatch, GATING } from "../agents/firm/verify";
+import { runnerOn } from "../lib/runner";
 import { SEED_SOURCES, mergeCandidates, parseSource, seedRow } from "../agents/firm/seedlists";
 import { MISSIONS, mineListicle, missionRow, searchMission, type MissionCandidate } from "../agents/firm/missions";
 
@@ -78,9 +79,9 @@ export const placeVerifyBatch = inngest.createFunction(
     }
     // One browser for the run, only for pages nothing else could read, within today's browser allowance.
     const browser = thin.length ? await step.run("browser-pass", async () => {
-      const d = deps(); const a = await verifyAllowance(d.db); if (!d.env.BROWSER || a.browser_ms < 30_000 || a.calls < 1) return { skipped: true };
+      const d = deps(); const a = await verifyAllowance(d.db); const vps = runnerOn(d.env as any); if ((!d.env.BROWSER && !vps) || (!vps && a.browser_ms < 30_000) || a.calls < 1) return { skipped: true };
       const rows = await d.db.select<any>("destinations", `id=in.(${thin.slice(0, PER_STEP).map((x) => `"${x}"`).join(",")})&select=${PLACE_COLS}`);
-      const renderer = cfRenderer(d.env.BROWSER, Math.min(a.browser_ms, 120_000));
+      const renderer = pickRenderer(d.env as any, Math.min(Math.max(a.browser_ms, 0), 120_000));
       try {
         const res = await verifyBatch(rows.map(toPlaceIn), { exa: null, llm: d.llm, renderer, opKey: `pvb:${event.id ?? ""}`, group: PER_STEP });
         await saveVerdicts(d.db, res.verdicts, Object.fromEntries(rows.map((x: any) => [x.id, x.verify_runs ?? 0])), res);

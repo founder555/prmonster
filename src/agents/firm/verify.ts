@@ -4,6 +4,7 @@ import type { Exa } from "../../lib/exa";
 import type { Llm } from "../../lib/llm";
 import { PLACE_CATEGORIES } from "./catalog";
 import { hostOf, normUrl, placeKey } from "./placekey";
+import { runnerOn, VpsBrowser, type RunnerEnv } from "../../lib/runner";
 
 /**
  * Place Verifier (item 5, Sam 2026-11-26). Checks one Place Bank entry at a time, batched for scale:
@@ -148,6 +149,33 @@ export function cfRenderer(binding: unknown, budgetMs: number): Renderer {
     },
     spentMs: () => spent,
     async close() { try { await browser?.close(); } catch { /* ignore */ } },
+  };
+}
+
+/** VPS browser renderer (browserless /content). spentMs counts Cloudflare browser minutes only, so it stays 0 here. */
+export function vpsRenderer(vps: VpsBrowser): Renderer {
+  return {
+    async render(url) {
+      try { const r = await vps.content(url, "networkidle2"); return r.html ? { status: r.status, final_url: r.final_url ?? url, html: r.html } : null; }
+      catch (e) { console.error("verify_vps_browser", String(e).slice(0, 160)); return null; }
+    },
+    spentMs: () => 0,
+    async close() { /* stateless REST */ },
+  };
+}
+
+/**
+ * The verifier's browser: the VPS browser first when RUNNER_ENABLED (it saves the scarce Cloudflare minutes), Cloudflare
+ * Browser Rendering for anything it could not open and whenever it is off. Without either it renders nothing.
+ */
+export function pickRenderer(env: RunnerEnv & { BROWSER?: unknown }, budgetMs: number, vps: VpsBrowser | null = runnerOn(env) ? new VpsBrowser(env) : null,
+  cf: Renderer | null = env.BROWSER ? cfRenderer(env.BROWSER, budgetMs) : null): Renderer {
+  if (!vps) return cf ?? { render: async () => null, spentMs: () => 0, close: async () => {} };
+  const v = vpsRenderer(vps);
+  return {
+    async render(url) { return (await v.render(url)) ?? (cf ? cf.render(url) : null); },
+    spentMs: () => cf?.spentMs() ?? 0,
+    async close() { await cf?.close(); },
   };
 }
 

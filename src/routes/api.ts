@@ -20,7 +20,7 @@ import { firmFunctions, loadConfirmedIdentity, locateScan } from "../inngest/fir
 import { appFunctions } from "../inngest/app";
 import { submissionFunctions } from "../inngest/submissions";
 import { deskFunctions } from "../inngest/desks";
-import { cfBrowserRead, browserbaseRead, daytonaRead, findSocial, ownHost, recordSocial, socialLines, sourcesOn, type Platform } from "../agents/firm/social";
+import { cfBrowserRead, vpsRead, browserbaseRead, daytonaRead, findSocial, ownHost, recordSocial, socialLines, sourcesOn, type Platform } from "../agents/firm/social";
 import { clock, todayLine } from "../lib/datecheck";
 import { runCopyDesk } from "../agents/firm/copy";
 import { inlineImage } from "../agents/firm/picture";
@@ -37,6 +37,7 @@ import { BudgetGuard } from "../lib/budget";
 import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, validEmail } from "../lib/auth";
 import { cleanAnswer, type AnswerType } from "../agents/firm/questions";
 import { loadRescore } from "./rescore";
+import { runnerOn, VpsBrowser } from "../lib/runner";
 
 type C = Context<{ Bindings: Env }>;
 export const api = new Hono<{ Bindings: Env }>();
@@ -587,13 +588,25 @@ api.post("/ops/profiles/:id", async (c) => {
   return c.json({ ok: true, task_id: t.id, hero }, 202, PRIVATE);
 });
 
-/** Operator: read one page through one browser path (cf_browser | daytona | browserbase) and say whether it rendered or was blocked. */
+/** Operator: the VPS browser's state as the Worker sees it (flags, URL host, the box's /health answer). */
+api.get("/ops/runner", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const e = c.env as any; let host: string | null = null; try { host = e.RUNNER_URL ? new URL(e.RUNNER_URL).host : null; } catch { host = "bad RUNNER_URL"; }
+  return c.json({ enabled: runnerOn(e), flag: e.RUNNER_ENABLED ?? null, profiles_flag: e.PROFILES_VPS_BROWSER ?? null, host, token_set: !!e.RUNNER_TOKEN, health: await new VpsBrowser(e).health() }, 200, PRIVATE);
+});
+
+/** Operator: read one page through one browser path (cf_browser | vps_browser | daytona | browserbase) and say whether it rendered or was blocked. */
 api.post("/ops/browse-test", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const { url, via } = await c.req.json<{ url: string; via: string }>();
   if (!/^https:\/\//.test(String(url))) return c.json({ error: "bad_url" }, 400, PRIVATE);
   const t0 = Date.now();
   try {
+    if (via === "vps_browser") {
+      const v = new VpsBrowser(c.env as any); if (!v.on) return c.json({ via, url, ok: false, why: "runner off (RUNNER_ENABLED / RUNNER_URL / RUNNER_TOKEN)" }, 200, PRIVATE);
+      const r = await vpsRead(v, url);
+      return c.json({ via, url, ok: !r.blocked, blocked: r.blocked ?? null, status: r.status ?? null, final_url: r.finalUrl ?? null, title: r.title, chars: r.text.length, sample: r.text.slice(0, 400), ms: Date.now() - t0 }, 200, PRIVATE);
+    }
     const r = via === "cf_browser" ? await cfBrowserRead(c.env, url) : via === "daytona" ? (c.env.DAYTONA_API_KEY ? await daytonaRead(new Daytona(c.env.DAYTONA_API_KEY), url, true) : null)
       : via === "browserbase" ? await browserbaseRead(c.env, url) : null;
     if (!r) return c.json({ via, url, ok: false, why: via === "cf_browser" ? "no BROWSER binding" : `${via} not configured`, flags: sourcesOn(c.env) }, 200, PRIVATE);

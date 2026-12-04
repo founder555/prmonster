@@ -1,0 +1,12 @@
+[Unit]
+Description=PRmonster browser egress rules (SSRF wall)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/prm-runner/egress.sh
+
+[Install]
+WantedBy=multi-user.target

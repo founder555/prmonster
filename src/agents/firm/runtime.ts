@@ -4,6 +4,7 @@ import type { Db } from "../../lib/db";
 import type { Exa, ExaResult } from "../../lib/exa";
 import type { Llm } from "../../lib/llm";
 import type { Daytona } from "../../lib/daytona";
+import { runnerOn, VpsBrowser } from "../../lib/runner";
 import { ROLES, assertOwns, assertTool } from "../roles";
 import { canonicalize } from "../sources";
 import type { Env } from "../../env";
@@ -20,7 +21,7 @@ import { placeDeskTool } from "./place-desk";
  * budget, the shared board, and the records each role owns.
  */
 export interface TaskRow { id: string; scan_id: string | null; agent: string; role: string; goal: string; context: any; round: number; max_turns: number; created_by: string }
-export interface RuntimeDeps { db: Db; exa: Exa | null; llm: Llm; daytona: Daytona | null; today: string; env?: Env }
+export interface RuntimeDeps { db: Db; exa: Exa | null; llm: Llm; daytona: Daytona | null; today: string; env?: Env; vps?: VpsBrowser | null }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
 const clip = (s: unknown, n: number) => { const t = String(s ?? ""); return t.length > n ? t.slice(0, n) + "…" : t; };
@@ -123,6 +124,16 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
     }
     case "browse": {
       assertTool(role, "browser.read"); const url = a.url; if (!okUrl(url)) return "invalid url";
+      // VPS browser first (open web, our own box), then the agents' computer (Daytona; its tier may block the open web), then the crawler.
+      const vps = deps.vps ?? (runnerOn(deps.env as any) ? new VpsBrowser(deps.env as any) : null);
+      if (vps?.on) {
+        const b = await vps.browse(url, 9000);
+        if (b.ok && b.text) {
+          s.pages[url] = { title: b.title ?? null, text: b.text, date: null }; if (b.final_url && b.final_url !== url) s.pages[b.final_url] = s.pages[url];
+          return `== ${b.final_url ?? url} (${clip(b.title, 100)}, HTTP ${b.status ?? "?"})\n${clip(b.text, 3500)}\nFORMS: ${clip(JSON.stringify(b.forms ?? []), 800)}\nLINKS: ${clip((b.links ?? []).slice(0, 30).map((l) => `${l.t} <${l.h}>`).join("; "), 1500)}`;
+        }
+        if (b.blocked) return `refused: ${b.error ?? "this address is not on the public web"}`;
+      }
       if (deps.daytona) {
         const b = await deps.daytona.browse(url, 9000);
         if (b.ok && b.text) {

@@ -1,0 +1,8 @@
+[caddy-prm]
+enabled  = true
+port     = 443
+filter   = caddy-prm
+logpath  = /var/log/caddy/prm-access.log
+maxretry = 10
+findtime = 600
+bantime  = 3600
