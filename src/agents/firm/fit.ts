@@ -18,8 +18,9 @@ import type { Profile } from "./brief";
 export interface FitPlace { id: string; name: string; url: string; category: string; fit_reason: string | null; how_to: string | null; fees: string | null; deadline_at: string | null; found_by: string | null }
 export interface FitRating { id: string; keep: boolean; fit_score: number; reason: string; basis: "page" | "team_notes" }
 
-const SCHEMA = { type: "object", additionalProperties: false, required: ["ratings"], properties: { ratings: { type: "array", items: { type: "object", additionalProperties: false,
-  required: ["id", "keep", "fit_score", "reason"], properties: { id: { type: "string" }, keep: { type: "boolean" }, fit_score: { type: "integer", minimum: 1, maximum: 5 }, reason: { type: "string" } } } } } } as const;
+export const FIT_SCHEMA = { type: "object", additionalProperties: false, required: ["ratings"], properties: { ratings: { type: "array", items: { type: "object", additionalProperties: false,
+  required: ["id", "keep", "fit_score", "reason"], properties: { id: { type: "string" }, keep: { type: "boolean" }, fit_score: { type: "integer" }, reason: { type: "string" } } } } } } as const;
+// No minimum/maximum: StaRouter "smart" routes to Anthropic, which rejects them (400, seen 2026-12-04); validRatings checks 1-5.
 
 // ---------- evidence path (EXA_DECISIONS on, the default; rework 2026-12-04) ----------
 // Exa never rates a place. Each place is read live (fetch, then the VPS browser), Exa adds dated quotes from its own site
@@ -119,7 +120,7 @@ export async function fitSweep(db: Db, llm: Llm, exa: Exa | null, scanId: string
       const batch = left.slice(i, i + pass.size);
       try {
         res.llm_calls++;
-        const r = await llm.json<any>({ alias: pass.alias, schemaName: "place_fit", maxTokens: 300 + 160 * batch.length, timeoutMs: 90_000, schema: SCHEMA as unknown as Record<string, unknown>, messages: prompt(subject, profile, batch, pages) });
+        const r = await llm.json<any>({ alias: pass.alias, schemaName: "place_fit", maxTokens: 400 + 300 * batch.length, timeoutMs: 90_000, schema: FIT_SCHEMA as unknown as Record<string, unknown>, messages: prompt(subject, profile, batch, pages) });
         for (const v of validRatings(batch, pages, r.data)) done.set(v.id, v);
       } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("fit_batch_failed", pass.alias, String(e).slice(0, 200)); }
     }

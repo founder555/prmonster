@@ -117,7 +117,7 @@ export type OpenState = (typeof OPEN)[number];
 export interface Judged { id: string; keep: boolean; fit_score: number; reason: string; quote: string; open_state: OpenState; open_quote: string; requirements: Requirement[] }
 export const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["ratings"], properties: { ratings: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["id", "keep", "fit_score", "reason", "quote", "open_state", "open_quote", "requirements"], properties: {
-    id: { type: "string" }, keep: { type: "boolean" }, fit_score: { type: "integer", minimum: 1, maximum: 5 }, reason: { type: "string" }, quote: { type: "string" },
+    id: { type: "string" }, keep: { type: "boolean" }, fit_score: { type: "integer" }, reason: { type: "string" }, quote: { type: "string" },
     open_state: { type: "string", enum: [...OPEN] }, open_quote: { type: "string" },
     requirements: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "value", "quote"], properties: { kind: { type: "string", enum: [...REQ_KINDS] }, value: { type: "string" }, quote: { type: "string" } } } } } } } } } as const;
 
