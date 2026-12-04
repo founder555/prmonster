@@ -16,7 +16,13 @@
     "BILLING_ENABLED": "true",
     // Go-live 2026-11-28 (Sam 11:26): approvals, Pitch Desk and Submission Desk on in DRAFTING-ONLY mode.
     // SUBMISSIONS_LIVE stays "false": nothing is sent or submitted in anyone's name (liveGate refuses; pitch approve never sends).
-    "APP_APPROVALS_ENABLED": "true", "PITCH_DESK_ENABLED": "true", "SUBMISSION_DESK_ENABLED": "true", "SUBMISSIONS_LIVE": "false" },
+    "APP_APPROVALS_ENABLED": "true", "PITCH_DESK_ENABLED": "true", "SUBMISSION_DESK_ENABLED": "true", "SUBMISSIONS_LIVE": "false",
+    // Phase 2 autodrafts for every paying subject (Sam 2026-12-04 04:22 "Switch on for all"; was set in the dashboard on 60e68e7c).
+    "AUTODRAFT_SUBJECTS": "*",
+    // VPS browser (browserless on Alibaba ECS, vps/README.md; Sam 2026-12-04 04:24). RUNNER_TOKEN is a secret.
+    "RUNNER_ENABLED": "true", "RUNNER_URL": "https://47-237-114-45.sslip.io", "PROFILES_VPS_BROWSER": "true" },
+  // Keep any other dashboard-set vars on deploy.
+  "keep_vars": true,
   "ratelimits": [{ "name": "SCAN_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "ai": { "binding": "AI" },
   "browser": { "binding": "BROWSER" },

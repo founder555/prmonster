@@ -34,6 +34,13 @@ assert.equal(privateIp("172.32.0.1"), false); assert.equal(privateIp("172.31.255
   const h = new Headers(calls[0].init?.headers); assert.equal(h.get("authorization"), `Basic ${btoa("prm:t0ken-abc")}`);
   const body = JSON.parse(String(calls[0].init?.body)); assert.equal(body.context.url, "https://aloya.cy/"); assert.equal(body.context.maxChars, 5000); assert.match(body.code, /export default async function/);
 }
+// ---- a {data, type} wrapper from browserless is unwrapped
+{
+  const r = await new VpsBrowser(ENV, fake(() => json({ data: page(), type: "application/json" })).f).browse("https://aloya.cy/");
+  assert.equal(r.ok, true); assert.equal(r.title, "Aloya");
+  const bad = await new VpsBrowser(ENV, fake(() => json({ nope: 1 })).f).browse("https://aloya.cy/");
+  assert.equal(bad.ok, false); assert.match(bad.error ?? "", /bad_answer/);
+}
 // ---- SSRF: blocked before any call; a page that resolved to a private IP is discarded
 {
   const { f, calls } = fake(() => json(page()));

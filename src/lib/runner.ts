@@ -92,7 +92,7 @@ export const READ_FN = `export default async function ({ page, context }) {
     return { title: document.title || "", text: (document.body ? document.body.innerText : "").slice(0, maxChars), links, forms, meta };
   }, context.maxChars).catch((e) => ({ title: "", text: "", links: [], forms: [], meta: {}, evalError: String(e).slice(0, 200) }));
   const ok = !!resp && !resp.navError;
-  return { data: { url: context.url, final_url: page.url(), status: ok ? resp.status() : null, ip: ok && resp.remoteAddress ? (resp.remoteAddress().ip || null) : null, error: resp && resp.navError ? resp.navError : (got.evalError || null), ...got }, type: "application/json" };
+  return { url: context.url, final_url: page.url(), status: ok ? resp.status() : null, ip: ok && resp.remoteAddress ? (resp.remoteAddress().ip || null) : null, error: resp && resp.navError ? resp.navError : (got.evalError || null), ...got };
 }`;
 
 export interface VpsRead extends BrowseResult { meta?: Record<string, string> }
@@ -117,7 +117,8 @@ export class VpsBrowser {
   async read(url: string, maxChars = 10000, opts: { waitUntil?: Wait; settleMs?: number } = {}): Promise<VpsRead> {
     const env = this.need(); guard(url);
     const r = await call(env, "/function", { code: READ_FN, context: { url, maxChars, waitUntil: opts.waitUntil ?? "domcontentloaded", timeout: this.timeoutMs, settle: opts.settleMs ?? 2000 } }, this.timeoutMs + 20_000, this.fetcher);
-    const d = (await r.json().catch(() => null)) as any;
+    const raw = (await r.json().catch(() => null)) as any;
+    const d = raw && typeof raw === "object" && raw.data && typeof raw.data === "object" && !("final_url" in raw) ? raw.data : raw; // tolerate a {data, type} wrapper
     if (!d || typeof d !== "object" || typeof d.final_url !== "string") throw new RunnerError("bad_answer", "function returned no page");
     if (fromPrivate(d.ip) || publicUrl(d.final_url)) throw new RunnerError("blocked_url", "page resolved to a private address");
     const text = String(d.text ?? "");
