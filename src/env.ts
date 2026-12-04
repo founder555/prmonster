@@ -4,10 +4,9 @@ export interface Env {
   STAROUTER_API_KEY?: string;          // sr_live_... (Worker secret). Absent => LLM stubbed.
   STAROUTER_BASE_URL?: string;
   EXA_API_KEY?: string;
-  EXA_DECISIONS?: string;              // Exa Decisions instead of StaRouter yes/no/score calls on search results: "off" = old StaRouter path (default on)
-  EXA_DECISIONS_THRESHOLD?: string;    // top probability an answer needs to settle (default 0.85); below it the old path decides
-  EXA_DECISIONS_FIT_MAX?: string;      // places per fit sweep asked through Decisions (default 40; each is one Exa search, about $0.01)
-  EXA_DECISIONS_MATCH_MAX?: string;    // new matches per match-plan run checked for an open way in (default 20; one Exa search each)
+  EXA_DECISIONS?: string;              // Exa as EVIDENCE for the StaRouter judge (live read + dated Exa quotes; Exa never decides): "off" = old paths (default on)
+  EXA_DECISIONS_FIT_MAX?: string;      // places per fit sweep read through the evidence path (default 40; one Exa search each, about $0.011)
+  EXA_DECISIONS_MATCH_MAX?: string;    // new matches per match-plan run given an open check (default 20; one Exa search each + one judge call per 4)
   EXA_BASE_URL?: string;               // test override only                // Absent => research desks report "provider not connected".
   INNGEST_EVENT_KEY?: string;
   INNGEST_SIGNING_KEY?: string;

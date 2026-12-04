@@ -1,10 +1,10 @@
 /**
  * Phase 2 autodrafts (docs/plans/34-phase2-plan.md §2; Sam approved S1, S2, S7 defaults 2026-12-01 14:30).
  *   runMatchPlan   builds a subject's matches from its live brief: the places the brief's team named (opportunities, in the
- *                  brief's plan order) plus verified Place Bank rows the brief matched (destinations). No LLM. With Exa
- *                  Decisions on (EXA_DECISIONS, default on), each new team place is checked on its own site for an open way
- *                  in: settled closed (p >= 0.85) = skipped with the page's words, settled open = queued, anything else =
- *                  queued as before (bank rows are skipped: the Place Verifier already set their open_state).
+ *                  brief's plan order) plus verified Place Bank rows the brief matched (destinations). With EXA_DECISIONS on
+ *                  (default) each new team place gets an open check (checkOpen): read live, Exa quotes as evidence, the judge
+ *                  decides with a quote; skipped only when that quote is on a LIVE page or the live read found the site dead
+ *                  or parked; anything else queues as before (bank rows are skipped: the Place Verifier owns their open_state).
  *   runDispatch    takes the top queued matches up to today's cap and starts one draft per match: verified listings with a
  *                  form go to the Submission Desk (dry run), the rest to the Pitch Desk; journalists only on a plan with
  *                  journalist_pitching (Pro). The desks then write the approval card (pitch-service.saveDraft,
@@ -18,9 +18,12 @@
 import { routeKindOf, routeRank, type Difficulty, type RouteKind } from "./routes";
 import { CHANNEL, placeFromBrief } from "../agents/firm/pitch-desk";
 import { sha256Hex } from "./crypto";
-import type { Exa } from "./exa";
+import { undash, type Exa } from "./exa";
 import { BudgetDenied } from "./budget";
-import { openCheck, type DecideSubject } from "../agents/firm/decide";
+import type { Llm } from "./llm";
+import { gatherEvidence, judgeBatch, openFrom, type JudgeSubject, type Judged, type PlaceEvidence } from "../agents/firm/evidence";
+import type { fetchPage, Renderer } from "../agents/firm/verify";
+export interface DecideSubject { name: string; url?: string | null; one_line?: string | null }
 
 type Any = Record<string, any>;
 export interface AutoDb {
@@ -94,23 +97,45 @@ export async function liveBrief(db: AutoDb, subjectId: string): Promise<{ scanId
   return b ? { scanId: s.active_scan_id, brief: b } : null;
 }
 
-export interface OpenChecks { asked: number; open: number; closed: number; unsettled: number; stopped?: string }
-/** Exa Decisions on new team places (not bank rows): which are settled closed or open. Pure apart from the Exa calls. */
-export async function checkOpen(exa: Exa | null, subject: DecideSubject, seeds: MatchSeed[], opPrefix: string) {
-  const closed = new Map<MatchSeed, { quote: string | null; url: string | null }>(); const stat: OpenChecks = { asked: 0, open: 0, closed: 0, unsettled: 0 };
-  if (!exa?.decisions.on || exa.decisions.matchMax <= 0) return { closed, stat };
+export interface OpenChecks { asked: number; open: number; closed: number; unsettled: number; dead: number; stopped?: string }
+export interface OpenDeps { exa: Exa | null; llm?: Llm | null; renderer?: Renderer | null; fetcher?: typeof fetchPage; profile?: JudgeSubject["profile"] | null; now?: Date }
+/**
+ * Open check on new team places (not bank rows: the Place Verifier owns their open_state). Exa never decides: each place
+ * is read live, Exa adds dated quotes, the judge says open or closed with a quote, and a match is skipped only when that
+ * quote is on a LIVE page (or the live read found the domain dead or parked). No judge, an unquoted or indexed-only
+ * answer, or any error = queued as before.
+ */
+export async function checkOpen(deps: OpenDeps, subject: DecideSubject, seeds: MatchSeed[], opPrefix: string) {
+  const closed = new Map<MatchSeed, { quote: string | null; url: string | null; why: "closed_on_own_page" | "dead_on_live_read" }>(); const stat: OpenChecks = { asked: 0, open: 0, closed: 0, unsettled: 0, dead: 0 };
+  const { exa, llm } = deps; if (!exa?.decisions.on || exa.decisions.matchMax <= 0) return { closed, stat };
+  const now = deps.now ?? new Date(); const today = now.toISOString().slice(0, 10);
   const todo = seeds.filter((s) => s.opportunity_id && s.url && /^https?:\/\//.test(s.url)).slice(0, exa.decisions.matchMax);
+  const evs = new Map<MatchSeed, PlaceEvidence>();
   for (const s of todo) {
     stat.asked++;
-    try {
-      const r = await openCheck(exa, `${opPrefix}:open:${s.opportunity_id}`, { name: String(s.name ?? s.url), url: String(s.url), category: s.category }, subject);
-      if (!r) stat.unsettled++; else if (r.value) stat.open++; else { stat.closed++; closed.set(s, { quote: r.quote, url: r.evidence_url }); }
-    } catch (e) { stat.unsettled++; if (e instanceof BudgetDenied) { stat.stopped = e.reason; break; } }
+    try { evs.set(s, await gatherEvidence({ name: String(s.name ?? s.url), url: String(s.url), category: s.category }, { exa, renderer: deps.renderer, fetcher: deps.fetcher, opKey: `${opPrefix}:open:${s.opportunity_id}`, today: now })); }
+    catch (e) { if (e instanceof BudgetDenied) { stat.stopped = e.reason; break; } }
+  }
+  for (const [s, ev] of evs) if (ev.dead?.hard) { stat.dead++; closed.set(s, { quote: ev.dead.why, url: ev.pages[0]?.final_url ?? null, why: "dead_on_live_read" }); }
+  const ask = [...evs].filter(([, ev]) => !ev.dead); for (const [, ev] of evs) if (ev.dead && !ev.dead.hard) stat.unsettled++; // an outage is not a verdict
+  const js: JudgeSubject = { name: subject.name, url: subject.url, profile: { one_line: subject.one_line ?? "", segments: [], topics: [], regions: [], entity_kind: "unknown", ...(deps.profile ?? {}) } };
+  const judged = new Map<MatchSeed, Judged>();
+  if (llm?.configured) for (let i = 0; i < ask.length; i += 4) {
+    const batch = ask.slice(i, i + 4).map(([s, ev], k) => ({ s, id: String(k), place: { name: String(s.name ?? s.url), url: String(s.url), category: s.category, fit_reason: s.reason }, ev }));
+    try { for (const j of await judgeBatch(llm, "balanced", js, batch, today)) { const b = batch.find((x) => x.id === j.id); if (b) judged.set(b.s, j); } }
+    catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) break; console.error("open_judge_failed", String(e).slice(0, 160)); }
+  }
+  for (const [s, ev] of ask) {
+    const j = judged.get(s); if (!j) { stat.unsettled++; continue; }
+    const o = openFrom(j, ev, now);
+    if (o.state === "closed" && o.source === "live") { stat.closed++; closed.set(s, { quote: o.quote, url: ev.pages.find((p) => o.quote && p.text.includes(o.quote.slice(0, 40)))?.final_url ?? ev.pages[0]?.final_url ?? null, why: "closed_on_own_page" }); }
+    else if ((o.state === "open" || o.state === "rolling") && o.source === "live") stat.open++;
+    else stat.unsettled++;
   }
   return { closed, stat };
 }
 
-export async function runMatchPlan(db: AutoDb, subjectId: string, opts: { exa?: Exa | null } = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {
+export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<OpenDeps> = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {
   const live = await liveBrief(db, subjectId); if (!live) return { created: 0, existing: 0, skipped: "no_live_brief" };
   const ids = (live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[];
   const dests = new Map<string, DestRow>();
@@ -122,15 +147,17 @@ export async function runMatchPlan(db: AutoDb, subjectId: string, opts: { exa?: 
   const have = await db.select<Any>("matches", `subject_id=eq.${subjectId}&select=destination_id,opportunity_id&limit=1000`);
   const haveD = new Set(have.map((h) => h.destination_id).filter(Boolean)); const haveO = new Set(have.map((h) => h.opportunity_id).filter(Boolean));
   const fresh = seeds.filter((s) => !(s.destination_id && haveD.has(s.destination_id)) && !(s.opportunity_id && haveO.has(s.opportunity_id)));
-  const subject: DecideSubject = { name: String(live.brief.content?.subject ?? ""), url: await subjectUrl(db, live.scanId) };
-  const { closed, stat } = await checkOpen(opts.exa ?? null, subject, fresh, `mp:${subjectId}:${live.brief.id}`);
+  const prof = live.brief.content?.firm?.profile ?? null;
+  const subject: DecideSubject = { name: String(live.brief.content?.subject ?? ""), url: await subjectUrl(db, live.scanId), one_line: prof?.one_line ?? null };
+  const { closed, stat } = await checkOpen({ exa: opts.exa ?? null, llm: opts.llm ?? null, renderer: opts.renderer, fetcher: opts.fetcher, profile: prof, now: opts.now }, subject, fresh, `mp:${subjectId}:${live.brief.id}`);
   let created = 0;
   for (const s of fresh) {
     const shut = closed.get(s);
-    if (shut) { // settled closed on its own page: kept as a skipped match (never drafts), with the page's words as the reason
+    if (shut) { // closed on its LIVE page (judge's quote) or dead on the live read: kept as a skipped match (never drafts), with the page's words
+      const reason = shut.why === "dead_on_live_read" ? `Its site is down or parked today: ${shut.quote ?? "no page"}.` : shut.quote ? `Closed now. Its own page says: "${shut.quote}"` : "Closed now, per its own page.";
       await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: s.opportunity_id, route_kind: s.route_kind, difficulty: s.difficulty,
-        rank: s.rank, reason: (shut.quote ? `Closed now. Its own page says: "${shut.quote}"` : "Closed now, per its own pages.").slice(0, 500), state: "skipped",
-        blocked_reason: "closed_on_own_page", created_by: s.created_by }).then(() => { created++; }, (e: any) => { if (e?.code !== "23505") throw e; });
+        rank: s.rank, reason: undash(reason).slice(0, 500), state: "skipped",
+        blocked_reason: shut.why, created_by: s.created_by }).then(() => { created++; }, (e: any) => { if (e?.code !== "23505") throw e; });
       continue;
     }
     try {

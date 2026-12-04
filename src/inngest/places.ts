@@ -68,11 +68,13 @@ export const placeVerifyBatch = inngest.createFunction(
       const r = await step.run(`verify-${i}`, async () => {
         const d = deps(); const a = await verifyAllowance(d.db); if (a.calls < 1) return { stopped: "allowance" as const };
         const rows = await d.db.select<any>("destinations", `id=in.(${ids.slice(i, i + PER_STEP).map((x) => `"${x}"`).join(",")})&select=${PLACE_COLS}`);
-        const res = await verifyBatch(rows.map(toPlaceIn), { exa: d.exa, llm: d.llm, opKey: `pv:${event.id ?? ""}:${i}`, group: PER_STEP });
+        // The VPS browser (when on) reads thin pages live before any indexed copy; Cloudflare minutes stay for the browser pass.
+        const renderer = runnerOn(d.env as any) ? pickRenderer(d.env as any, 0) : null;
+        const res = await verifyBatch(rows.map(toPlaceIn), { exa: d.exa, llm: d.llm, renderer, opKey: `pv:${event.id ?? ""}:${i}`, group: PER_STEP });
         await saveVerdicts(d.db, res.verdicts, Object.fromEntries(rows.map((x: any) => [x.id, x.verify_runs ?? 0])), res);
         await meterDay(d.db, { verify_llm_calls: res.llm_calls, verify_places: res.verdicts.length });
         return { statuses: res.verdicts.map((v) => v.status), calls: res.llm_calls,
-          thin: res.verdicts.filter((v, j) => v.status === "needs_review" && !res.gathered[j].pages.some((p) => p.text.length >= 400)).map((v) => v.id!) };
+          thin: res.verdicts.filter((v, j) => v.status === "needs_review" && !res.gathered[j].pages.some((p) => p.via !== "exa" && p.text.length >= 400)).map((v) => v.id!) };
       });
       if ("stopped" in r) break;
       calls += r.calls; for (const s of r.statuses) tally[s] = (tally[s] ?? 0) + 1; thin.push(...r.thin);
