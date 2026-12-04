@@ -12,7 +12,7 @@ import { debugOk } from "./api";
 export const billing = new Hono<{ Bindings: Env }>();
 const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
 const OFF = { error: "billing_off" } as const;
-/** Where a paying user lands: their brief when they own the scan, else the account page. */
+/** Where a payer who cancels goes back to: their brief when they own the scan, else the account page. */
 export const briefPath = (scanId: string) => `/brief/${scanId}`;
 
 billing.get("/me", async (c) => {
@@ -30,12 +30,13 @@ billing.post("/checkout", async (c) => {
   if (!isPlan(b.plan)) return c.json({ error: "bad_plan" }, 400, PRIVATE);
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
   const db = new Db(c.env);
-  let returnPath = "/account";
+  let returnPath = "/account"; let scanId: string | null = null;
   if (b.scan_id && /^[0-9a-f-]{36}$/.test(b.scan_id)) {
     const r = await db.select<{ id: string }>("scans", `id=eq.${b.scan_id}&owner_user_id=eq.${u.id}&select=id`);
-    if (r[0]) returnPath = briefPath(r[0].id);
+    if (r[0]) { returnPath = briefPath(r[0].id); scanId = r[0].id; }
   }
-  const r = await createCheckout(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(db), { user: u, plan: b.plan, origin: new URL(c.req.url).origin, returnPath });
+  // success_url = the app handoff (/app/paid?session_id=...), cancel_url = returnPath (the brief they paid from).
+  const r = await createCheckout(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(db), { user: u, plan: b.plan, origin: new URL(c.req.url).origin, returnPath, scanId });
   if (!r.ok) return c.json({ error: r.error }, r.error === "already_subscribed" ? 409 : 503, PRIVATE);
   await audit(db, { actor: `user:${u.id}`, action: "billing.checkout", entity: "plan", detail: { plan: b.plan } });
   return c.json({ url: r.url }, 200, PRIVATE);

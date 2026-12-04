@@ -1,0 +1,61 @@
+<body>
+<div class="wrap">
+<header class="nav"><a href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>
+<main aria-live="polite">
+  <section class="hd1"><h1 class="lt" id="h">Checking your <b>payment</b><span class="k">.</span></h1><p class="sub" id="m" hidden></p></section>
+  <div class="cta"><a class="btn hide" id="go" href="/account">Open my app</a></div>
+  <p class="alt" id="alt" hidden></p>
+</main>
+</div>
+<script>
+(function () {
+  "use strict";
+  var RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var SID = new URLSearchParams(location.search).get("session_id") || "", t0 = Date.now(), tries = 0;
+  var WT = ' <span class="wt" aria-hidden="true"><i></i><i></i><i></i></span>';
+  function say(h, m, go, alt) {
+    $("#h").innerHTML = h; var mm = $("#m"); mm.hidden = !m; mm.innerHTML = m || "";
+    var g = $("#go"); if (go) { g.textContent = go.text; g.href = go.href || "#"; g.onclick = go.click || null; g.classList.remove("hide"); g.removeAttribute("aria-disabled"); } else g.classList.add("hide");
+    var a = $("#alt"); a.hidden = !alt; a.innerHTML = alt || "";
+  }
+  var PAID = "Your plan is <b>paid</b><span class=\"k\">.</span>";
+  function linkBtn() { return { text: "Email me a sign-in link", click: function (e) { e.preventDefault(); link(); } }; }
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(SID)) return say("We could not find this <b>payment</b><span class=\"k\">.</span>", "Your plan and briefs are on your account page.", { text: "Go to my account", href: "/account" });
+  function link() {
+    var g = $("#go"); g.setAttribute("aria-disabled", "true"); g.textContent = "Sending";
+    fetch("/api/billing/checkout/" + SID + "/link", { method: "POST", credentials: "same-origin" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.s === 200 && x.j.signed_in) return poll();
+        if (x.s === 200) {
+          say("Check your <b>inbox</b><span class=\"k\">.</span>", "We sent a sign-in link to " + esc(x.j.email_hint || "the email you signed in with") + ". It opens your app. You can close this tab.", null, '<button type="button" id="again">Send it again</button>');
+          var a = $("#again"); if (a) a.onclick = link; return;
+        }
+        say(PAID, x.s === 429 ? "Too many links sent. Wait a minute, then try again." : "We could not send the link. Try again.", linkBtn());
+      })
+      .catch(function () { say(PAID, "We could not reach PRmonster. Try again.", linkBtn()); });
+  }
+  function signOutThen() { fetch("/api/auth/signout", { method: "POST" }).then(function () { tries = 0; poll(); }); }
+  function poll() {
+    fetch("/api/billing/checkout/" + SID, { credentials: "same-origin" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); }).then(function (x) {
+      var j = x.j;
+      if (x.s === 404) return say("We could not find this <b>payment</b><span class=\"k\">.</span>", "Your plan and briefs are on your account page.", { text: "Go to my account", href: "/account" });
+      if (j.state === "open" || j.state === "expired") return say("Your payment did not <b>finish</b><span class=\"k\">.</span>", "Nothing was charged. Your brief is where you left it.", { text: /^\/brief\//.test(j.back || "") ? "Back to my brief" : "Go to my account", href: j.back || "/account" });
+      if (!j.signed_in) return say(PAID, "Sign in to open your app. We email the link to " + esc(j.email_hint || "the address you signed in with") + ".", linkBtn());
+      if (!j.mine) return say("This payment belongs to <b>another account</b><span class=\"k\">.</span>", "You are signed in with a different email. Sign out and we send the sign-in link to " + esc(j.email_hint || "the payer") + ".", { text: "Sign out", click: function (e) { e.preventDefault(); signOutThen(); } });
+      if (j.state === "active") {
+        say("You\u2019re <b>in</b><span class=\"k\">.</span>", "Your team starts on your brief now. Nothing goes out without your approval.", { text: "Open my app", href: j.next });
+        return setTimeout(function () { location.replace(j.next); }, RM ? 0 : 900);
+      }
+      // Paid, plan not active yet: Stripe is still confirming. Keep checking, quickly at first.
+      var long = Date.now() - t0 > 60e3;
+      say("Setting up your <b>firm</b><span class=\"k\">.</span>" + WT, long ? "Stripe is taking longer than usual. Your payment is safe and this page keeps checking." : "Payment received. We are confirming it with Stripe. This takes a few seconds.",
+        null, long ? '<a href="' + esc(j.next) + '">Open the app now</a>' : "");
+      if (Date.now() - t0 < 15 * 60e3) setTimeout(poll, tries++ < 15 ? 2000 : 5000);
+    }).catch(function () { setTimeout(poll, 5000); });
+  }
+  poll();
+})();
+</script>
+</body></html>

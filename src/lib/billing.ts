@@ -50,6 +50,8 @@ export interface BillingStore {
   releaseRetention?(userId: string, purgeAfter: string): Promise<RetentionChange>;
   /** Resubscribe: everything the user owns is kept again as customer data (purge dates cleared). */
   restoreRetention?(userId: string): Promise<RetentionChange>;
+  /** Payment for a scan: anchor its subject on that scan (DB anchor_subject) so the app shows it. Null when it cannot be anchored. */
+  anchor?(scanId: string, userId: string): Promise<string | null>;
 }
 export interface RetentionChange { scans: number; subjects: number }
 /** Customer data is kept this many days after a subscription ends (Sam, 2026-11-28), then the daily purge removes it. */
@@ -93,6 +95,17 @@ export class DbStore implements BillingStore {
     }
     if (scanIds.length || subjects.length) await audit(this.db, { actor: "system:billing", action: "retention.released", entity: "user", entity_id: userId, detail: { scans: scanIds.length, subjects: subjects.length, purge_after: purgeAfter } });
     return { scans: scanIds.length, subjects: subjects.length };
+  }
+  async anchor(scanId: string, userId: string): Promise<string | null> {
+    try {
+      // Already anchored on this scan: no second write.
+      const [sc] = await this.db.select<{ subject_id: string | null }>("scans", `id=eq.${scanId}&owner_user_id=eq.${userId}&select=subject_id`);
+      if (!sc?.subject_id) return null;
+      const [sj] = await this.db.select<{ active_scan_id: string | null }>("subjects", `id=eq.${sc.subject_id}&select=active_scan_id`);
+      if (sj?.active_scan_id === scanId) return sc.subject_id;
+      const r = await this.db.rpc<{ subject_id: string }[] | { subject_id: string }>("anchor_subject", { p_scan: scanId, p_user: userId });
+      const row = Array.isArray(r) ? r[0] : r; return row?.subject_id ?? null;
+    } catch (e) { if (e instanceof DbError && /^PM4/.test(e.code ?? "")) return null; throw e; }
   }
   async restoreRetention(userId: string): Promise<RetentionChange> {
     // Same effect as the subscriptions_retain trigger (app.retain_user); kept here so a resubscribe never depends on it alone.
@@ -172,7 +185,15 @@ export async function ensureCustomer(stripe: Stripe, store: BillingStore, user: 
 }
 
 export const LIVE = new Set(["active", "trialing", "past_due"]);
-export interface CheckoutArgs { user: { id: string; email: string }; plan: Plan; origin: string; returnPath: string }
+export interface CheckoutArgs { user: { id: string; email: string }; plan: Plan; origin: string; returnPath: string; scanId?: string | null }
+/**
+ * Where Stripe sends the payer back (Stripe's documented {CHECKOUT_SESSION_ID} template, filled in by Stripe):
+ * success lands in the app's handoff page, which signs them in if needed, waits for the subscription and opens the app;
+ * cancel goes back to the page they paid from (their brief) unchanged.
+ */
+export const SUCCESS_PATH = "/app/paid?session_id={CHECKOUT_SESSION_ID}";
+export const successUrl = (origin: string) => origin + SUCCESS_PATH;
+export const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
 export type CheckoutResult = { ok: true; url: string } | { ok: false; error: "price_missing" | "already_subscribed" };
 export async function createCheckout(stripe: Stripe, store: BillingStore, a: CheckoutArgs): Promise<CheckoutResult> {
   const row = await store.byUser(a.user.id);
@@ -184,8 +205,8 @@ export async function createCheckout(stripe: Stripe, store: BillingStore, a: Che
     mode: "subscription", customer, client_reference_id: a.user.id,
     line_items: [{ price, quantity: 1 }], allow_promotion_codes: true,
     subscription_data: { metadata: { user_id: a.user.id, plan: a.plan } },
-    metadata: { user_id: a.user.id, plan: a.plan },
-    success_url: back + (back.includes("?") ? "&" : "?") + "paid=1",
+    metadata: { user_id: a.user.id, plan: a.plan, ...(a.scanId ? { scan_id: a.scanId } : {}) },
+    success_url: successUrl(a.origin),
     cancel_url: back,
   });
   return s.url ? { ok: true, url: s.url } : { ok: false, error: "price_missing" };
@@ -231,6 +252,37 @@ async function syncSubscription(stripe: Stripe, store: BillingStore, subId: stri
   return { user_id: userId, status: row.status, plan: row.plan, ...(retention ? { retention } : {}) };
 }
 
+/**
+ * Stripe's fulfillment pattern: one idempotent function called from BOTH the webhook (checkout.session.completed) and the
+ * success page, so the payer never waits on webhook delivery. Reads the session fresh from Stripe, syncs the subscription
+ * row (same code as the webhook) and anchors the paid scan's subject so the app opens on it.
+ */
+export type CheckoutState = "open" | "expired" | "complete" | "not_found" | "not_subscription";
+export interface Fulfilled { state: CheckoutState; user_id: string | null; scan_id: string | null; subject_id: string | null; email: string | null; synced?: boolean }
+export async function fulfillCheckout(stripe: Stripe, store: BillingStore, sessionId: string, opts: { session?: Stripe.Checkout.Session } = {}): Promise<Fulfilled> {
+  let s = opts.session;
+  if (!s) {
+    try { s = await stripe.checkout.sessions.retrieve(sessionId); }
+    catch (e) { if ((e as { statusCode?: number }).statusCode === 404) return { state: "not_found", user_id: null, scan_id: null, subject_id: null, email: null }; throw e; }
+  }
+  const userId = s.client_reference_id ?? s.metadata?.user_id ?? null;
+  const scanId = s.metadata?.scan_id && /^[0-9a-f-]{36}$/.test(s.metadata.scan_id) ? s.metadata.scan_id : null;
+  const email = s.customer_details?.email ?? (typeof s.customer_email === "string" ? s.customer_email : null);
+  const base = { user_id: userId, scan_id: scanId, subject_id: null as string | null, email };
+  if (s.mode !== "subscription") return { ...base, state: "not_subscription" };
+  if (s.status === "open") return { ...base, state: "open" };
+  if (s.status === "expired") return { ...base, state: "expired" };
+  const sid = idOf(s.subscription as string | Stripe.Subscription | null);
+  let synced = false;
+  if (sid && userId) {
+    const cur = await store.byUser(userId);
+    // Already in step (the webhook got here first): no second Stripe read.
+    if (!(cur?.stripe_subscription_id === sid && LIVE.has(cur.status))) { await syncSubscription(stripe, store, sid, { userId }); synced = true; }
+  }
+  const subject = scanId && userId && store.anchor ? await store.anchor(scanId, userId) : null;
+  return { ...base, subject_id: subject, state: "complete", synced };
+}
+
 export type HandleResult = { duplicate: true } | { duplicate: false; handled: boolean; detail?: unknown };
 export async function handleEvent(stripe: Stripe, store: BillingStore, ev: Stripe.Event): Promise<HandleResult> {
   if (!(WEBHOOK_EVENTS as readonly string[]).includes(ev.type)) return { duplicate: false, handled: false };
@@ -242,7 +294,11 @@ export async function handleEvent(stripe: Stripe, store: BillingStore, ev: Strip
         const s = ev.data.object as Stripe.Checkout.Session;
         if (s.mode !== "subscription") break;
         const sid = idOf(s.subscription as string | Stripe.Subscription | null); if (!sid) break;
-        detail = await syncSubscription(stripe, store, sid, { userId: s.client_reference_id ?? s.metadata?.user_id ?? null });
+        const userId = s.client_reference_id ?? s.metadata?.user_id ?? null;
+        detail = await syncSubscription(stripe, store, sid, { userId });
+        // Same anchor as the success page (fulfillCheckout); whichever arrives first does it, the second is a no-op.
+        const scanId = s.metadata?.scan_id && /^[0-9a-f-]{36}$/.test(s.metadata.scan_id) ? s.metadata.scan_id : null;
+        if (scanId && userId && store.anchor) detail = { ...(detail as object), subject_id: await store.anchor(scanId, userId) };
         break;
       }
       case "customer.subscription.created": case "customer.subscription.updated": {

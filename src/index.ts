@@ -3,12 +3,13 @@ import type { Env } from "./env";
 import { api } from "./routes/api";
 import { v3 } from "./routes/v3";
 import { billing } from "./routes/billing";
+import { paidApi } from "./routes/paid";
 import { appRoutes } from "./routes/app";
 import { pitches } from "./routes/pitches";
 import { appUi } from "./routes/appui";
 import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
-import { accountPage, callbackPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
+import { accountPage, callbackPage, paidPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
 import { submissions } from "./routes/submissions";
 const app = new Hono<{ Bindings: Env }>();
@@ -18,11 +19,14 @@ app.use("*", async (c, next) => {
   c.header("strict-transport-security", "max-age=31536000; includeSubDomains");
 });
 app.route("/api/v3", v3);
+app.route("/api/billing/checkout", paidApi); // GET /:sid, POST /:sid/link (post-payment handoff)
 app.route("/api/billing", billing);
 app.route("/api/app", appRoutes);
 app.route("/api/pitches", pitches);
 app.route("/api/submissions", submissions);
 app.route("/api", api);
+// After Stripe Checkout (success_url): the handoff page; it works whatever the app flags, and moves the payer into /app.
+app.get("/app/paid", (c) => c.html(paidPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));
 app.route("/app", appUi);
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FFFFFF">
+<title>Payment · PRmonster</title>
+<link rel="icon" href="/a/favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+/* After payment (2026-12-04): Stripe returns here; the page moves the payer, signed in, into the app. Confirm screen type and spacing. */
+
+:root { --ink:#111; --body:#3a3a3a; --muted:#6b6b6b; --line:#ececec; --cream:#F5F3EF; --red:#E8201B; --red-ink:#c91913; --b:18px; --s:14px; --gut:48px; --e:cubic-bezier(.16,1,.3,1); --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; }
+@media (max-width:760px) { :root { --b:17px; --gut:20px; } }
+* { box-sizing:border-box; }
+body { margin:0; background:#fff; color:var(--ink); font:400 var(--b)/1.55 var(--font); -webkit-font-smoothing:antialiased; overflow-wrap:anywhere; }
+a { color:inherit; }
+.wrap { max-width:calc(1120px + var(--gut)*2); margin:0 auto; padding:0 var(--gut); }
+.nav { height:76px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.nav img { height:26px; width:auto; display:block; }
+.nav .who { font-size:var(--s); color:var(--muted); }
+main { padding:24px 0 96px; }
+.hd1 { margin:40px auto 0; max-width:640px; text-align:center; }
+.lt { font-size:clamp(32px,3.6vw,48px); line-height:1.08; letter-spacing:-.03em; font-weight:300; margin:0; text-wrap:balance; }
+.lt b, .lt .k { font-weight:600; } .k { color:var(--red); }
+.sub { margin:16px auto 0; color:var(--body); max-width:520px; }
+.cta { margin-top:24px; display:flex; justify-content:center; min-height:52px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; height:52px; padding:0 28px; border-radius:999px; background:var(--red); color:#fff; font-size:var(--b); font-weight:600; text-decoration:none; transition:background-color .2s ease,opacity .4s ease; }
+.btn:hover { background:var(--red-ink); }
+.btn.hide { visibility:hidden; opacity:0; }
+:focus-visible { outline:2px solid var(--red); outline-offset:3px; border-radius:6px; }
+@media (max-width:700px) { .hd1 { margin-top:28px; } .sub { max-width:34ch; } .cta .btn { width:100%; } .nav .who { display:none; } }
+@media (max-width: 380px) { .lt { font-size:30px; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
+.nw { white-space:nowrap; }
+
+.btn[aria-disabled=true] { opacity:.6; pointer-events:none; }
+.alt { margin-top:16px; text-align:center; font-size:var(--s); color:var(--muted); }
+.alt a, .alt button { color:var(--ink); font:inherit; background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; text-decoration-color:#cfc9c0; text-underline-offset:4px; }
+.wt { display:inline-flex; gap:6px; margin-left:2px; vertical-align:middle; }
+.wt i { width:5px; height:5px; border-radius:50%; background:var(--red); opacity:.25; animation:wt 1.2s var(--e) infinite; }
+.wt i:nth-child(2) { animation-delay:.15s; } .wt i:nth-child(3) { animation-delay:.3s; }
+@keyframes wt { 0%,100% { opacity:.25; } 50% { opacity:1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="nav"><a href="/" aria-label="PRmonster home"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a><span class="who" id="who"></span></header>
+<main aria-live="polite">
+  <section class="hd1"><h1 class="lt" id="h">Checking your <b>payment</b><span class="k">.</span></h1><p class="sub" id="m" hidden></p></section>
+  <div class="cta"><a class="btn hide" id="go" href="/account">Open my app</a></div>
+  <p class="alt" id="alt" hidden></p>
+</main>
+</div>
+<script>
+(function () {
+  "use strict";
+  var RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var SID = new URLSearchParams(location.search).get("session_id") || "", t0 = Date.now(), tries = 0;
+  var WT = ' <span class="wt" aria-hidden="true"><i></i><i></i><i></i></span>';
+  function say(h, m, go, alt) {
+    $("#h").innerHTML = h; var mm = $("#m"); mm.hidden = !m; mm.innerHTML = m || "";
+    var g = $("#go"); if (go) { g.textContent = go.text; g.href = go.href || "#"; g.onclick = go.click || null; g.classList.remove("hide"); g.removeAttribute("aria-disabled"); } else g.classList.add("hide");
+    var a = $("#alt"); a.hidden = !alt; a.innerHTML = alt || "";
+  }
+  var PAID = "Your plan is <b>paid</b><span class=\"k\">.</span>";
+  function linkBtn() { return { text: "Email me a sign-in link", click: function (e) { e.preventDefault(); link(); } }; }
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(SID)) return say("We could not find this <b>payment</b><span class=\"k\">.</span>", "Your plan and briefs are on your account page.", { text: "Go to my account", href: "/account" });
+  function link() {
+    var g = $("#go"); g.setAttribute("aria-disabled", "true"); g.textContent = "Sending";
+    fetch("/api/billing/checkout/" + SID + "/link", { method: "POST", credentials: "same-origin" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.s === 200 && x.j.signed_in) return poll();
+        if (x.s === 200) {
+          say("Check your <b>inbox</b><span class=\"k\">.</span>", "We sent a sign-in link to " + esc(x.j.email_hint || "the email you signed in with") + ". It opens your app. You can close this tab.", null, '<button type="button" id="again">Send it again</button>');
+          var a = $("#again"); if (a) a.onclick = link; return;
+        }
+        say(PAID, x.s === 429 ? "Too many links sent. Wait a minute, then try again." : "We could not send the link. Try again.", linkBtn());
+      })
+      .catch(function () { say(PAID, "We could not reach PRmonster. Try again.", linkBtn()); });
+  }
+  function signOutThen() { fetch("/api/auth/signout", { method: "POST" }).then(function () { tries = 0; poll(); }); }
+  function poll() {
+    fetch("/api/billing/checkout/" + SID, { credentials: "same-origin" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); }).then(function (x) {
+      var j = x.j;
+      if (x.s === 404) return say("We could not find this <b>payment</b><span class=\"k\">.</span>", "Your plan and briefs are on your account page.", { text: "Go to my account", href: "/account" });
+      if (j.state === "open" || j.state === "expired") return say("Your payment did not <b>finish</b><span class=\"k\">.</span>", "Nothing was charged. Your brief is where you left it.", { text: /^\/brief\//.test(j.back || "") ? "Back to my brief" : "Go to my account", href: j.back || "/account" });
+      if (!j.signed_in) return say(PAID, "Sign in to open your app. We email the link to " + esc(j.email_hint || "the address you signed in with") + ".", linkBtn());
+      if (!j.mine) return say("This payment belongs to <b>another account</b><span class=\"k\">.</span>", "You are signed in with a different email. Sign out and we send the sign-in link to " + esc(j.email_hint || "the payer") + ".", { text: "Sign out", click: function (e) { e.preventDefault(); signOutThen(); } });
+      if (j.state === "active") {
+        say("You\u2019re <b>in</b><span class=\"k\">.</span>", "Your team starts on your brief now. Nothing goes out without your approval.", { text: "Open my app", href: j.next });
+        return setTimeout(function () { location.replace(j.next); }, RM ? 0 : 900);
+      }
+      // Paid, plan not active yet: Stripe is still confirming. Keep checking, quickly at first.
+      var long = Date.now() - t0 > 60e3;
+      say("Setting up your <b>firm</b><span class=\"k\">.</span>" + WT, long ? "Stripe is taking longer than usual. Your payment is safe and this page keeps checking." : "Payment received. We are confirming it with Stripe. This takes a few seconds.",
+        null, long ? '<a href="' + esc(j.next) + '">Open the app now</a>' : "");
+      if (Date.now() - t0 < 15 * 60e3) setTimeout(poll, tries++ < 15 ? 2000 : 5000);
+    }).catch(function () { setTimeout(poll, 5000); });
+  }
+  poll();
+})();
+</script>
+</body></html>

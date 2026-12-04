@@ -139,6 +139,15 @@ main { padding:24px 0 96px; }
     if (!cl || !cl.ok) { $("#m").textContent = cl && cl.status === 409 ? "This brief belongs to another account." : "We couldn\u2019t open it for this account."; $("#m").hidden = false; gg.classList.add("hide"); return; }
     return setTimeout(function () { location.replace(dst); }, RM ? 0 : 700);
   }
+  // After a payment (2026-12-04): the link from /app/paid carries ?next=/app/... ; sign in, then go back there (the app).
+  var NEXT = /^\/app\/[A-Za-z0-9\/_.=?&-]{0,200}$/.test(qs.get("next") || "") && !/\/\//.test(qs.get("next")) ? qs.get("next") : null;
+  if (NEXT) {
+    if (p.get("error") || !p.get("access_token")) { fail("This link has <b>expired</b><span class=\"k\">.</span>", "Sign-in links work once and expire quickly. Ask for a fresh one on the next page."); var gx = $("#go"); gx.href = NEXT; gx.textContent = "Get a fresh link"; return; }
+    var sn = await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }) }).catch(function () { return null; });
+    if (!sn || !sn.ok) { fail("We couldn\u2019t <b>sign you in</b><span class=\"k\">.</span>", "The link may have been used already. Ask for a fresh one on the next page."); var gy = $("#go"); gy.href = NEXT; gy.textContent = "Get a fresh link"; return; }
+    $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3);
+    return setTimeout(function () { location.replace(NEXT); }, RM ? 0 : 600);
+  }
   if (p.get("error") || !p.get("access_token")) return fail("This link has <b>expired</b><span class=\"k\">.</span>", "Sign-in links work once and expire quickly. We'll send you a fresh one.");
 
   var c = null; try { c = JSON.parse(localStorage.getItem("pm_claim") || "null"); } catch (e) {}
@@ -165,7 +174,7 @@ main { padding:24px 0 96px; }
     $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3);
     return setTimeout(function () { location.replace("/scan/" + c.id + "#t=" + c.t + (cr0 && cr0.ok ? "&u=1" : "")); }, RM ? 0 : 700);
   }
-  if (!v3) { $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3); return setTimeout(function () { location.replace("/account"); }, RM ? 0 : 600); }
+  if (!v3) { $("#h").innerHTML = "You\u2019re <b>in</b><span class=\"k\">.</span>"; steps(3); return setTimeout(function () { location.replace("/app/today"); }, RM ? 0 : 600); }
 
   await fetch("/api/scans/" + c.id + "/claim", { method: "POST", headers: { "x-scan-token": c.t } }).catch(function () { return null; });
   localStorage.removeItem("pm_claim");
