@@ -1,4 +1,6 @@
 import { makeLlm } from "../lib/llm";
+import { digestNotifier } from "../lib/novu";
+import { PUBLIC_ORIGIN } from "../lib/notify";
 import { checkClaim, limitBody } from "../lib/workspaces";
 import { LlmMeter } from "../lib/meter";
 import { buildStrategy } from "../agents/strategy";
@@ -656,6 +658,22 @@ api.post("/ops/fit-test", async (c) => {
   const dry = { select: async (t: string, q: string) => (await db.select<any>(t, q)).slice(0, n), update: async (_t: string, q: string, patch: any) => { writes.push({ q, patch }); return []; } } as unknown as Db;
   const r = await fitSweep(dry, llm, null, scan_id, subject, profile, { all: true });
   return c.json({ dry_run: true, saved: false, scan_id, subject, places: n, calls, ratings: writes.map((w) => ({ id: /id=eq\.([0-9a-f-]+)/.exec(w.q)?.[1], fit: w.patch.fit_score, readiness: w.patch.readiness, note: String(w.patch.critic_note ?? "").slice(0, 200) })), sweep: { rated: r.rated, failed: r.failed, llm_calls: r.llm_calls }, ms: Date.now() - t0 }, 200, PRIVATE);
+});
+
+/** Operator: one approval digest through the live sender (Novu when NOVU_ENABLED, else Resend) for one subject's pending
+ * cards, always to the operator inbox OPS_DIGEST_TO, never to the owner. Writes nothing (no approval_digests row). */
+const OPS_DIGEST_TO = "founder@stauniverse.tech";
+api.post("/ops/digest-test", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const { subject_id } = await c.req.json<{ subject_id: string }>().catch(() => ({ subject_id: "" }));
+  if (!/^[0-9a-f-]{36}$/.test(String(subject_id))) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const db = new Db(c.env);
+  const [s] = await db.select<any>("subjects", `id=eq.${subject_id}&select=display_name`); if (!s) return c.json({ error: "no_subject" }, 404, PRIVATE);
+  const items = await db.select<any>("approvals", `subject_id=eq.${subject_id}&state=eq.pending&select=title,kind,route_kind,expires_at&order=route_rank.asc,requested_at.asc&limit=50`);
+  if (!items.length) return c.json({ error: "nothing_pending" }, 409, PRIVATE);
+  const n = digestNotifier(c.env);
+  const r = await n.digest(OPS_DIGEST_TO, { subjectName: String(s.display_name ?? ""), items, link: `${PUBLIC_ORIGIN}/app/review` }, `digest-test-${subject_id}-${Date.now()}`);
+  return c.json({ to: OPS_DIGEST_TO, items: items.length, provider: n.provider, ...r }, r.ok ? 200 : 502, PRIVATE);
 });
 
 /** Operator: re-run the Outlet-fit Critic (agent + fit sweep) on a finished firm scan; ratings land on the latest brief in place. ?agent=0 skips the agent. */
