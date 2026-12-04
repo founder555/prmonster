@@ -38,6 +38,8 @@ import { clearSession, currentUser, emailMatchesHost, setSession, startSignIn, v
 import { cleanAnswer, type AnswerType } from "../agents/firm/questions";
 import { loadRescore } from "./rescore";
 import { runnerOn, VpsBrowser } from "../lib/runner";
+import { pickRenderer, verifyBatch } from "../agents/firm/verify";
+import { PLACE_COLS, toPlaceIn } from "../agents/firm/place-desk";
 
 type C = Context<{ Bindings: Env }>;
 export const api = new Hono<{ Bindings: Env }>();
@@ -612,6 +614,25 @@ api.post("/ops/browse-test", async (c) => {
     if (!r) return c.json({ via, url, ok: false, why: via === "cf_browser" ? "no BROWSER binding" : `${via} not configured`, flags: sourcesOn(c.env) }, 200, PRIVATE);
     return c.json({ via, url, ok: !r.blocked, blocked: r.blocked ?? null, title: r.title, chars: r.text.length, sample: r.text.slice(0, 400), ms: Date.now() - t0 }, 200, PRIVATE);
   } catch (e) { return c.json({ via, url, ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 300), ms: Date.now() - t0 }, 200, PRIVATE); }
+});
+
+/** Operator: DRY RUN of the Place Verifier on one Place Bank row (freshness path when its status is a settled one): gathers,
+ *  judges and decides exactly as place-verify-batch does, returns the verdict, and never saves it. Exa and StaRouter calls
+ *  go through the usual budget guard and meter. */
+api.post("/ops/verify-test", async (c) => {
+  if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const { id } = await c.req.json<{ id: string }>().catch(() => ({ id: "" }));
+  if (!/^[0-9a-f-]{36}$/.test(String(id))) return c.json({ error: "bad_id" }, 400, PRIVATE);
+  const env = c.env as any; const db = new Db(c.env); const t0 = Date.now();
+  const rows = await db.select<any>("destinations", `id=eq.${id}&select=${PLACE_COLS}`); if (!rows.length) return c.json({ error: "not_found" }, 404, PRIVATE);
+  const exa = c.env.EXA_API_KEY ? new Exa(c.env.EXA_API_KEY, new BudgetGuard(db, "exa:harvest"), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
+  const renderer = runnerOn(env) ? pickRenderer(env, 0) : null;
+  try {
+    const r = await verifyBatch(rows.map(toPlaceIn), { exa, llm: makeLlm(c.env, new LlmMeter(db, null, "other")), renderer, opKey: `pvt:${id}:${Date.now()}`, group: 1 });
+    const v = r.verdicts[0]; const g = r.gathered[0];
+    return c.json({ dry_run: true, saved: false, id, name: rows[0].name, prior_status: rows[0].verify_status, decisions_on: !!exa?.decisions.on, verdict: { status: v.status, open_state: v.open_state, quote: v.quote, evidence_url: v.evidence_url, deadline_at: v.deadline_at, reasons: v.reasons, method: v.method },
+      pages: g.pages.map((p) => `${p.via}:${p.status}:${p.final_url ?? p.url}:${p.text.length}`), indexed: (g.indexed ?? []).map((d) => `${d.url} ${d.published ?? "undated"}${d.stale ? " stale" : ""}`), evidence: r.evidence, llm_calls: r.llm_calls, errors: r.errors, ms: Date.now() - t0 }, 200, PRIVATE);
+  } finally { await renderer?.close(); }
 });
 
 /** Operator: re-run the Outlet-fit Critic (agent + fit sweep) on a finished firm scan; ratings land on the latest brief in place. ?agent=0 skips the agent. */
