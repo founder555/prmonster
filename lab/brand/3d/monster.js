@@ -36,9 +36,9 @@ const LOOP     = 4.0;         // seconds; every idle motion is periodic in LOOP
 const R = 1.0;
 const FUR = 0.27;             // normal strand length
 const TUFT = 2.6;             // shell reach, in FUR units
-const EYE_R = 0.5;
+const EYE_R = 0.46;
 const EYE_DIR = new THREE.Vector3(0, 0.12, 1).normalize();   // eye sits a bit above centre
-const EYE_C = EYE_DIR.clone().multiplyScalar(0.745);
+const EYE_C = EYE_DIR.clone().multiplyScalar(0.76);
 
 // ---- renderer / scene -----------------------------------------------------
 const canvas = document.getElementById('stage');
@@ -56,8 +56,8 @@ scene.environmentIntensity = 0.55;
 
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
 const yaw = VIEW === 'threequarter' ? -0.55 : 0;
-camera.position.set(Math.sin(yaw) * 6.3, 0.35, Math.cos(yaw) * 6.3);
-camera.lookAt(0, 0.12, 0);
+camera.position.set(Math.sin(yaw) * 7.3, 0.35, Math.cos(yaw) * 7.3);
+camera.lookAt(0, 0.08, 0);
 
 const KEY_DIR = new THREE.Vector3(-0.55, 0.75, 0.6).normalize();
 const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.copy(KEY_DIR).multiplyScalar(10); scene.add(key);
@@ -74,7 +74,7 @@ const furUniforms = {
   uTime: { value: 0 }, uWind: { value: 1 },
   uRoot: { value: col(FUR_ROOT) }, uMid: { value: col(FUR_MID) }, uTip: { value: col(FUR_TIP) },
   uKey: { value: KEY_DIR.clone() }, uEyeC: { value: EYE_C.clone() }, uEyeR: { value: EYE_R },
-  uDensity: { value: 30.0 }, uFur: { value: FUR }, uTuft: { value: TUFT },
+  uDensity: { value: 38.0 }, uFur: { value: FUR }, uTuft: { value: TUFT },
 };
 const furVert = /* glsl */`
   uniform float uH, uTime, uWind, uFur, uTuft;
@@ -118,7 +118,7 @@ const furFrag = /* glsl */`
     len *= mix(0.25, 1.0, smoothstep(1.0, 1.55, ds));    // fur slopes down into the socket
     if (uH > 0.0) {
       if (hh > len) discard;
-      float rad = 0.78 * pow(1.0 - hh / len, 0.6);
+      float rad = 0.92 * pow(1.0 - hh / len, 0.5);
       if (dist > rad) discard;
       if (length(vObj - uEyeC) < uEyeR * 1.04) discard;   // the eyeball pushes through the fur
     }
@@ -128,7 +128,7 @@ const furFrag = /* glsl */`
     alb *= mix(0.88, 1.1, h13(cell + 9.1));
     vec3 n = normalize(vN);
     float diff = clamp((dot(n, uKey) + 0.45) / 1.45, 0.0, 1.0);
-    float ao = mix(0.42, 1.0, smoothstep(0.0, 0.9, hh));
+    float ao = mix(mix(0.75, 0.5, smoothstep(1.0, 1.6, ds)), 1.0, smoothstep(0.0, 0.9, hh));
     float rimL = pow(1.0 - clamp(dot(n, normalize(vV)), 0.0, 1.0), 3.0);
     vec3 c = alb * (0.38 + 1.05 * diff) * ao + uTip * rimL * 0.35 * t;
     gl_FragColor = vec4(c, 1.0);
@@ -187,35 +187,42 @@ function strandsGeometry(strands, segs = 6) {
 }
 const strandMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, name: 'furStrands' });
 function buildTuft() {
+  // a few small locks that rise from the crown and come to points, like the master
   const r = rng(7), list = [];
-  const apex = new THREE.Vector3(0.03, R + FUR * 2.4, 0.02);
-  for (let i = 0; i < 420; i++) {
-    const ang = Math.sqrt(r()) * 0.3, az = r() * Math.PI * 2;
-    const d = new THREE.Vector3(Math.sin(ang) * Math.cos(az), Math.cos(ang), Math.sin(ang) * Math.sin(az));
-    const p = d.clone().multiplyScalar(R * 0.985);
-    const tipT = apex.clone().add(new THREE.Vector3((r() - 0.5) * 0.14, (r() - 0.6) * 0.18, (r() - 0.5) * 0.14));
-    tipT.y -= ang * 0.9;                                    // outer locks are shorter
-    const to = tipT.clone().sub(p);
-    const len = to.length() * (0.85 + 0.2 * r());
-    const dir = d.clone().lerp(to.clone().normalize(), 0.55).normalize();
-    const bend = to.clone().normalize().sub(dir).multiplyScalar(1.4).add(new THREE.Vector3(0.12, 0, 0.04));
-    list.push({ p, dir, len, bend, w: 0.012 + 0.008 * r(), h0: 0.15, hs: 1.4, tone: 0.9 + 0.22 * r() });
+  const locks = [
+    { az: 0.0, tilt: 0.05, h: 0.26 }, { az: 0.2, tilt: 0.3, h: 0.17 }, { az: 3.3, tilt: 0.28, h: 0.15 },
+  ];
+  for (const L of locks) {
+    const ld = new THREE.Vector3(Math.sin(L.tilt) * Math.cos(L.az), Math.cos(L.tilt), Math.sin(L.tilt) * Math.sin(L.az));
+    const root = new THREE.Vector3(Math.sin(L.tilt * 0.35) * Math.cos(L.az), Math.cos(L.tilt * 0.35), Math.sin(L.tilt * 0.35) * Math.sin(L.az)).multiplyScalar(R);
+    const apex = root.clone().addScaledVector(ld, FUR + L.h);
+    for (let i = 0; i < 160; i++) {
+      const ang = Math.sqrt(r()) * 0.17, az = r() * Math.PI * 2;
+      const t1 = new THREE.Vector3(1, 0, 0).cross(ld).normalize(), t2 = ld.clone().cross(t1);
+      const p = root.clone().addScaledVector(t1, Math.cos(az) * ang).addScaledVector(t2, Math.sin(az) * ang).normalize().multiplyScalar(R * 0.985);
+      const tip = apex.clone().add(new THREE.Vector3((r() - 0.5) * 0.1, (r() - 0.7) * 0.12, (r() - 0.5) * 0.1));
+      const to = tip.clone().sub(p);
+      const len = to.length() * (0.8 + 0.22 * r());
+      const dir = p.clone().normalize().lerp(to.clone().normalize(), 0.6).normalize();
+      const bend = to.clone().normalize().sub(dir).multiplyScalar(1.5).add(new THREE.Vector3(0.1, 0, 0.03));
+      list.push({ p, dir, len, bend, w: 0.011 + 0.007 * r(), h0: 0.15, hs: 1.3, tone: 0.9 + 0.22 * r() });
+    }
   }
   return new THREE.Mesh(strandsGeometry(list), strandMat);
 }
 function buildGuardHairs() {
   const r = rng(11), list = [];
-  for (let i = 0; i < 5200; i++) {
+  for (let i = 0; i < 3400; i++) {
     const z = r() * 2 - 1, az = r() * Math.PI * 2, s = Math.sqrt(1 - z * z);
     const d = new THREE.Vector3(s * Math.cos(az), z, s * Math.sin(az));
     if (d.y > 0.95) continue;                                                    // crown belongs to the tuft
     if (d.clone().multiplyScalar(R).distanceTo(EYE_C) < EYE_R * 1.45) continue;  // keep the socket clean
     const p = d.clone().multiplyScalar(R * 0.99);
     const g = new THREE.Vector3(0, -1, 0); g.addScaledVector(d, -g.dot(d));
-    const len = FUR * (0.9 + 0.45 * r());
-    const dir = d.clone().addScaledVector(g, 0.25).normalize();
-    const bend = g.clone().multiplyScalar(0.55).add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.5));
-    list.push({ p, dir, len, bend, w: 0.0065 + 0.004 * r(), h0: 0.1, hs: 1.15, tone: 0.88 + 0.24 * r() });
+    const len = FUR * (0.85 + 0.35 * r());
+    const dir = d.clone().addScaledVector(g, 0.45).normalize();
+    const bend = g.clone().multiplyScalar(0.9).add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.6));
+    list.push({ p, dir, len, bend, w: 0.005 + 0.004 * r(), h0: 0.25, hs: 0.85, tone: 0.88 + 0.24 * r() });
   }
   return new THREE.Mesh(strandsGeometry(list, 4), strandMat);
 }
@@ -232,7 +239,7 @@ function irisTexture() {
   c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#F7F7F5'; g.fillRect(0, 0, W, H);
   const row = (a) => (a / 180) * H;                 // angle from pole -> row
-  const IRIS = 30, PUPIL = 13.5;
+  const IRIS = 37, PUPIL = 17;
   for (let y = 0; y < row(IRIS + 2); y++) {
     const a = (y / H) * 180;
     let c0;
