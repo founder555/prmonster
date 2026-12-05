@@ -77,6 +77,39 @@ assert.deepEqual(declaredScope({}).geographies, ["unknown"]);
 assert.match(String(cannotFill({ claims: [], placeholders: ["[What core skill will students learn from your event management course?]", "[Who teaches it?]"] })), /no fact/);
 assert.match(String(cannotFill({ claims: [1], placeholders: ["[a]", "[b]", "[c]"] })), /3 gaps against 1 facts/);
 assert.equal(cannotFill({ claims: [1, 2, 3], placeholders: ["[How many guests?]"] }), null, "a gap or two in a draft full of facts is still a draft");
+
+// "Founder" alone is not a startup (2026-12-05). Kate's v4 brief profile, exactly, and the prod rows that leaked to her.
+const KATE_V4: FitProfile = { entity_kind: "person", segments: ["agency_consultancy", "local_service", "professional_expert"], regions: ["Ghana"],
+  topics: ["event management", "ushering services", "sales", "corporate events"], one_line: "Ghanaian sales professional and founder of ushering agency Glorious-Evince Executive Services." };
+const F6S = R("F6S", "https://f6s.com", "listing_directory", ["ai_tool", "developer_tool", "mobile_app", "saas", "startup_founder"], ["startups"]);
+const F6S_G = R("F6S Grants", "https://f6s.com/grants", "grant_program", ["startup_founder"], ["startups"]);
+const CB = R("Crunchbase", "https://www.crunchbase.com/", "listing_directory", ["startup_founder", "professional_expert"]);
+const CB2 = R("Crunchbase", "https://support.crunchbase.com/hc/en-us/articles/115011823988-How-do-I-create-a-Crunchbase-profile", "listing_directory", ["ai_tool", "developer_tool", "mobile_app", "saas", "startup_founder"]);
+const SS = R("Startup Stash", "https://startupstash.com", "listing_directory", ["ai_tool", "developer_tool", "mobile_app", "saas", "startup_founder"], ["startups"]);
+const SS2 = R("Startup Stash", "https://startupstash.com/add-listing", "launch_showcase", ["ai_tool", "developer_tool", "hardware_maker", "mobile_app", "saas", "startup_founder"], ["saas", "startups"]);
+const SLAB = R("Startups Lab", "https://startupslab.site/submit-product", "listing_directory", ["ai_tool", "startup_founder"], ["ai tools", "founders", "saas", "startups"]);
+const HFS = R("Hugging Face Startups", "https://huggingface.co/startups", "grant_program", ["ai_tool", "developer_tool", "saas", "startup_founder"], ["startups", "ai"]);
+const EIT = R("EIT Urban Mobility - Financial Support to Startups Open Call", "https://www.eiturbanmobility.eu/call-for-proposals/financial-support-to-startups-open-call-3/", "grant_program", ["startup_founder", "professional_expert"]);
+const IDEA = R("IDEA Innovation Center - Startup Program Cycle 12", "https://ideacy.net/application", "grant_program", ["startup_founder", "professional_expert", "ai_tool"]);
+const HUNT = R("HuntBiz", "https://huntbiz.com/business", "review_platform", ["startup_founder"], ["business listings", "customer reviews", "products and services"]);
+for (const p of [F6S, F6S_G, CB, CB2, SS, SS2, SLAB, HFS, EIT, IDEA, HUNT]) {
+  const f = placeFit(p, KATE_V4); assert.equal(f.ok, false, `Kate (v4) must not get ${p.name}: ${f.why}`); assert.match(f.why, /^Left out/);
+}
+assert.match(placeFit(F6S, KATE_V4).why, /startups/, "the reason names the need she does not meet");
+assert.deepEqual(localityOf(IDEA).codes, ["CY"], "IDEA Innovation Center (ideacy.net) is a Cyprus programme");
+// Her Ghana event places still fit.
+for (const p of [JANA]) assert.equal(placeFit(p, KATE_V4).ok, true, `Kate (v4) keeps ${p.name}: ${placeFit(p, KATE_V4).why}`);
+// A real SaaS founder still gets every startup place (IDEA stays Cyprus only).
+const SAAS_FOUNDER: FitProfile = { entity_kind: "company", segments: ["saas", "startup_founder"], regions: ["Ghana"], topics: ["invoicing software", "small business finance", "startups"],
+  one_line: "Founder of a SaaS invoicing app for small businesses in Ghana." };
+for (const p of [F6S, F6S_G, CB, CB2, SS, SS2, SLAB, HFS]) assert.equal(placeFit(p, SAAS_FOUNDER).ok, true, `SaaS founder keeps ${p.name}: ${placeFit(p, SAAS_FOUNDER).why}`);
+assert.equal(placeFit(IDEA, SAAS_FOUNDER).ok, false, "a Ghana startup does not get a Cyprus programme");
+assert.equal(placeFit(IDEA, { ...SAAS_FOUNDER, regions: ["Cyprus"] }).ok, true, "a Cyprus startup does");
+// "Founder" plus a tech or funding signal is a startup even without the label; "founder" of a bakery is not.
+const TECH_FOUNDER: FitProfile = { entity_kind: "person", segments: ["professional_expert"], regions: ["Germany"], topics: ["fintech", "payments"], one_line: "Co-founder of a fintech that raised a seed round." };
+assert.equal(placeFit(F6S, TECH_FOUNDER).ok, true, placeFit(F6S, TECH_FOUNDER).why); assert.equal(placeFit(CB, TECH_FOUNDER).ok, true);
+const BAKER: FitProfile = { entity_kind: "company", segments: ["local_service", "food_beverage"], regions: ["Germany"], topics: ["bakery", "bread"], one_line: "Founder of a family bakery in Berlin." };
+for (const p of [F6S, CB, SS, HFS]) assert.equal(placeFit(p, BAKER).ok, false, `a bakery founder must not get ${p.name}`);
 console.log("place-fit ok");
 // scopeFromEvidence (the retag): name/address first, then the page quote; never the how_to.
 { const { scopeFromEvidence } = await import("../src/lib/place-fit.ts");

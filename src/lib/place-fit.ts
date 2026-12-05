@@ -107,7 +107,7 @@ export function localityOf(p: Pick<FitPlace, "name" | "official_url" | "url" | "
   const codes = [...hits.keys()];
   return { codes, why: codes.length ? [...hits.values()][0] : null };
 }
-const KNOWN_LOCAL: Record<string, string> = { "thetechisland.org": "CY", "techisland.org": "CY", "cyprusinno.com": "CY", "investcyprus.org.cy": "CY", "cyprus-mail.com": "CY", "philenews.com": "CY",
+const KNOWN_LOCAL: Record<string, string> = { "thetechisland.org": "CY", "techisland.org": "CY", "cyprusinno.com": "CY", "ideacy.net": "CY", "investcyprus.org.cy": "CY", "cyprus-mail.com": "CY", "philenews.com": "CY",
   "myjoyonline.com": "GH", "ghanaweb.com": "GH", "thebftonline.com": "GH", "citinewsroom.com": "GH", "pulse.com.gh": "GH", "betakit.com": "CA", "montrealgazette.com": "CA" };
 
 /** A place's scope as the matcher must treat it: tagged regions win; "global" only when its own name and address name no country. */
@@ -125,6 +125,15 @@ interface SubjectFacts { segs: Set<string>; text: string; kind: string }
 const T = (rx: RegExp) => (s: SubjectFacts) => rx.test(s.text);
 const anySeg = (...x: string[]) => (s: SubjectFacts) => x.some((k) => s.segs.has(k));
 const hasProduct = (s: SubjectFacts) => [...s.segs].some((k) => PRODUCT_SEGMENTS.has(k)) || /\b(app|software|saas|platform|product|tool|startup)\b/.test(s.text);
+/**
+ * A startup, for the startup need (F6S, Crunchbase, Startup Stash, accelerators). "Founder" alone is not enough
+ * (2026-12-05, Kate Adu-Frimpong: "founder of ushering agency" matched F6S, Crunchbase and Hugging Face Startups): every
+ * small business has a founder. It takes the startup_founder label, a product (hasProduct), the word startup, or "founder"
+ * together with a tech or funding signal.
+ */
+const TECH_SIGNAL = /\b(saas|apps?|software|platforms?|tech|technology|fintech|edtech|healthtech|proptech|agritech|insurtech|climate ?tech|deep ?tech|ai|machine learning|api|developer tools?|funding rounds?|seed rounds?|pre-?seed|series [a-c]|venture[- ]backed|vc[- ]backed|accelerator|incubator)\b/;
+const isStartup = (s: SubjectFacts) => s.segs.has("startup_founder") || hasProduct(s) || /\bstart-?ups?\b/.test(s.text)
+  || (/\b(co-?)?founders?\b/.test(s.text) && TECH_SIGNAL.test(s.text));
 const NEEDS: Need[] = [
   { id: "ai_product", label: "AI tools", place: /\b(ai|a\.i\.)\s+(tools?|apps?|directory|directories|for that|products?|startups?)\b|\bai[- ]tools?\b|theresanaiforthat|futurepedia|toolify|aitoolsdirectory|aiagentsdirectory|ai agents? (directory|list)/i,
     has: (s) => s.segs.has("ai_tool") || /\b(ai|artificial intelligence|machine learning|llm|gpt|ai agents?)\b/.test(s.text) && hasProduct(s) },
@@ -133,7 +142,7 @@ const NEEDS: Need[] = [
   { id: "software", label: "software and app products", place: /\b(saas|software|apps?\b|app store|product hunt|producthunt|betalist|alternativeto|saashub|capterra|g2\.com|getapp|indie ?hackers|launch(?:es|ing)? (?:your )?(?:product|startup|app|tool))\b/i,
     has: hasProduct },
   { id: "startup", label: "startups", place: /\b(start-?ups?|founders? directory|accelerators?|incubators?|venture|vc\b|seed fund|ecosystem map|dealroom|crunchbase|f6s)\b/i,
-    has: (s) => s.segs.has("startup_founder") || hasProduct(s) || /\bstart-?up|founder\b/.test(s.text) },
+    has: isStartup },
   { id: "developer", label: "developers and code", place: /\b(developers?|devs?|javascript|typescript|css|react|vue|github|open[- ]source|programming|coding|frontend|front-end|web dev(?:elopment)?|smashing|hacker ?news|[a-z]+js)\b/i,
     has: (s) => s.segs.has("developer_tool") || /\b(software|developer|programming|code|coding|web dev|javascript|css|react|engineer|open source|frontend|api)\b/.test(s.text) },
   { id: "blog", label: "blogs and feeds", place: /\b(blogs?|blogroll|rss|feeds?|feedspot|ooh\.directory|bloglovin|blogarama|newsletters? directory)\b/i,
@@ -169,7 +178,13 @@ export function subjectFacts(prof: FitProfile): SubjectFacts {
 /** The subject's countries ("Ghana" -> GH). Global or unknown -> []. */
 export function subjectCodes(prof: FitProfile): string[] { return [...new Set((prof.regions ?? []).filter((r) => !isGlobalWord(r) && !isUnknownWord(r)).flatMap(regionCodes))]; }
 
-const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+/**
+ * Words too broad to say two things share a field: HuntBiz's topic "products and services" matched Kate's "ushering
+ * services" on 2026-12-05. Kept deliberately short ("business" stays: it is what Google Business Profile shares with a
+ * business), so it only drops words every offer carries. They never count as a shared focus on their own.
+ */
+const BROAD_WORDS = new Set(["service", "services", "product", "products", "solution", "solutions", "your", "with", "from", "that", "this", "their", "about"]);
+const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !BROAD_WORDS.has(w)));
 /**
  * The fit of one bank place for one subject. ok only when region fits, who-it-is-for fits and a topic is shared.
  * why: one line written for THIS subject (never a how-to another subject's agent wrote). score orders the matches.
