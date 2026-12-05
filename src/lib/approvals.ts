@@ -75,7 +75,7 @@ export async function decideApproval(db: QueueDb, send: Send, d: DecideInput): P
   const now = new Date().toISOString();
   const rows = await db.update<ApprovalRow>("approvals", `id=eq.${a.id}&state=eq.pending`, { state: d.decision, decided_by: d.userId, decided_at: now, via: d.via, reason: d.reason ?? null });
   if (!rows.length) return { ok: false, error: "not_pending" }; // lost a race with another decision or a stop
-  if (d.decision === "approved" && a.kind === "outreach")
+  if (d.decision === "approved" && (a.kind === "outreach" || a.kind === "follow_up"))
     await db.update("outreach", `id=eq.${a.ref_id}&body_hash=eq.${a.payload_hash}`, { approved_hash: a.payload_hash, approved_at: now, approved_by: d.userId, state: "approved" });
   await db.insert("audit_log", { actor: `user:${d.userId}`, action: `approval.${d.decision}`, entity: "approval", entity_id: a.id, detail: { kind: a.kind, ref_id: a.ref_id, via: d.via, payload_hash: a.payload_hash } });
   await db.rpc("append_subject_event", { p_subject: a.subject_id, p_kind: "approval", p_message: d.decision === "approved" ? "You approved an item." : "You skipped an item.",

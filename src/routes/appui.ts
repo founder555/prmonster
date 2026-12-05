@@ -25,6 +25,8 @@ import { host, inlineJson, reviewData } from "../lib/review-view";
 import { listWorkspaces, pickWorkspace, readCookie, setCookie, workspaceOfScan, workspaceOfSubject, type Workspace, type Workspaces } from "../lib/workspaces";
 import { switcherHtml, viewOnlyLine, WS_JS } from "../lib/workspace-html";
 import { personName } from "../lib/names";
+import { readAutonomy, sendLive } from "../lib/send-desk";
+import { sendPanel } from "../lib/send-html";
 
 type Any = Record<string, any>;
 export interface AppUiDeps { db: (env: Env) => Pick<Db, "select">; user: (c: Context<{ Bindings: Env }>) => Promise<User | null> }
@@ -113,7 +115,7 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const scans = await db.select<Any>("scans", `owner_user_id=eq.${u.id}&select=id,subject_id,timezone&order=created_at.desc&limit=50`);
     let rows: Any[] = []; let subject = { name: "", site: "" }; const tz = scans[0]?.timezone ?? null;
     if (scans.length) {
-      rows = await db.select<Any>("outreach", `origin=eq.pitch_desk&scan_id=in.(${scans.map((s) => s.id).join(",")})&state=in.(awaiting_approval,approved)` +
+      rows = await db.select<Any>("outreach", `origin=in.(pitch_desk,follow_up)&scan_id=in.(${scans.map((s) => s.id).join(",")})&state=in.(awaiting_approval,approved)` +
         `&select=id,scan_id,subject_id,state,place,place_type,draft,claims,guard,body_hash,approved_hash,approved_at,created_at&order=created_at.asc&limit=100`);
       // The one approval queue: each draft's pending card (Phase 2 desks write one per draft; older drafts may have none).
       const waiting = rows.filter((o) => o.state === "awaiting_approval").map((o) => o.id);
@@ -127,7 +129,18 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     }
     // Workspace slots (2026-12-05: they were left as literal "__APP_WS..." text): the switcher goes in through the template, its
     // script runs from the page (a script inside innerHTML never runs), and the view-only line when the workspace is read only.
-    return c.html(appReviewPage.replace("__APP_WSRO__", () => (ws ? viewOnlyLine(ws, cur) : "")).replace("__APP_WS__", () => (ws ? switcherHtml(ws, cur, "/app/review") : ""))
+    // Send desk panel (2026-12-05): how your team sends emails, and Out the door. Best effort; the queue works without it.
+    let panel = "";
+    try {
+      const psid = cur?.todaySubjectId ?? (rows.length ? rows[rows.length - 1].subject_id : scans[0]?.subject_id) ?? null;
+      if (psid && UUID.test(psid)) {
+        const [mode, sent, plan] = await Promise.all([readAutonomy(db, psid),
+          db.select<Any>("outreach", `subject_id=eq.${psid}&provider_receipt=not.is.null&select=id,origin,place,place_type,provider_receipt,updated_at&order=updated_at.desc&limit=30`),
+          ((db as any).rpc ? (db as any).rpc("subject_plan", { p_subject: psid }) : Promise.resolve(null)).catch(() => null)]);
+        panel = sendPanel(psid, mode, sent.filter((o) => o?.provider_receipt?.send), plan, sendLive(c.env));
+      }
+    } catch { panel = ""; }
+    return c.html(appReviewPage.replace("__APP_WSRO__", () => (ws ? viewOnlyLine(ws, cur) : "") + panel).replace("__APP_WS__", () => (ws ? switcherHtml(ws, cur, "/app/review") : ""))
       .replace("__APP_WSJS__", () => (ws ? `<script>${WS_JS}</script>` : "")).replace("__APP_D__", () => inlineJson(reviewData(rows, subject, tz))), 200, PRIV);
   });
   return r;

@@ -7,6 +7,8 @@
  * loadToday reads rows (SELECT only); buildToday is pure, so tests feed it rows directly. Nothing here writes or sends.
  */
 import { ITEM, itemLabel, itemOfRow, numberWord, readyLine, splitLabel, type ItemType } from "./item-types";
+import { outSummary } from "./send-desk";
+import { ASK, isAskKind } from "./needs-you";
 type Any = Record<string, any>;
 export interface TodayDb { select<T = unknown>(table: string, query: string): Promise<T[]> }
 
@@ -24,6 +26,8 @@ export interface TodayRows {
   matchCount: number;    // places in the plan (matches not skipped or stopped)
   placements: Any[];
   outside: { now: number; first: number | null };
+  sends?: Any[];         // outreach with a send desk receipt (sent, replied, did not arrive, ready to send)
+  asks?: Any[];          // open "needs you" asks (empty until migration 34 is applied)
 }
 
 export interface TodayRow { place: string; dom: string; gaps: number; type: string; label: string }
@@ -37,7 +41,8 @@ export interface TodayView {
   lead: string;
   base: { label: string; when: string | null; value: string; was: string | null }[];
   presence: PresenceItem[];
-  needs: { drafts: number; questions: number; line: string; rows: TodayRow[]; more: number; review: boolean; brief_href: string | null };
+  needs: { drafts: number; questions: number; line: string; rows: TodayRow[]; more: number; review: boolean; brief_href: string | null;
+    asks: { n: number; line: string | null; rows: { kicker: string; title: string; urgent: boolean }[] } };
   did: { sub: string | null; feed: FeedItem[] };
   next: NextItem[];
 }
@@ -110,8 +115,13 @@ export function buildToday(r: TodayRows): TodayView {
   else line = "Nothing needs you right now.";
   if (drafts && r.outside.now === 0) line += ` Each one is a chance at your first outside listing or feature.`;
   const SHOW = 5;
+  const askRows = (r.asks ?? []).filter((a) => a.state === "open" && isAskKind(a.kind))
+    .map((a) => ({ kicker: ASK[a.kind as keyof typeof ASK].kicker, title: undash(String(a.title ?? "")), urgent: !!a.urgent || (!!a.due_at && Date.parse(a.due_at) - Date.now() < 48 * 3600e3) }));
+  const asks = { n: askRows.length, rows: askRows.slice(0, 3),
+    line: (askRows.length ? `${askRows.length === 1 ? "One thing only you can give waits" : `${numberWord(askRows.length)} things only you can give wait`} for you.` : null) as string | null };
+  if (line === "Nothing needs you right now." && asks.line) { line = asks.line; asks.line = null; }
   const needs = { drafts, questions: qOpen, line, rows: rows.slice(0, SHOW), more: Math.max(0, drafts - SHOW), review: drafts > 0,
-    brief_href: r.activeScanId ? `/app/brief/${r.activeScanId}` : "/app/brief" };
+    brief_href: r.activeScanId ? `/app/brief/${r.activeScanId}` : "/app/brief", asks };
 
   // ---- what your team did: customer-safe events, decided cards, brief versions; newest first
   const feed: FeedItem[] = [];
@@ -172,6 +182,10 @@ export function buildToday(r: TodayRows): TodayView {
       body: [approved ? `${approved === 1 ? "One item is" : `${approved} items are`} approved and ${approved === 1 ? "goes" : "go"} out when live submissions start.` : "",
         r.matchCount ? `${n0(r.matchCount, "place", "places")} in your plan fit you.` : ""].filter(Boolean).join(" "), note: null },
   ];
+  // Out the door (send desk): only once something was sent or got ready to send.
+  if ((r.sends ?? []).length) { const sm = outSummary(r.sends!);
+    presence.push({ id: "out", title: "Out the door", status: sm.sent ? `${sm.sent} sent` : sm.ready ? `${sm.ready} ready` : "Waiting", tone: sm.replied ? "ok" : sm.sent ? "mid" : "bad",
+      key: sm.replied ? `${sm.replied === 1 ? "One reply" : `${sm.replied} replies`} came back to your inbox.` : sm.sent ? "Sent for you. Replies go to your inbox." : "Nothing has gone out yet.", body: sm.line, note: sm.bounced ? "An address that bounces is never written to again." : null }); }
   return { subject: { id: r.subject.id, name, site, kind: r.subject.kind ?? null }, scan_id: r.activeScanId, tz, headline: { name, outside: r.outside.now }, lead, base, presence, needs, did, next };
 }
 
@@ -203,10 +217,15 @@ export async function loadToday(db: TodayDb, subjectId: string, userId: string):
     db.select<Any>("placements", `subject_id=eq.${subjectId}&select=id,verification,label,earned_kind&limit=200`),
   ]);
   const all = await db.select<Any>("matches", `subject_id=eq.${subjectId}&state=not.in.(skipped,stopped)&select=id&limit=1000`);
+  // Send desk receipts and "needs you" asks: best effort (asks exist once migration 34 is applied).
+  const [sends, asks] = await Promise.all([
+    db.select<Any>("outreach", `subject_id=eq.${subjectId}&provider_receipt=not.is.null&select=id,origin,place,place_type,provider_receipt&limit=200`).catch(() => [] as Any[]),
+    db.select<Any>("asks", `subject_id=eq.${subjectId}&state=eq.open&select=id,kind,title,urgent,due_at,state&order=created_at.asc&limit=20`).catch(() => [] as Any[]),
+  ]);
   const briefs = briefsMeta.map((b) => (latest[0] && b.version === latest[0].version ? latest[0] : b));
   const now = activeScanId ? await outsideMentions(db, activeScanId) : 0;
   const firstScan = scans[0]?.id && scans[0].id !== activeScanId ? await outsideMentions(db, scans[0].id) : null;
-  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan } } as TodayRows;
+  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan }, sends: (sends ?? []).filter((o) => o?.provider_receipt?.send), asks: asks ?? [] } as TodayRows;
 }
 
 /**

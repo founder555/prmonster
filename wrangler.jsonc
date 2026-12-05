@@ -17,6 +17,11 @@
     // Go-live 2026-11-28 (Sam 11:26): approvals, Pitch Desk and Submission Desk on in DRAFTING-ONLY mode.
     // SUBMISSIONS_LIVE stays "false": nothing is sent or submitted in anyone's name (liveGate refuses; pitch approve never sends).
     "APP_APPROVALS_ENABLED": "true", "PITCH_DESK_ENABLED": "true", "SUBMISSION_DESK_ENABLED": "true", "SUBMISSIONS_LIVE": "false",
+    // Send desk (Sam 2026-12-05 02:09 "Give them the capability"): real emails only when EMAIL_SEND_LIVE AND SUBMISSIONS_LIVE are
+    // "true". Both stay "false" until Sam's explicit yes; meanwhile the desk dry-runs (builds, logs, marks "would send").
+    "EMAIL_SEND_LIVE": "false",
+    // "Needs you" emails (Novu workflow needs-you). Off until Sam's yes and migration 34 (public.asks) is applied.
+    "NEEDS_YOU_ENABLED": "false",
     // Phase 2 autodrafts for every paying subject (Sam 2026-12-04 04:22 "Switch on for all"; was set in the dashboard on 60e68e7c).
     "AUTODRAFT_SUBJECTS": "*",
     // VPS browser (browserless on Alibaba ECS, vps/README.md; Sam 2026-12-04 04:24). RUNNER_TOKEN is a secret.

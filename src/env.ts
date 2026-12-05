@@ -38,6 +38,10 @@ export interface Env {
   PITCH_DESK_ENABLED?: string;        // Pitch Desk (drafts for approval; never sends). Default off; needs migration 25.
   SUBMISSION_DESK_ENABLED?: string;   // Submission Desk endpoints + Inngest functions (default off)
   SUBMISSIONS_LIVE?: string;          // pressing submit at all (default off: dry runs only)
+  EMAIL_SEND_LIVE?: string;           // send desk: "true" AND SUBMISSIONS_LIVE "true" = real emails; else dry run (default off). Sam's explicit yes only.
+  RESEND_WEBHOOK_SECRET?: string;     // whsec_... of the Resend webhook for /api/email/resend-webhook (secret)
+  EMAIL_LINK_SECRET?: string;         // signs opt-out links (secret; falls back to the service role key)
+  NEEDS_YOU_ENABLED?: string;         // "needs you" emails (Novu workflow needs-you, Resend fallback). Default off.
   AUTODRAFT_SUBJECTS?: string;        // Phase 2 autodrafts: unset/empty = nobody, "*" = every paying subject, else subject ids (comma list)
   AUTODRAFT_SUBMISSION_ROUTE?: string; // "true" = verified form listings go to the Submission Desk (dry run); default Pitch Desk
   APPROVAL_DIGEST_ENABLED?: string;   // Phase 2 daily approval digest email. Default off.

@@ -9,6 +9,7 @@ import { buildArtifact } from "../agents/artifact";
 import { buildPitch, cleanAnswers } from "../agents/pitch";
 import { redactBrief, type Access } from "../lib/redact";
 import { Hono, type Context } from "hono";
+import { sendFunctions } from "../inngest/send";
 import { serve } from "inngest/hono";
 import type { Env } from "../env";
 import { Db, DbError, audit } from "../lib/db";
@@ -742,7 +743,7 @@ api.post("/ops/identity-cluster/:id", async (c) => {
   return c.json({ stored: stored.length, described, qids, subject_person: person, options, set_aside }, 200, PRIVATE);
 });
 
-const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions, ...appFunctions, ...submissionFunctions, ...deskFunctions] });
+const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions, ...appFunctions, ...submissionFunctions, ...deskFunctions, ...sendFunctions] });
 api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   if (!c.env.INNGEST_SIGNING_KEY && c.env.INNGEST_DEV !== "1") return c.json({ error: "durable_engine_not_connected", detail: "Set INNGEST_SIGNING_KEY and INNGEST_EVENT_KEY, then sync this URL in Inngest." }, 503);
   return inngestHandler(c);
