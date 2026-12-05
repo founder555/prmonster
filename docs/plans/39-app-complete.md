@@ -10,7 +10,8 @@ Why before Phase 1: Phases 1 to 3 switch on Proof, Needs you, submissions and se
 
 Rules for every task here
 - Lab first: a static concept from real Aloya data for any screen that has no approved design yet, Sam picks, then the real build on the branch. Screens that follow an approved pattern (Settings rows, lists) skip the concept round.
-- Light only. No em or en dashes. One focal point and one primary button per screen. No pills, chips, badges, stat tiles, score rings, cards or shadows (HANDOFF rule 10). Phone 390 and 320, desktop 1280 and 1440, every state.
+- Light only. No em or en dashes. One focal point and one primary button per screen. No pills, chips, badges, stat tiles or score rings (HANDOFF rule 10). The one container allowed is the grouped inset list of section 3a (Sam, 5 Dec: native, not a website). Phone 390 and 320, desktop 1280 and 1440, every state.
+- Every Phase A screen follows section 3a, Native feel.
 - Screens read rows and call Worker endpoints that exist or are added here; no new state outside Postgres (blueprint rule). A screen for a feature whose flag is off shows the honest off state, never fake data.
 - Tests pass, PROGRESS line on every commit, push to GitHub, deploy only on Sam's yes.
 
@@ -88,6 +89,44 @@ What the step kit shows (one ask, Aloya example)
 
 Concepts in `lab/today-concepts/` (HTML, 390 and 1280 screenshots, `shots/board.png`): A Morning briefing, B Decisions, C The ladder. **Pick: A**, with B's idea that a single waiting item opens inline. Reasons in `lab/today-concepts/README.md`: it answers "what happened, and what do you need from me?" in that order; it stays true when nothing is live (no fake numbers); it carries the manual steps; it speaks in the same voice as the Front Page email. C's track becomes the row design for Out the door and Places.
 
+Sam, 5 Dec: "I want it to feel native not like a website." A, B and C read like web pages (long paragraphs, serif headlines, page flow). A with B's inline item is redrawn as a phone app screen in `lab/today-native/` (Today, Today with the item sheet open, Review, the Needs you step kit; 390x844 @3x in `shots/`). That redraw is the pattern A3 builds, and section 3a is its rule set.
+
+---
+
+## 3a. Native feel: the design system for every Phase A screen (2026-12-05)
+
+Sam, 5 Dec: "I want it to feel native not like a website." Reference: `lab/today-native/` (`native.css` is the kit, `shots/` the four screens). These rules apply to every Phase A screen; a screen that breaks one is not done.
+
+Screen
+- iOS style large title (34px bold) that collapses into a compact nav bar title when it scrolls under it; the nav bar turns translucent (blur) with a hairline only once collapsed.
+- Compact header: PRmonster wordmark small (15px tall) on the left, workspace switcher on the right. No hero, no page header block.
+- A compact status line under the title where the screen has one (Today: "Your team is on", next run).
+- Content in grouped inset lists: white groups on the system grouped grey (#F2F2F7), 16px side inset, 12px radius, hairline separators inset to the text, small caps section headers above and a short footnote below. No drop shadows (the segmented control thumb and the sheet are the only raised things).
+- Short lines, not paragraphs: a row is a title and one detail line; anything longer opens in a sheet or a pushed screen. A row never ellipsizes a sentence that matters; rewrite it shorter.
+- Rows: 44px minimum, favicon tile on the left, detail or state on the right, chevron when it opens something. Swipe right approves (only when nothing is missing; otherwise it opens the item), swipe left skips with a reason. A short footnote says so where swiping is new.
+- Bottom sheet for an open item, with grabber and close: Approve (one primary), Edit, Skip with a reason (Not a fit, Not now, Already there, Other). The action bar is pinned above the home indicator.
+- Pull to refresh on every list screen, with a one-line hint and the last update time on Today.
+- Translucent bottom tab bar, at most 5 tabs (Today, Review, Out the door, Results, More), safe-area padding at the bottom; pushed screens (a step, a detail) hide it and show a back button instead.
+- System font stack: -apple-system, BlinkMacSystemFont, SF Pro, then Inter (self-hosted, SIL OFL) as the fallback. 17px body, 15px detail, 13px section headers. The serif stays only in the wordmark, the marketing site and the emails.
+- Tap targets 44px minimum (Apple HIG), bottom tabs 49px. No hover-only affordances: every action is visible or one tap away. No visible page scrollbars, no website footer, no text selection on chrome, no tap highlight flash.
+- Brand: one red (#E8201B) for what the customer can act on (primary button, active tab, gaps only the customer can fill, links). Everything else ink and system greys.
+- Desktop (1280, 1440): the same kit in a sidebar layout (left rail, grouped lists in a centred column), not a stretched phone and not a web page.
+- Illustrative lines are marked on screen in lab concepts and never shipped.
+
+PWA standalone (A13, the default way it reaches a phone)
+- `manifest.webmanifest`: name PRmonster, short_name PRmonster, `start_url` /app/today, `scope` /app/, `display` standalone, `background_color` and `theme_color` #F2F2F7, icons 192, 512 and maskable from `lab/brand/web` (the kit already has apple-touch-icon, icon-192/512, maskable and a site.webmanifest to adapt).
+- iOS: `apple-touch-icon`, `apple-mobile-web-app-capable`, status bar style default, `viewport-fit=cover` and `env(safe-area-inset-*)` everywhere. Opened from the home screen there is no browser chrome.
+- Page transitions: View Transitions API (cross-document `@view-transition` for pushes, slide for push and pop, cross-fade for tab switches), off under reduced motion; no full page flash between screens.
+- Offline shell: a service worker caches the shell (HTML, CSS, JS, font, icons) and the last Today and Review data, so the app opens instantly and offline it shows the last data read only with the offline line from the A2 states kit. Writes need a connection.
+- Install: Android uses the browser's install prompt; iOS has none, so More shows a one-time "Add to Home Screen" sheet with the two taps. Push to an installed PWA works on iOS 16.4 and later, which keeps plan 38's month 3 push in the PWA.
+
+Store apps later: wrap with Capacitor (option, not in Phase A)
+- Capacitor puts the same web app in native iOS and Android shells, adds native push (APNs, FCM), haptics, share sheet and deep links for magic-link sign-in, and gets PRmonster into the App Store and Play Store.
+- Effort: about 4 to 6 agent days for the first two store builds (project setup, icons and splash, deep links, push, store listings, privacy forms), plus review rounds that can take days and a few hours per later release. iOS builds need Xcode on a Mac or a cloud build service.
+- Cost: Apple Developer Program $99 a year, Google Play developer account $25 once.
+- Risks to check before starting: Apple review rejects apps that are only a wrapped website (guideline 4.2, minimum functionality), so the shell must add real native value (push, share, haptics); and Apple's in-app purchase rules may apply to buying a plan inside the iOS app, so the store app would sign in only and leave buying on the web. Both to be checked against Apple's current guidelines first.
+- Recommendation: PWA first. It needs no store, no fees and no review, ships with A13, and every Phase A screen already follows these rules. Revisit Capacitor after the pilot if customers ask for a store app or if iOS PWA push proves unreliable, with Sam's yes on the $99 and $25.
+
 ---
 
 ## 4. Phase A, App complete [BLOCKS LAUNCH]
@@ -98,10 +137,10 @@ Order: A1 to A3 first (they shape every other screen), then A4 to A10 in the ord
 
 | Task | What | Done when | Effort | Needs Sam |
 |---|---|---|---|---|
-| A1. Shell and navigation | Rail and tabs as in row 4, More sheet, workspace switcher on every screen, Settings route | Every tab and More item opens a real screen or the honest off state; no dead tab; 320, 390, 1280, 1440 checked | 1 day | No |
+| A1. Shell, navigation and native kit | Rail and tabs as in row 4, More sheet, workspace switcher on every screen, Settings route; the section 3a kit as shared components (collapsing large title, nav bar, translucent tab bar, grouped lists, rows with swipe, bottom sheet, pull to refresh, system font) | Every tab and More item opens a real screen or the honest off state; no dead tab; 320, 390, 1280, 1440 checked; kit matches `lab/today-native/` | 2 days | No |
 | A2. States kit | Skeleton rows, error, offline, paused banner (payment failed, team paused, feature off), first-day empty per screen | Each state rendered for each screen in a lab page and in tests | 1 day | Look at the lab page |
-| A3. Today, concept A | Build from `today-view.ts` data: headline rules (what is most important today, in order: a result went live, something is waiting, a step only you can do, what the team did), Ready for your approval, Only you can do this, Since yesterday, Coming up | Real Aloya data renders; empty and first-day states; no counts without a source; copy fixes from VISION audit 2, 4, 7 | 2 days | Yes on the built screen (screenshot) |
-| A4. Review complete | Order by `route_rank`; Skip with reason; gaps inline; stale, expired, blocked, view only; bulk within one kind; one-tap approve link from email; autonomy and sent list moved out | Tests for each state; an approve from the digest link lands on the right card bound to the hash | 2 days | Yes on the one-tap approve link |
+| A3. Today, concept A (native) | Build the `lab/today-native/` redraw from `today-view.ts` data: headline rules (what is most important today, in order: a result went live, something is waiting, a step only you can do, what the team did), Ready for your approval, Only you can do this, Since yesterday, Coming up | Real Aloya data renders; empty and first-day states; no counts without a source; copy fixes from VISION audit 2, 4, 7 | 2 days | Yes on the built screen (screenshot) |
+| A4. Review complete | Order by `route_rank`; grouped by kind with swipe to approve and skip; Skip with reason; gaps inline; stale, expired, blocked, view only; bulk within one kind; one-tap approve link from email; autonomy and sent list moved out | Tests for each state; an approve from the digest link lands on the right card bound to the hash | 2 days | Yes on the one-tap approve link |
 | A5. Out the door | Own screen and timeline (C's track), one status vocabulary, withdraw, They replied, retry | Every outreach and submission row of a test workspace shows the right status and timeline | 2 days | No |
 | A6. Needs you and the step kit | Today block plus own screen; `manual_step` kit (section 2 (a)); answers Done with link, can't do, remind me | An Aloya ask (claim TechIsland) is answered end to end in the lab; Proof picks up the link | 2 days | Pick the concept; yes on the step copy |
 | A7. Places | Route order list, fit reason, state, fee and deadline, queue, skip, already listed | Aloya's plan places render with real states; already listed creates a placement to verify | 1.5 days | No |
@@ -110,15 +149,15 @@ Order: A1 to A3 first (they shape every other screen), then A4 to A10 in the ord
 | A10. Brief in app | What changed line, versions, correct a fact, answer in place | A correction creates an ask and a new version shows its cause line | 1 day | No |
 | A11. Firm at work | View from Today, Pause your team and Resume | Pause stops runs within a minute in a test; resume restarts | 1 day | Pick the concept |
 | A12. Emails into the app | Each email links to its exact screen; item-type kicker in the digest (VISION audit 1); List-Unsubscribe on our own emails | Test digest shows "Listing · software.gallery" and its link opens that card | 1 day | Yes on the digest copy |
-| A13. PWA and QA pass | Manifest, icons, install; Playwright smoke of every screen at 320, 390, 1280, 1440 with no overflow; dash test on all app copy; reduced motion | Smoke test green in CI; installable on iOS and Android | 1.5 days | No |
+| A13. PWA standalone and QA pass | Section 3a PWA: manifest, icons, apple-touch-icon, standalone with no browser chrome, theme colour, page transitions, offline shell (service worker), Add to Home Screen sheet; Playwright smoke of every screen at 320, 390, 1280, 1440 with no overflow; dash test on all app copy; reduced motion | Smoke test green in CI; installed on iOS and Android it opens with no browser chrome, transitions between screens, and opens offline to the last data | 2.5 days | No |
 
-Not in Phase A, on purpose: team seats (plan 38 Phase 10, month 3); push notifications (month 3); onboarding chat and Talk to the firm (month 1); the live browser handoff (section 2, after the pilot); dark mode (HANDOFF rule 9).
+Not in Phase A, on purpose: store apps through Capacitor (section 3a, after the pilot); team seats (plan 38 Phase 10, month 3); push notifications (month 3); onboarding chat and Talk to the firm (month 1); the live browser handoff (section 2, after the pilot); dark mode (HANDOFF rule 9).
 
 Done when (the phase): every row in the section 1 table is Live, or Built, off with its honest off state, or listed above as not in Phase A; Sam has said yes to Today, Settings and Onboarding as built; the smoke test is green; deployed with Sam's yes.
 
 Needs Sam (in order): concept picks for Needs you, Settings, Firm at work (A6, A8, A11; async by screenshot); yes on built Today (A3); yes on consent, cancel, delete and step wording (A6, A8, A9); yes to deploy.
 
-Effort: about 22 agent days of build, plus Sam's concept picks. It can share days with plan 38 Phase 0 (mostly Sam's decisions) and Phase 6 and 7 (different code).
+Effort: about 24 agent days of build, plus Sam's concept picks (was 22; +1 day for the native kit in A1, +1 day for the PWA standalone work in A13, 5 Dec). It can share days with plan 38 Phase 0 (mostly Sam's decisions) and Phase 6 and 7 (different code).
 
 ---
 
@@ -127,6 +166,6 @@ Effort: about 22 agent days of build, plus Sam's concept picks. It can share day
 - New order: Phase 0, then **Phase A (this plan)**, then Phases 1 to 10 as written.
 - Phase 1 canaries (Needs you, Proof) land on finished screens: Needs you (A6) and Results (row 10, copy pass in A13).
 - Phase 3 consent step is built in A9 (Onboarding); Phase 3 keeps the reply domain, deliverability and the canary.
-- Rough total to launch grows by about 22 agent days, to about 44 to 50 agent days of build plus the same 4 to 6 weeks of canaries and pilot. Earliest realistic public launch moves from mid to late January 2027 to about mid February 2027, if decisions come quickly. Some Phase A work can overlap the canary weeks, which would pull it back toward early February.
+- Rough total to launch grows by about 24 agent days, to about 46 to 52 agent days of build plus the same 4 to 6 weeks of canaries and pilot. Earliest realistic public launch moves from mid to late January 2027 to about mid February 2027, if decisions come quickly. Some Phase A work can overlap the canary weeks, which would pull it back toward early February.
 
 Sources: code on `feat/app-build` (849c301): `src/routes/appui.ts`, `src/routes/send.ts`, `src/routes/app.ts`, `src/lib/today-html.ts`, `src/lib/today-view.ts`, `src/lib/send-html.ts`, `src/lib/workspaces.ts`, `web/account.html`; `docs/plans/33-app-blueprint.md` §2 and §5; `docs/HANDOFF.md`; `docs/VISION.md` §5. Web, opened 2026-12-05: docs.browserless.io/baas/recipes/hybrid-automation and github.com/browserless/browserless/issues/4353 (live URL is commercial only, not in the open-source image); docs.browserbase.com/platform/browser/observability/session-live-view, docs.browserbase.com/platform/identity/authentication, browserbase.com/pricing (Live View and Contexts, Developer $20 a month); github.com/producthunt/producthunt-api/issues/199 (opened: "We can't create posts via the API"). Seen only as search excerpts, verify before relying: api.producthunt.com/v2/docs (write access case by case, API not for commercial use by default) and producthunt.com/legal (own personal non-commercial use, not on behalf of a third party).
