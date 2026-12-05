@@ -1,0 +1,26 @@
+{
+ "discovered_by": "shared_list:x-miracle-nnamdi-2026-12-05",
+ "source": "50 listing sites Sam shared from an X post by Miracle Nnamdi, 2026-12-05. 47 domains were already in the bank; these are the 3 that were not.",
+ "already_in_bank": ["crunchbase.com","stackshare.io","g2.com","f6s.com","whatlaunched.today","alternativeto.net","producthunt.com","capterra.com","topsaas.space","trustradius.com","getapp.com","goodfirms.co","softwaresuggest.com","aidirectori.es","saashub.com","softwareadvice.com","selecthub.com","saasworthy.com","startupstash.com","startupslab.site","wellfound.com","brownbook.net","peerlist.io","dev.to","hashnode.com","github.com","gravatar.com","rapidapi.com","microlaunch.net","betterlaunch.co","stackboo.com","peerpush.com","twelve.tools","theresanaiforthat.com","linkcentre.com","futuretools.io","listbulb.com","topai.tools","capylaunch.com","huggingface.co","smollaunch.com","shipnlaunch.com","mcp.so","sideprojectors.com","starterstory.com","index.dodopayments.com","sourceforge.net"],
+ "places": [
+  { "name": "Random SaaS", "url": "https://randomsaas.com/pricing", "category": "listing_directory",
+    "segments": ["saas", "ai_tool", "developer_tool", "mobile_app"], "topics": ["saas", "software tools", "ai tools", "open source", "productivity software"],
+    "scope": "unknown", "submission": "free_listing",
+    "how_to": "Sign in at randomsaas.com, open Submit Your Tool (randomsaas.com/submit) and pick the Free plan: product name, link, description and category. Free listings go live in about 30 days on a non-SEO product page; Premium is optional.",
+    "cost": "Free plan $0 (live in about 30 days); optional Premium $19 per product", "passage": "Get your product listed at no cost." },
+  { "name": "dropyoururl (Launch your product free)", "url": "https://dropyoururl.app/", "category": "launch_showcase",
+    "segments": ["saas", "mobile_app", "ai_tool", "developer_tool", "game_studio"], "topics": ["product launches", "software tools", "apps", "indie makers"],
+    "scope": "unknown", "submission": "free_listing",
+    "how_to": "Paste the product URL at dropyoururl.app; it reads the homepage for name, logo and description and drops a box in the shared drop zone. Free boxes add a small 'dropped on dropyoururl' badge to the product site to show as verified. Boosts are optional.",
+    "cost": "Free box $0; optional boosts from $4.25 a day", "passage": "Launch your product free. Your launch never expires." },
+  { "name": "GitLab (open source project hosting)", "url": "https://gitlab.com/users/sign_up", "category": "community",
+    "segments": ["developer_tool", "saas", "ai_tool"], "topics": ["open source", "software development", "code hosting", "devops"],
+    "scope": "unknown", "submission": "community_post",
+    "how_to": "Create a free GitLab.com account, then publish a public project with a README and link it from a public profile. The Free tier is for individuals working on personal projects and open source contributions; qualifying open source projects can also apply to the GitLab for Open Source Program.",
+    "cost": "Free tier $0, no credit card required", "passage": "Get Started with GitLab" }
+ ],
+ "check_profiles": {
+  "kate_ghana_ushering_agency": {"topics":["event management","ushering services","sales","corporate events"],"regions":["Ghana"],"one_line":"Ghanaian sales professional and founder of ushering agency Glorious-Evince Executive Services.","segments":["agency_consultancy","local_service","professional_expert"],"entity_kind":"person"},
+  "sample_saas_founder_global": {"topics":["saas","ai tools","software development"],"regions":["Cyprus"],"one_line":"Founder of a B2B SaaS product with an AI assistant.","segments":["saas","ai_tool","startup_founder"],"entity_kind":"organization"}
+ }
+}
