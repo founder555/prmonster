@@ -4,8 +4,9 @@
   python3 tools/cutout.py   (run from lab/brand/3d)
 
 Cutout: rembg isnet-general-use + alpha matting, then edge decontamination
-(the light studio background is un-mixed from semi-transparent fur pixels so
-there is no pale halo on dark backgrounds). Upscale is Lanczos 2x: the
+(the light studio background is un-mixed from semi-transparent fur pixels, and
+grey fringe pixels from the backdrop or floor shadow are faded, so there is no
+pale halo on dark backgrounds). Upscale is Lanczos 2x: the
 masters come out of the image model at 1024.
 """
 import os
@@ -35,6 +36,10 @@ for pose, src in POSES.items():
     safe = np.clip(al, 0.08, 1.0)
     fg = np.clip((rgb - (1 - al) * bg) / safe, 0, 1)
     fg = np.where(al > 0.98, rgb, fg)
+    # fringe pixels that are still grey (studio background or floor shadow) are not fur: fade them
+    sat = fg[..., 0:1] - np.maximum(fg[..., 1:2], fg[..., 2:3])
+    redness = np.clip((sat - 0.06) / 0.22, 0, 1)
+    al = np.where(al < 0.98, al * redness, al)
     al = np.where(al < 0.02, 0, al)
     out = np.concatenate([fg, al], axis=-1)
     out = Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA")
