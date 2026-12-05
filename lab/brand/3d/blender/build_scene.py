@@ -15,7 +15,7 @@ from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex', 'iris.png')
 P = dict(                                  # knobs tuned against the render
-    fur_count=3600, fur_children=36, fur_len=0.46, fur_radius=0.0068,
+    fur_count=3600, fur_children=36, fur_len=0.52, fur_radius=0.0068,
     tuft_count=9, tuft_children=260, tuft_len=0.80,
 )
 
@@ -40,7 +40,7 @@ EYE_ELEV = math.radians(9.0)                 # eye sits a bit above centre (rend
 EYE_DIR = Vector((0, -math.cos(EYE_ELEV), math.sin(EYE_ELEV)))
 EYE_DIST = 0.90
 EYE_C = EYE_DIR * EYE_DIST
-GAZE_YAW = math.radians(21)                  # iris offset right (render: 0.37 R)
+GAZE_YAW = math.radians(17)                  # iris offset right (render: 0.37 R)
 GAZE_PITCH = math.radians(2)
 
 # ---------------------------------------------------------------- materials
@@ -52,7 +52,7 @@ def mat_nodes(name):
 
 m_skin, nt, out = mat_nodes('skin')          # deep red under the fur
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-b.inputs['Base Color'].default_value = rgb(110, 16, 10)
+b.inputs['Base Color'].default_value = rgb(150, 24, 14)
 b.inputs['Roughness'].default_value = 0.9
 nt.links.new(b.outputs[0], out.inputs[0])
 
@@ -61,13 +61,13 @@ hb = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
 hb.parametrization = 'COLOR'
 info = nt.nodes.new('ShaderNodeHairInfo')
 ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.name = 'fur_ramp'
-ramp.color_ramp.elements[0].color = rgb(176, 20, 12)
-ramp.color_ramp.elements[1].color = rgb(206, 36, 22)
+ramp.color_ramp.elements[0].color = rgb(190, 26, 15)
+ramp.color_ramp.elements[1].color = rgb(218, 44, 26)
 nt.links.new(info.outputs['Random'], ramp.inputs[0])
 dark = nt.nodes.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'
 icp = nt.nodes.new('ShaderNodeMapRange')                 # darker roots: depth in the coat
 icp.inputs['From Max'].default_value = 0.55
-icp.inputs['To Min'].default_value = 0.55; icp.inputs['To Max'].default_value = 0.0
+icp.inputs['To Min'].default_value = 0.35; icp.inputs['To Max'].default_value = 0.0
 nt.links.new(info.outputs['Intercept'], icp.inputs['Value'])
 nt.links.new(icp.outputs[0], dark.inputs[0])
 nt.links.new(ramp.outputs[0], dark.inputs[6])
@@ -126,6 +126,17 @@ b = nt.nodes.new('ShaderNodeBsdfPrincipled'); b.name = 'bg_bsdf'
 b.inputs['Base Color'].default_value = rgb(196, 190, 180)
 b.inputs['Roughness'].default_value = 0.85
 nt.links.new(b.outputs[0], out.inputs[0])
+btc = nt.nodes.new('ShaderNodeTexCoord'); bsep = nt.nodes.new('ShaderNodeSeparateXYZ')
+nt.links.new(btc.outputs['Object'], bsep.inputs[0])
+bmr = nt.nodes.new('ShaderNodeMapRange')
+bmr.inputs['From Min'].default_value = -4.0; bmr.inputs['From Max'].default_value = 2.5
+bmr.inputs['To Min'].default_value = 0.45; bmr.inputs['To Max'].default_value = 1.0
+nt.links.new(bsep.outputs['Y'], bmr.inputs['Value'])
+bmul = nt.nodes.new('ShaderNodeMix'); bmul.data_type = 'RGBA'; bmul.blend_type = 'MULTIPLY'
+bmul.inputs[0].default_value = 1.0
+bmul.inputs[6].default_value = rgb(196, 190, 180)
+nt.links.new(bmr.outputs[0], bmul.inputs[7])
+nt.links.new(bmul.outputs[2], b.inputs['Base Color'])
 
 # ---------------------------------------------------------------- rig empties
 def empty(name, loc=(0, 0, 0), parent=None):
@@ -224,7 +235,7 @@ TD = np.array([0.0, 0.08, 1.0])
 dens_tuft = lambda d: 1 - sstep(4.0, 10.0, ang_to(d, TD))
 make_fur('tuft', P['tuft_count'], P['tuft_children'], P['tuft_len'], dens_tuft,
          lambda d: np.ones(len(d)), droop=-0.15, bend=0.06, clump=(0.85, 1.0),
-         spread=0.035, frizz=0.025, stray=0.25, npts=10, cand_mult=4000, dir_noise=0.35)
+         spread=0.035, frizz=0.02, stray=0.2, npts=10, cand_mult=4000, dir_noise=0.22)
 
 # ---------------------------------------------------------------- eye + rim
 bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=EYE_R)
@@ -270,16 +281,24 @@ def area(name, loc, energy, size, color=(1, 1, 1)):
     return ob
 
 area('key', (-3.5, -5.5, 4.5), 1600, 4.0, (1.0, 0.97, 0.93))
-area('fill', (5.0, -4.5, 1.2), 520, 5.0, (0.95, 0.97, 1.0))
+fill = area('fill', (5.0, -4.5, 1.2), 520, 5.0, (0.95, 0.97, 1.0))
+fill.visible_glossy = False          # its big disc reflection greyed the pupil
 area('top', (0.5, 1.5, 6.0), 650, 3.0)
 area('rim_back', (-2.5, 4.0, 2.5), 420, 3.0)
+wall = area('wall', (0.0, -1.0, 3.2), 900, 6.0)   # lifts the backdrop wall
+wall.rotation_euler = (math.radians(-60), 0, 0)
+wall.visible_glossy = False
+glint = area('eye_glint', (2.2, -6.0, 2.6), 40, 0.35)
+eye_only = bpy.data.collections.new('eye_only'); eye_only.objects.link(eye)
+glint.light_linking.receiver_collection = eye_only
+glint.light_linking.blocker_collection = None
 world = bpy.data.worlds.new('world'); scn.world = world
 world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = rgb(200, 196, 188)
 world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.18
 
 # ---------------------------------------------------------------- camera
-cd = bpy.data.cameras.new('cam'); cd.lens = 62; cd.sensor_width = 36
+cd = bpy.data.cameras.new('cam'); cd.lens = 66; cd.sensor_width = 36
 cam = bpy.data.objects.new('cam', cd); scn.collection.objects.link(cam)
 cam.location = (0, -6.9, 0.25)
 tgt = empty('cam_target', (0, 0, 0.02))
