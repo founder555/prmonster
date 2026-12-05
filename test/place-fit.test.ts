@@ -78,3 +78,11 @@ assert.match(String(cannotFill({ claims: [], placeholders: ["[What core skill wi
 assert.match(String(cannotFill({ claims: [1], placeholders: ["[a]", "[b]", "[c]"] })), /3 gaps against 1 facts/);
 assert.equal(cannotFill({ claims: [1, 2, 3], placeholders: ["[How many guests?]"] }), null, "a gap or two in a draft full of facts is still a draft");
 console.log("place-fit ok");
+// scopeFromEvidence (the retag): name/address first, then the page quote; never the how_to.
+{ const { scopeFromEvidence } = await import("../src/lib/place-fit.ts");
+  assert.equal(scopeFromEvidence(CY_MAP).scope, "regional");
+  assert.equal(scopeFromEvidence({ ...PH, evidence_passage: "Makers from around the world launch here every day." }).scope, "global");
+  assert.deepEqual(scopeFromEvidence({ ...PH, evidence_passage: "Open to startups based in Nigeria only." }).geographies, ["NG"]);
+  const u = scopeFromEvidence({ ...PH, evidence_passage: "Submit your product." }); assert.equal(u.scope, "unknown");
+  assert.equal(scopeFromEvidence({ name: "Some Dir", official_url: "https://somedir.com", geographies: ["global"] }).scope, "unknown", "no evidence = unknown, never global");
+  console.log("scopeFromEvidence ok"); }
