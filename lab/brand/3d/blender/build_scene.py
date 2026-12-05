@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex', 'iris.png')
 P = dict(                                  # knobs tuned against the render
     fur_count=3600, fur_children=36, fur_len=0.52, fur_radius=0.0068,
-    tuft_count=9, tuft_children=260, tuft_len=0.80,
+    tuft_count=7, tuft_children=200, tuft_len=0.62,
 )
 
 def srgb(c):
@@ -61,13 +61,13 @@ hb = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
 hb.parametrization = 'COLOR'
 info = nt.nodes.new('ShaderNodeHairInfo')
 ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.name = 'fur_ramp'
-ramp.color_ramp.elements[0].color = rgb(190, 26, 15)
-ramp.color_ramp.elements[1].color = rgb(218, 44, 26)
+ramp.color_ramp.elements[0].color = rgb(214, 38, 22)
+ramp.color_ramp.elements[1].color = rgb(236, 62, 40)
 nt.links.new(info.outputs['Random'], ramp.inputs[0])
 dark = nt.nodes.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'
 icp = nt.nodes.new('ShaderNodeMapRange')                 # darker roots: depth in the coat
 icp.inputs['From Max'].default_value = 0.55
-icp.inputs['To Min'].default_value = 0.35; icp.inputs['To Max'].default_value = 0.0
+icp.inputs['To Min'].default_value = 0.25; icp.inputs['To Max'].default_value = 0.0
 nt.links.new(info.outputs['Intercept'], icp.inputs['Value'])
 nt.links.new(icp.outputs[0], dark.inputs[0])
 nt.links.new(ramp.outputs[0], dark.inputs[6])
@@ -137,7 +137,7 @@ bmr.inputs['To Min'].default_value = 0.45; bmr.inputs['To Max'].default_value = 
 nt.links.new(bsep.outputs['Y'], bmr.inputs['Value'])
 bmul = nt.nodes.new('ShaderNodeMix'); bmul.data_type = 'RGBA'; bmul.blend_type = 'MULTIPLY'
 bmul.inputs[0].default_value = 1.0
-bmul.inputs[6].default_value = rgb(196, 190, 180)
+bmul.inputs[6].default_value = rgb(178, 172, 162)
 nt.links.new(bmr.outputs[0], bmul.inputs[7])
 nt.links.new(bmul.outputs[2], b.inputs['Base Color'])
 
@@ -233,7 +233,7 @@ ED = np.array(EYE_DIR)
 dens_main = lambda d: sstep(eye_ang + 1.0, eye_ang + 4.0, ang_to(d, ED))
 len_main = lambda d: 0.30 + 0.70 * sstep(eye_ang + 1.0, eye_ang + 26.0, ang_to(d, ED))
 make_fur('fur', P['fur_count'], P['fur_children'], P['fur_len'], dens_main, len_main,
-         droop=0.30, bend=0.24, frizz=0.005, stray=0.08)
+         droop=0.12, bend=0.12, frizz=0.005, stray=0.08)
 TD = np.array([0.0, 0.08, 1.0])
 dens_tuft = lambda d: 1 - sstep(4.0, 10.0, ang_to(d, TD))
 make_fur('tuft', P['tuft_count'], P['tuft_children'], P['tuft_len'], dens_tuft,
@@ -294,7 +294,7 @@ wall_only = bpy.data.collections.new('wall_only'); wall_only.objects.link(bd)
 wall.light_linking.receiver_collection = wall_only
 # eye glint: small hot disc linked to the eye only, placed so its reflection lands
 # upper-right of the pupil like the render's highlight
-glint = area('eye_glint', (2.7, -4.7, 3.9), 900, 0.3)
+glint = area('eye_glint', (4.8, -2.2, 2.3), 900, 0.3)   # mirror-solved for the render's glint spot
 eye_only = bpy.data.collections.new('eye_only'); eye_only.objects.link(eye)
 glint.light_linking.receiver_collection = eye_only
 world = bpy.data.worlds.new('world'); scn.world = world
@@ -327,7 +327,7 @@ cy.seed = 0; cy.use_animated_seed = False
 scn.cycles_curves.shape = 'THICK'; scn.cycles_curves.subdivisions = 2
 scn.view_settings.view_transform = 'Standard'
 scn.view_settings.look = 'None'
-scn.view_settings.exposure = -0.9
+scn.view_settings.exposure = -0.75
 r.image_settings.file_format = 'PNG'
 r.use_persistent_data = True
 
