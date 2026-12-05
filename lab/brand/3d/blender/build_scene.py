@@ -116,7 +116,7 @@ nt.links.new(img.outputs['Color'], mix.inputs[7])
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
 nt.links.new(mix.outputs[2], b.inputs['Base Color'])
 b.inputs['Roughness'].default_value = 0.35
-b.inputs['Subsurface Weight'].default_value = 0.15
+b.inputs['Subsurface Weight'].default_value = 0.0
 b.inputs['Subsurface Radius'].default_value = (0.05, 0.03, 0.03)
 b.inputs['Coat Weight'].default_value = 1.0
 b.inputs['Specular IOR Level'].default_value = 0.0
@@ -297,10 +297,10 @@ wall.light_linking.receiver_collection = wall_only
 # (light-linked glint lights did not show in this build) -> a small emitter seen only by
 # glossy rays, mirror-solved so it lands upper-right of the pupil like the render
 bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.6,   # sized for a
-                                     location=(4.6, -2.0, 2.45))               # 0.14R spot
+                                     location=(3.7, -2.4, 3.1))                # 0.14R spot
 gl = bpy.context.active_object; gl.name = 'eye_glint'
 gm, gnt, gout = mat_nodes('glint')
-em = gnt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 30.0
+em = gnt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 150.0
 gnt.links.new(em.outputs[0], gout.inputs[0])
 gl.data.materials.append(gm)
 gl.visible_camera = False; gl.visible_diffuse = False; gl.visible_shadow = False

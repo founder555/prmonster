@@ -19,7 +19,7 @@ frames = list(range(s, e + 1, step))
 order = frames[::4] + frames[2::4] + frames[1::2]
 for f in order:
     path = os.path.join(outdir, 'f%04d.png' % f)
-    if os.path.exists(path):
+    if os.path.exists(path) or os.path.exists(path[:-4] + '.jpg'):
         continue
     scn.frame_set(f)
     scn.render.filepath = path + '.tmp.png'
