@@ -8,6 +8,7 @@ import { heroDecision, isSocialUrl } from "./profiles";
 import { mixOrder } from "./mix";
 import { getRuntimeEnv } from "../../inngest/client";
 import { withMission } from "../../lib/mission";
+import { placeFit } from "../../lib/place-fit";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
@@ -19,7 +20,7 @@ export const PROFILE_SCHEMA = { type: "object", additionalProperties: false,
 export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string, confirmed = false): Promise<Profile> {
   // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
   const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: PROFILE_SCHEMA,
-    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: where its audience is ('global' if unclear; else countries). one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
+    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: the countries (or regions such as EU) where the subject is based and works; 'global' only if the evidence shows no home country. one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
   return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
@@ -33,7 +34,10 @@ export function matchFlags(env?: Record<string, unknown> | null): MatchOpts {
 }
 
 /**
- * Place Bank match: every banked place whose segments or topics overlap the subject's, deduplicated by site.
+ * Place Bank match: banked places whose segments or topics overlap the subject's (the query), then the fit gate (place-fit.ts,
+ * 2026-12-05): region fits (same country/region, or a place whose scope is really global), it takes this kind of subject, and a
+ * specific field or topic is shared (professional_expert alone never qualifies). Each kept place carries `why`, written for
+ * this subject; ordered by that fit (local and on-topic first), never by how often other subjects matched it.
  * PLACE_VERIFY_ENABLED: places the verifier ruled dead, parked, spam or without a route in never match, and harvested places
  * count only once verified (counted). HARVEST_MIX_ENABLED: the list is ordered by mix.ts (verified first inside each category,
  * a category share that fits the subject's kind). Both off: the order and filters are exactly as before.
@@ -55,22 +59,24 @@ export async function matchBank(db: Db, p: Profile, opts: MatchOpts = matchFlags
   const where = `or=(${or})${opts.verified ? "&counted=is.true" : ""}`;
   const GATING = new Set(["dead", "parked", "spam", "no_route"]);
   type Row = { id: string; name: string; official_url: string; domain: string | null; category: string | null; channel_type: string; submission_kind: string; how_to: string | null;
-    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number; place_type?: string | null; verify_status?: string | null; audience_match?: boolean | null; deadline_at?: string | null; segments?: string[] };
+    cost_note: string | null; geographies: string[]; freshness_state: string; times_matched: number; place_type?: string | null; verify_status?: string | null; audience_match?: boolean | null; deadline_at?: string | null; segments?: string[]; audience_topics?: string[] };
   const common = `&do_not_misroute=eq.false&freshness_state=neq.dead`;
   const [rows, lockRows] = await Promise.all([
-    db.selectAll<Row>("destinations", `${where}${common}&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched${extraCols}`, { max: 20_000 }),
-    opts.verified ? db.selectAll<{ id: string; official_url: string; domain: string | null; category: string | null; channel_type: string; geographies: string[]; verify_status: string | null }>("destinations",
-      `or=(${or})&counted=is.false${common}&select=id,official_url,domain,category,channel_type,geographies,verify_status`, { max: 20_000 }) : Promise.resolve([]),
+    db.selectAll<Row>("destinations", `${where}${common}&select=id,name,official_url,domain,category,channel_type,submission_kind,how_to,cost_note,geographies,freshness_state,times_matched,segments,audience_topics,place_type${extraCols.replace(",place_type", "").replace(",segments", "")}`, { max: 20_000 }),
+    opts.verified ? db.selectAll<{ id: string; official_url: string; domain: string | null; category: string | null; channel_type: string; geographies: string[]; verify_status: string | null; name?: string; place_type?: string | null; segments?: string[]; audience_topics?: string[] }>("destinations",
+      `or=(${or})&counted=is.false${common}&select=id,name,official_url,domain,category,channel_type,place_type,segments,audience_topics,geographies,verify_status`, { max: 20_000 }) : Promise.resolve([]),
   ]);
-  const regionOk = (g: string[]) => !g?.length || g.includes("global") || g.some((x) => p.regions.some((r) => r.toLowerCase() === x.toLowerCase()));
-  const seen = new Set<string>(); let out: Row[] = [];
+  const fitOf = new Map<string, ReturnType<typeof placeFit>>();
+  const fits = (r: { id: string } & Parameters<typeof placeFit>[0]) => { let f = fitOf.get(r.id); if (!f) { f = placeFit(r, p); fitOf.set(r.id, f); } return f.ok; };
+  const seen = new Set<string>(); let out: (Row & { why: string })[] = [];
   const verifiedFirst = (a: Row, b: Row) => opts.verified ? (b.verify_status === "verified" ? 1 : 0) - (a.verify_status === "verified" ? 1 : 0) : 0;
-  for (const r of rows.sort((a, b) => verifiedFirst(a, b) || (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
-    const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies) || (opts.verified && GATING.has(r.verify_status ?? ""))) continue; seen.add(k); out.push(r);
+  const fitScore = (r: Row) => (fits(r), fitOf.get(r.id)?.score ?? 0);
+  for (const r of rows.sort((a, b) => verifiedFirst(a, b) || fitScore(b) - fitScore(a) || (b.freshness_state === "checked" ? 1 : 0) - (a.freshness_state === "checked" ? 1 : 0) || b.times_matched - a.times_matched)) {
+    const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || (opts.verified && GATING.has(r.verify_status ?? "")) || !fits(r)) continue; seen.add(k); out.push({ ...r, why: fitOf.get(r.id)!.why });
   }
   if (opts.mix) out = mixOrder(out, p);
   const locked: typeof lockRows = [];
-  for (const r of lockRows) { const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || !regionOk(r.geographies) || LOCK_GATE.has(r.verify_status ?? "")) continue; seen.add(k); locked.push(r); }
+  for (const r of lockRows) { const k = `${r.domain ?? r.official_url}|${r.category}`; if (seen.has(k) || LOCK_GATE.has(r.verify_status ?? "") || !fits(r as any)) continue; seen.add(k); locked.push(r); }
   const byCategory: Record<string, number> = {}; for (const r of out) byCategory[r.category ?? r.channel_type] = (byCategory[r.category ?? r.channel_type] ?? 0) + 1;
   return { total: out.length, checked: out.filter((r) => r.freshness_state === "checked").length, byCategory, places: out, locked, pool_total: out.length + locked.length };
 }
@@ -157,7 +163,9 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
     questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer, example: q.example ?? null, answer_type: q.answer_type ?? null, unit: q.unit ?? null, check_id: q.check_id ?? null })),
     stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
     places: { matched_total: shownPlaces.length + bankExtra.length + bank.locked.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type), ...bank.locked.map((b) => b.category ?? b.channel_type)]),
-      team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
+      team: shownPlaces, // Bank rows: `why` is written for THIS subject (place-fit); the stored how_to is another subject's agent's wording
+      // (it named Josh Comeau's course and Samuel for Kate, 2026-12-05), so it never reaches this brief.
+      bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, why: b.why, how_to: null, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
     team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.filter((t: any) => (t.round ?? 0) < 9).map((t: any) => t.round ?? 0)) },
     continuation: { plans: [PLANS.starter, PLANS.pro], terms: "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",
       unlocks: ["We prepare listings, applications, articles and guest requests for every place that fits you, in your words.", "On Pro, we also write to the reporters who cover your space, one by one, with your approval.", "We keep finding new places and recheck rules, fees and deadlines.", "You see every submission, every reply and every link where you were listed, featured or quoted."] },

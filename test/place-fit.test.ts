@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { placeFit, placeScope, localityOf, placeNeeds, declaredScope, regionCodes, type FitPlace, type FitProfile } from "../src/lib/place-fit.ts";
+import { placeFit, cannotFill, placeScope, localityOf, placeNeeds, declaredScope, regionCodes, type FitPlace, type FitProfile } from "../src/lib/place-fit.ts";
 
 // Rows as they sit in the prod Place Bank on 2026-12-05 (tags copied: segments were written by whichever subject found them).
 const R = (name: string, url: string, category: string, segments: string[], topics: string[] = [], geographies = ["global"]): FitPlace =>
@@ -73,4 +73,8 @@ assert.deepEqual(declaredScope({ scope: "global", regions: ["global"] }, page).g
 assert.deepEqual(declaredScope({ regions: ["global"], scope_evidence: "Only startups registered in Cyprus, international teams welcome" }, null).geographies, ["unknown"], "a restriction is not global");
 assert.deepEqual(declaredScope({ scope: "regional", regions: ["Ghana"] }).geographies, ["Ghana"]);
 assert.deepEqual(declaredScope({}).geographies, ["unknown"]);
+// No placeholder drafts: Kate's Class Central "course" was all [questions].
+assert.match(String(cannotFill({ claims: [], placeholders: ["[What core skill will students learn from your event management course?]", "[Who teaches it?]"] })), /no fact/);
+assert.match(String(cannotFill({ claims: [1], placeholders: ["[a]", "[b]", "[c]"] })), /3 gaps against 1 facts/);
+assert.equal(cannotFill({ claims: [1, 2, 3], placeholders: ["[How many guests?]"] }), null, "a gap or two in a draft full of facts is still a draft");
 console.log("place-fit ok");

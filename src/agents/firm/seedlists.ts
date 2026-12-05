@@ -1,4 +1,5 @@
 import { marked, type Token } from "marked";
+import { inferredScope } from "../../lib/place-fit";
 import { domainColumn, hostOf, normUrl, placeKey, siteKey } from "./placekey";
 import { AUDIENCE_VERSION, audienceFor } from "./audience";
 
@@ -13,7 +14,7 @@ export interface SeedCandidate {
   description: string | null; source_list: string; section: string | null; deadline_at: string | null; regions: string[];
   place_key: string; site_key: string; domain: string | null;
 }
-export interface SeedSource { id: string; url: string; format: "md" | "volodstaimi" | "submitlist" | "launchdb" | "meetqy" | "devevents"; category: string; place_type?: string; note?: string }
+export interface SeedSource { id: string; url: string; format: "md" | "volodstaimi" | "submitlist" | "launchdb" | "meetqy" | "devevents"; category: string; place_type?: string; note?: string; /** "global" only when the list itself says its places take anyone worldwide. */ scope?: "global" }
 
 const GH = (repo: string, branch: string, path: string) => `https://raw.githubusercontent.com/${repo}/${branch}/${path}`;
 /** The lists (checked 2026-11-26 on GitHub: maintained, on-topic). README lists use their default branch README. */
@@ -103,7 +104,7 @@ function make(src: SeedSource, x: { name: unknown; url: string; submit?: string 
   const cat = x.category ? { category: x.category, place_type: x.place_type ?? null } : categoryFor(x.section ?? null, src);
   const submit = x.submit && normUrl(x.submit) && hostOf(normUrl(x.submit)!) ? normUrl(x.submit) : null;
   return { name: clean(x.name, 200) ?? hostOf(url), url, submit_url: submit, category: cat.category, place_type: cat.place_type, pricing: x.pricing ?? null, description: clean(x.description, 400),
-    source_list: src.id, section: x.section ? clean(x.section, 80) : null, deadline_at: x.deadline ?? null, regions: x.regions?.length ? x.regions : ["global"], place_key: key, site_key: site, domain: domainColumn(url) };
+    source_list: src.id, section: x.section ? clean(x.section, 80) : null, deadline_at: x.deadline ?? null, regions: x.regions?.length ? x.regions : src.scope === "global" ? ["global"] : inferredScope(String(x.name ?? ""), x.url) /* a list is global only if its source says so (2026-12-05) */, place_key: key, site_key: site, domain: domainColumn(url) };
 }
 
 /** Markdown list: the first link of each list item or table row is the place; the nearest heading is its section. */
