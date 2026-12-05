@@ -44,7 +44,7 @@ const EYE_C = EYE_DIR.clone().multiplyScalar(0.76);
 const canvas = document.getElementById('stage');
 if (TRANSPARENT) document.body.classList.add('transparent');
 if (SIZE) { document.body.classList.add('fixed'); canvas.style.width = SIZE + 'px'; canvas.style.height = SIZE + 'px'; }
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: CAPTURE, premultipliedAlpha: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: CAPTURE });
 renderer.setPixelRatio(SIZE ? 1 : Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.setClearColor(BG, TRANSPARENT ? 0 : 1);
@@ -287,7 +287,7 @@ function shadowTex() {
   grd.addColorStop(0, 'rgba(60,30,25,0.42)'); grd.addColorStop(0.5, 'rgba(60,30,25,0.16)'); grd.addColorStop(1, 'rgba(60,30,25,0)');
   g.fillStyle = grd; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c);
 }
-const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, toneMapped: false }));
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false }));
 shadow.rotation.x = -Math.PI / 2; shadow.position.y = -R - FUR * 0.7; shadow.renderOrder = -1;
 scene.add(shadow);
 
@@ -330,7 +330,7 @@ function pose(t, dt) {
   const b = idle ? blinkAmount(t) : 0;
   let top = 64 + look.y * 20, bot = -70 + look.y * 8;
   if (happy > 0) { const hv = Math.min(1, happy * 3) * Math.min(1, happy); top += (16 - top) * hv; bot += (0 - bot) * hv; happy -= dt; }
-  top += (-4 - top) * b; bot += (-6 - bot) * b;
+  top += (-9 - top) * b; bot += (-3 - bot) * b;
   setLids(top, bot);
 }
 
