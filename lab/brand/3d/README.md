@@ -43,4 +43,8 @@ spiky guard hairs, not the soft fur of the live scene. Preview: `tools/glb-previ
 `loading.mp4` (h264, Cream #F5F3EF background), `loading.webm` (VP9 with alpha),
 `loading.gif` (320 px, 15 fps, Cream background).
 Rebuild: `python3 tools/capture.py frames --size 512 --bg transparent --out /tmp/fr`
-(re-run until all 120 frames exist), then ffmpeg (commands in docs/PROGRESS.md entry).
+(re-run until all 120 frames exist), then:
+
+    ffmpeg -framerate 30 -i /tmp/fr/f%04d.png -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 37 -auto-alt-ref 0 -metadata:s:v:0 alpha_mode=1 loading.webm
+    ffmpeg -f lavfi -i color=c=0xF5F3EF:s=512x512:r=30 -framerate 30 -i /tmp/fr/f%04d.png -filter_complex "[0][1]overlay=shortest=1,format=yuv420p" -c:v libx264 -crf 18 -preset slow -movflags +faststart loading.mp4
+    ffmpeg -f lavfi -i color=c=0xF5F3EF:s=512x512:r=30 -framerate 30 -i /tmp/fr/f%04d.png -filter_complex "[0][1]overlay=shortest=1,select='not(mod(n\,2))',setpts=N/15/TB,scale=320:320:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" -r 15 -loop 0 loading.gif
