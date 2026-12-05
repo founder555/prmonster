@@ -7,7 +7,7 @@ render's own iris). Matching target: ../renders/prmonster-3d-front-2048.png.
 Rig: hop (z) > squash (scale at floor contact) > spin (z rot) > body/eye/rim.
 Animation (24 fps, 108 frames = 4.5 s loop): a squash-and-stretch hop, then a smooth
 360 turn while doing two small hops, then settle back to frame 1's pose.
-Hair is particle hair with interpolated children, fixed seeds, no dynamics: no jitter.
+Fur is generated hair curves (guides + clumped children, numpy), fixed seeds, no dynamics: no jitter.
 """
 import bpy, bmesh, math, os
 from mathutils import Vector, Matrix
@@ -15,8 +15,8 @@ from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex', 'iris.png')
 P = dict(                                  # knobs tuned against the render
-    fur_count=6000, fur_children=30, fur_len=0.34, fur_radius=0.0045,
-    tuft_count=220, tuft_children=24, tuft_len=0.62,
+    fur_count=4200, fur_children=44, fur_len=0.44, fur_radius=0.0052,
+    tuft_count=9, tuft_children=150, tuft_len=0.62,
 )
 
 def srgb(c):
@@ -61,20 +61,20 @@ hb = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
 hb.parametrization = 'COLOR'
 info = nt.nodes.new('ShaderNodeHairInfo')
 ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.name = 'fur_ramp'
-ramp.color_ramp.elements[0].color = rgb(200, 30, 20)
-ramp.color_ramp.elements[1].color = rgb(236, 62, 44)
+ramp.color_ramp.elements[0].color = rgb(168, 16, 10)
+ramp.color_ramp.elements[1].color = rgb(214, 40, 26)
 nt.links.new(info.outputs['Random'], ramp.inputs[0])
 nt.links.new(ramp.outputs[0], hb.inputs['Color'])
 hb.inputs['Roughness'].default_value = 0.42
 hb.inputs['Radial Roughness'].default_value = 0.55
-hb.inputs['Coat'].default_value = 0.25
+hb.inputs['Coat'].default_value = 0.08
 hb.inputs['IOR'].default_value = 1.55
 hb.inputs['Random Roughness'].default_value = 0.25
 nt.links.new(hb.outputs[0], out.inputs[0])
 
 m_rim, nt, out = mat_nodes('rim')            # velvety lip of the socket
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-b.inputs['Base Color'].default_value = rgb(150, 26, 18)
+b.inputs['Base Color'].default_value = rgb(120, 18, 12)
 b.inputs['Roughness'].default_value = 0.75
 b.inputs['Sheen Weight'].default_value = 0.8
 b.inputs['Sheen Tint'].default_value = rgb(230, 90, 70)
@@ -108,6 +108,7 @@ b.inputs['Roughness'].default_value = 0.35
 b.inputs['Subsurface Weight'].default_value = 0.15
 b.inputs['Subsurface Radius'].default_value = (0.05, 0.03, 0.03)
 b.inputs['Coat Weight'].default_value = 1.0
+b.inputs['Specular IOR Level'].default_value = 0.0
 b.inputs['Coat Roughness'].default_value = 0.02
 b.inputs['Coat IOR'].default_value = 1.45
 nt.links.new(b.outputs[0], out.inputs[0])
@@ -139,68 +140,83 @@ body_me = bpy.data.meshes.new('body'); bm.to_mesh(body_me); bm.free()
 for p in body_me.polygons: p.use_smooth = True
 body = bpy.data.objects.new('body', body_me); scn.collection.objects.link(body)
 body.scale = (1.0, 1.0, 1.02)
-body.data.materials.append(m_skin); body.data.materials.append(m_fur)
+body.data.materials.append(m_skin)
 under_spin(body)
 
-def smooth(a, b, x):
-    t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+import numpy as np
+rng = np.random.default_rng(20261205)                    # fixed seed: identical every frame
 
-vg_dens = body.vertex_groups.new(name='fur_density')
-vg_len = body.vertex_groups.new(name='fur_length')
-vg_tuft = body.vertex_groups.new(name='tuft')
-eye_ang = math.degrees(math.atan2(EYE_R, EYE_DIST))      # ~29 deg
-TUFT_DIR = Vector((0.0, 0.08, 1.0)).normalized()
-for v in body_me.vertices:
-    n = v.co.normalized()
-    a = math.degrees(n.angle(EYE_DIR))
-    vg_dens.add([v.index], smooth(eye_ang + 1.0, eye_ang + 4.0, a), 'REPLACE')
-    vg_len.add([v.index], 0.30 + 0.70 * smooth(eye_ang + 1.0, eye_ang + 26.0, a), 'REPLACE')
-    w = 1 - smooth(4.0, 11.0, math.degrees(n.angle(TUFT_DIR)))
-    if w > 0: vg_tuft.add([v.index], w, 'REPLACE')
+def fib_sphere(n, rng):
+    u = rng.random(n); v = rng.random(n)
+    z = 1 - 2 * u; t = 2 * np.pi * v; s = np.sqrt(1 - z * z)
+    return np.stack([s * np.cos(t), s * np.sin(t), z], 1)
 
-def hair_system(name, count, length, children, group_d, group_l=None, seed=7):
-    mod = body.modifiers.new(name, 'PARTICLE_SYSTEM')
-    ps = mod.particle_system; ps.seed = seed
-    st = ps.settings; st.name = name
-    st.type = 'HAIR'; st.use_advanced_hair = True
-    st.count = count; st.hair_length = length
-    st.emit_from = 'FACE'; st.use_emit_random = True; st.use_even_distribution = True
-    st.distribution = 'JIT'
-    st.hair_step = 5; st.display_step = 2; st.render_step = 3
-    st.child_type = 'INTERPOLATED'
-    st.child_percent = 3; st.rendered_child_count = children
-    st.material_slot = 'fur'
-    ps.vertex_group_density = group_d
-    if group_l: ps.vertex_group_length = group_l
-    return ps, st
+def ang_to(dirs, d):
+    d = np.asarray(d, float); d = d / np.linalg.norm(d)
+    return np.degrees(np.arccos(np.clip(dirs @ d, -1, 1)))
 
-ps, st = hair_system('fur', P['fur_count'], P['fur_len'], P['fur_children'],
-                     'fur_density', 'fur_length', seed=11)
-st.normal_factor = 1.0
-st.object_align_factor = (0, 0, -0.22)        # gentle droop like the render
-st.factor_random = 0.10
-st.child_radius = 0.06; st.child_roundness = 0.2
-st.clump_factor = 0.45; st.clump_shape = -0.25
-st.child_length = 1.0; st.child_length_threshold = 0.35
-st.roughness_1 = 0.012; st.roughness_1_size = 1.0
-st.roughness_2 = 0.035; st.roughness_2_size = 1.0; st.roughness_2_threshold = 0.25
-st.roughness_endpoint = 0.035; st.roughness_end_shape = 1.2
-st.kink = 'WAVE'; st.kink_amplitude = 0.008; st.kink_frequency = 2.0; st.kink_shape = 0.0
-st.radius_scale = P['fur_radius']; st.root_radius = 1.0; st.tip_radius = 0.0
-st.shape = -0.15; st.use_close_tip = True
+def sstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
-ps2, st2 = hair_system('tuft', P['tuft_count'], P['tuft_len'], P['tuft_children'],
-                       'tuft', None, seed=3)
-st2.normal_factor = 1.0; st2.factor_random = 0.22
-st2.object_align_factor = (0, 0, 0.35)
-st2.child_radius = 0.05
-st2.clump_factor = 0.75; st2.clump_shape = -0.4
-st2.child_length = 0.8; st2.child_length_threshold = 0.5
-st2.roughness_2 = 0.05; st2.roughness_2_threshold = 0.3
-st2.roughness_endpoint = 0.04
-st2.kink = 'CURL'; st2.kink_amplitude = 0.03; st2.kink_frequency = 0.8
-st2.radius_scale = P['fur_radius']; st2.root_radius = 1.0; st2.tip_radius = 0.0
-st2.use_close_tip = True
+def make_fur(name, n_guides, kids, L, dens_fn, len_fn, droop, bend, clump=(0.45, 0.9),
+             spread=0.075, frizz=0.010, stray=0.10, up_bias=0.0, npts=8, cand_mult=4, dir_noise=0.10):
+    # guide roots by rejection sampling on the skin sphere
+    cand = fib_sphere(n_guides * cand_mult, rng)
+    keep = rng.random(len(cand)) < dens_fn(cand)
+    g = cand[keep][:n_guides]; G = len(g)
+    gl = L * len_fn(g) * rng.uniform(0.85, 1.1, G)
+    Z = np.array([0, 0, 1.0])
+    gd = g + droop * (-Z) + up_bias * Z + rng.normal(0, dir_noise, (G, 3))
+    gd /= np.linalg.norm(gd, axis=1, keepdims=True)
+    t = np.linspace(0, 1, npts)
+    # guide paths (G, npts, 3): straight out + gravity bend toward -Z
+    gp = (g[:, None, :] * np.array([1, 1, 1.02]) + gl[:, None, None] * (
+          t[None, :, None] * gd[:, None, :] + bend * (t ** 2)[None, :, None] * (-Z)))
+    # children: roots scattered in the tangent disk around each guide root
+    N = G * kids
+    gi = np.repeat(np.arange(G), kids)
+    off = rng.normal(0, spread, (N, 3))
+    nrm = g[gi]
+    off -= (off * nrm).sum(1, keepdims=True) * nrm
+    cr = nrm + off; cr /= np.linalg.norm(cr, axis=1, keepdims=True)
+    keep = rng.random(N) < dens_fn(cr)                    # no hair inside the eye socket
+    gi, cr, off = gi[keep], cr[keep], off[keep]; N = len(gi)
+    cl = rng.uniform(*clump, N)
+    lf = rng.uniform(0.72, 1.06, N) * len_fn(cr) / np.maximum(len_fn(g[gi]), 1e-3)
+    w = cl[:, None] * (t ** 1.4)[None, :]                    # clump toward the guide tip
+    base = gp[gi] + ((cr * np.array([1, 1, 1.02]))[:, None, :] - gp[gi][:, :1, :])
+    cp = base * (1 - w[..., None]) + gp[gi] * w[..., None]
+    # scale child length about its root
+    root = cp[:, :1, :]
+    cp = root + (cp - root) * np.clip(lf, 0.2, 1.3)[:, None, None]
+    # frizz: smooth random walk growing toward the tip; some strays frizz more
+    amp = frizz * np.where(rng.random(N) < stray, 3.5, 1.0)
+    walk = np.cumsum(rng.normal(0, 1, (N, npts, 3)), axis=1) / np.sqrt(npts)
+    cp += walk * (amp[:, None] * (t ** 1.5)[None, :])[..., None]
+    cp[..., 2] = np.maximum(cp[..., 2], FLOOR + 0.035)       # fur rests on the floor
+    cv = bpy.data.hair_curves.new(name)
+    cv.add_curves([npts] * N)
+    cv.position_data.foreach_set('vector', cp.reshape(-1).astype(np.float32))
+    rad = cv.attributes.new('radius', 'FLOAT', 'POINT')
+    rr = P['fur_radius'] * (1 - 0.88 * t ** 1.2)
+    rad.data.foreach_set('value', np.tile(rr, N).astype(np.float32))
+    cv.materials.append(m_fur)
+    ob = bpy.data.objects.new(name, cv); scn.collection.objects.link(ob)
+    under_spin(ob)
+    print(name, 'strands', N)
+    return ob
+
+eye_ang = math.degrees(math.atan2(EYE_R, EYE_DIST))
+ED = np.array(EYE_DIR)
+dens_main = lambda d: sstep(eye_ang + 1.0, eye_ang + 4.0, ang_to(d, ED))
+len_main = lambda d: 0.30 + 0.70 * sstep(eye_ang + 1.0, eye_ang + 26.0, ang_to(d, ED))
+make_fur('fur', P['fur_count'], P['fur_children'], P['fur_len'], dens_main, len_main,
+         droop=0.28, bend=0.22)
+TD = np.array([0.0, 0.08, 1.0])
+dens_tuft = lambda d: 1 - sstep(4.0, 10.0, ang_to(d, TD))
+make_fur('tuft', P['tuft_count'], P['tuft_children'], P['tuft_len'], dens_tuft,
+         lambda d: np.ones(len(d)), droop=-0.15, bend=0.06, clump=(0.85, 1.0),
+         spread=0.035, frizz=0.025, stray=0.25, npts=10, cand_mult=4000, dir_noise=0.35)
 
 # ---------------------------------------------------------------- eye + rim
 bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=EYE_R)
@@ -211,7 +227,7 @@ eye.location = EYE_C
 eye.rotation_euler = (-(EYE_ELEV + GAZE_PITCH), 0, GAZE_YAW)   # look up a touch, to the right
 under_spin(eye)
 
-bpy.ops.mesh.primitive_torus_add(major_radius=EYE_R + 0.012, minor_radius=0.034,
+bpy.ops.mesh.primitive_torus_add(major_radius=EYE_R + 0.012, minor_radius=0.022,
                                  major_segments=128, minor_segments=24)
 rim = bpy.context.active_object; rim.name = 'socket_rim'
 bpy.ops.object.shade_smooth()
@@ -252,7 +268,7 @@ area('rim_back', (-2.5, 4.0, 2.5), 420, 3.0)
 world = bpy.data.worlds.new('world'); scn.world = world
 world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = rgb(200, 196, 188)
-world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.35
+world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.18
 
 # ---------------------------------------------------------------- camera
 cd = bpy.data.cameras.new('cam'); cd.lens = 62; cd.sensor_width = 36
@@ -277,8 +293,8 @@ cy.caustics_reflective = False; cy.caustics_refractive = False
 cy.sample_clamp_indirect = 8.0
 cy.seed = 0; cy.use_animated_seed = False
 scn.cycles_curves.shape = 'THICK'; scn.cycles_curves.subdivisions = 2
-scn.view_settings.view_transform = 'AgX'
-scn.view_settings.look = 'AgX - Medium High Contrast'
+scn.view_settings.view_transform = 'Standard'
+scn.view_settings.look = 'None'
 r.image_settings.file_format = 'PNG'
 r.use_persistent_data = True
 

@@ -10,7 +10,7 @@ scn.frame_set(1)
 sp = bpy.data.objects['spin']
 if sp.animation_data: sp.animation_data_clear()
 sp.rotation_euler[2] = math.radians(deg)
-for ps in bpy.data.particles:
+for ps in []:  # (fur is curves now; children fixed at build)
     ps.rendered_child_count = max(1, int(ps.rendered_child_count * kids / 100))
 scn.render.resolution_x = scn.render.resolution_y = res
 scn.cycles.samples = spp
