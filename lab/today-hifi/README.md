@@ -33,3 +33,24 @@ python3 build.py   # today.html, review.html, step.html from one kit (hifi.css, 
 python3 shot.py    # shots/*.png at 390x844 @3x; reports overflow and clipped text
 python3 clip.py    # shots/monster-status.mp4 and .gif
 ```
+
+## Desktop (1440x900, 2026-12-05)
+
+Sam approved the mobile Today ("Looks good") and asked for desktop. `desktop.html` is a sibling page built by `desktop.py` from the same kit (`hifi.css` plus `desktop.css`, behaviour in `desktop.js`): same content and copy as `today.html`, laid out as a desktop app rather than a stretched phone.
+
+| Shot (1440x900 @2x, 2880x1800, the app itself, no frame) | What it shows |
+|---|---|
+| `shots/desktop-today.png` | Sidebar (wordmark, Aloya CY switcher, Today, Review 5, Out the door, Results, More) in place of the tab bar; the Today column (title and date, the status row with the real mascot, Top story, Ready for you, Only you can do this, Since yesterday, Coming up); software.gallery open in the detail pane |
+| `shots/desktop-today-detail.png` | The same with the Made In Cyprus Podcast guest request open in the pane (the email from the mobile sheet, its one line to write, Edit, Skip, Add your line and approve) |
+| `shots/desktop-status.mp4` | The status row looping (6 s, 30 fps, 1056x216), stepped through the CSS loop |
+
+- Shell: 240px sidebar on the window tone, one white panel with a hairline edge holding a 560px Today column and the open item, split by a hairline. Lists are plain rows with hairlines between them, no boxed groups inside the panel; the open row and hover get a flat tint. Hover lifts only on the primary button.
+- Desktop copy moves, nothing new claimed: "Pull down to refresh. Updated 06:20." becomes "Updated 06:20" with a refresh button in the status row; "Swipe left to skip." is dropped (no swipe on desktop); the open item keeps "Nothing goes out until you say yes." The pane header reads "Ready for you" and "1 of 5". Up and down arrow keys move between open items.
+- Type a step denser than the phone: row titles 15/20, detail 14/20, title 28/36, item title 20/28, tagline 18/28. Same red rule: only Add it and approve, Only you can write this and Answer.
+- `prefers-reduced-motion` still stops the mascot on the open eye (hifi.css) and the button lift.
+
+```
+python3 desktop.py              # desktop.html
+python3 desktop_shot.py         # shots/desktop-today*.png at 1440x900 @2x; reports overflow, clipped text, fonts
+python3 desktop_shot.py clip    # shots/desktop-status.mp4 (ffmpeg)
+```

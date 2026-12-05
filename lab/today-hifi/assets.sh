@@ -30,6 +30,6 @@ h=open('pwa.html').read(); sym=re.search(r'<symbol id="b3d-installable" viewBox=
 open(H+'pwa.directory.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{sym.group(1)}" width="96" height="96"><defs>{gr.group(0)}</defs>{sym.group(2)}</svg>')
 P
 cp $R/lab/brand/logo/prmonster-logo-transparent-onlight-1200.png $H/img/wordmark.png
-for spec in regular/sun fill/sun regular/check-circle fill/check-circle regular/paper-plane-tilt regular/chart-bar regular/dots-three bold/caret-right bold/caret-down bold/caret-left bold/check bold/x regular/arrow-down regular/copy regular/arrow-square-out regular/pencil-simple; do
+for spec in regular/sun fill/sun regular/check-circle fill/check-circle regular/paper-plane-tilt regular/chart-bar regular/dots-three bold/caret-right bold/caret-down bold/caret-left bold/check bold/x regular/arrow-down regular/copy regular/arrow-square-out regular/pencil-simple regular/arrow-clockwise; do
   w=${spec%/*}; n=${spec#*/}; suf=""; [ $w != regular ] && suf="-$w"; g $H/icons/$w-$n.svg "https://unpkg.com/@phosphor-icons/core@2.1.1/assets/$w/$n$suf.svg"; done
 rm -rf $T; echo assets ok

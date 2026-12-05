@@ -1,0 +1,99 @@
+/* PRmonster hi-fi kit, desktop (lab, 2026-12-05). Loads after hifi.css and keeps its tokens, Geist, mascot, logos, buttons and fields.
+   Same rules: light only, 4pt grid (hairlines excepted), weights 400 to 700, flat with hairlines, no static shadows (hover tints only), red only on what to act on.
+   Shell: a 240px sidebar on the window tone, then one white panel holding the Today column (560px) and the open item. */
+.desk{
+  --t-row:500 15px/20px "Geist",system-ui,sans-serif;
+  --t-detail:400 14px/20px "Geist",system-ui,sans-serif;
+  --side:240px; --col:560px;
+  -webkit-user-select:text;user-select:text;touch-action:auto;min-height:0;background:var(--bg)
+}
+html:has(.desk),.desk{height:100%;overflow:hidden}
+.desk .app{display:grid;grid-template-columns:var(--side) 1fr;height:100vh}
+
+/* sidebar: replaces the tab bar */
+.side{display:flex;flex-direction:column;padding:12px 12px 16px;min-width:0}
+.side .brand{height:44px;display:flex;align-items:center;padding:0 8px}
+.side .wm{height:20px;width:auto}
+.side .ws{margin-top:8px;height:44px;width:100%;padding:0 8px;border-radius:10px;gap:8px;font:600 14px/20px "Geist";transition:background .15s}
+.side .ws span{flex:1;text-align:left}
+.side .ws img{width:24px;height:24px}
+.side .ws:hover{background:#ECECEE}
+.snav{margin-top:16px;display:flex;flex-direction:column;gap:4px}
+.snav a{height:36px;display:flex;align-items:center;gap:12px;padding:0 8px;border-radius:8px;font:500 14px/20px "Geist";color:var(--ink2);transition:background .15s,color .15s}
+.snav a .ic{width:20px;height:20px;color:var(--ink3)}
+.snav a .l{flex:1}
+.snav a .n{flex:none;font:500 13px/16px "Geist";color:var(--ink3)}
+.snav a:hover{background:#ECECEE;color:var(--ink)}
+.snav a.on{background:#E8E8EB;color:var(--ink);font-weight:600}
+.snav a.on .ic{color:var(--ink)}
+
+/* the white panel: Today column and the open item, split by a hairline */
+.panel{margin:8px 8px 8px 0;background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 .5px var(--line2);display:grid;grid-template-columns:var(--col) 1fr;overflow:hidden;min-width:0}
+.col{overflow-y:auto;scrollbar-width:none;box-shadow:inset -.5px 0 0 var(--line2)}
+.col::-webkit-scrollbar,.pane::-webkit-scrollbar{display:none}
+.col .in{padding:32px 32px 48px}
+.hd h1{font:var(--t-title);letter-spacing:-.7px}
+.hd .sub{font:400 15px/20px "Geist";color:var(--ink2);margin-top:4px}
+
+/* status with the real mascot: one flat tone block, no border */
+.desk .stat{margin:24px 0 0;box-shadow:none;background:var(--bg);padding:12px;gap:12px}
+.desk .stat .tx{flex:1}
+.stat .upd{flex:none;font:400 13px/20px "Geist";color:var(--ink3)}
+.icb{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);flex:none;transition:background .15s}
+.icb .ic{width:18px;height:18px}
+.icb:hover{background:#E8E8EB;color:var(--ink)}
+.icb.spin .ic{animation:sp .8s linear}
+
+/* section headers */
+.desk .sh{margin:32px 0 8px;padding:0 12px;min-height:20px}
+.desk .sh .ac{color:var(--ink);font:600 13px/20px "Geist";height:32px;margin:-6px -8px -6px 0;border-radius:8px;transition:background .15s}
+.desk .sh .ac:hover{background:var(--tone)}
+
+/* lists: plain rows with hairlines between them, no boxes; hover and the open item get a flat tint */
+.list{display:flex;flex-direction:column}
+.dr{position:relative;display:flex;align-items:center;gap:12px;min-height:64px;padding:12px;border-radius:10px;transition:background .15s}
+.dr.one{min-height:48px}
+.dr+.dr::before{content:"";position:absolute;top:0;left:64px;right:12px;border-top:.5px solid var(--line)}
+.plain .dr+.dr::before{left:12px}
+.tl .dr+.dr::before{left:68px}
+.dr.one::before{left:12px!important}
+a.dr:hover{background:var(--tone)}
+a.dr:hover::before,a.dr:hover+.dr::before,.dr.sel::before,.dr.sel+.dr::before{opacity:0}
+.dr.sel{background:#EDEDEF}
+.dr .logo{width:40px;height:40px}
+.dr .tx .d{margin-top:4px}
+.dr .tx .d+.d{margin-top:0}
+.dr .dt{font:400 14px/20px "Geist"}
+.dr .tm{width:44px}
+.lnk .t{font-weight:500}
+
+/* the open item */
+.pane{overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column}
+.det{display:flex;flex-direction:column;min-height:100%}
+.det[hidden]{display:none}
+.det .dbar{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 32px;font:var(--t-label);color:var(--ink2);box-shadow:inset 0 -.5px 0 var(--line)}
+.det .dbar .pos{font:400 13px/16px "Geist";color:var(--ink3)}
+.det .body{width:100%;max-width:600px;margin:0 auto;padding:32px 32px 48px}
+.ihd{display:flex;gap:16px;align-items:center}
+.logo.lg{width:56px;height:56px;border-radius:14px}
+.logo.lg.mark img{width:40px;height:40px}
+.ihd h2{font:var(--t-h2);letter-spacing:-.4px}
+.ihd .k{font:var(--t-detail);color:var(--ink2);margin-top:4px;text-wrap:pretty}
+.det .fld{margin-top:32px}
+.det .fld .v{font:400 18px/28px "Geist";letter-spacing:-.2px;margin-top:8px}
+.det .body>.gap{margin-top:24px;padding-top:24px}
+.inp.area{height:96px;align-items:flex-start;padding:12px;cursor:text;transition:box-shadow .15s}
+.inp.area:hover{box-shadow:inset 0 0 0 1px var(--ink4)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:24px}
+.acts .btn{transition:background .15s,transform .15s}
+.acts .btn.t{flex:none;padding:0 16px}
+.acts .btn.t:hover,.acts .btn.s:hover{background:var(--tone)}
+.acts .btn.p:hover{background:var(--red-press);transform:translateY(-1px)}
+.det .sf{margin:16px 0 0;text-align:right}
+.desk .sh.in{margin:32px 0 8px;padding:0 16px}
+.desk .mail{margin:0}
+.desk .chk-note{margin:12px 16px 0}
+.para.you .inp.area{height:72px}
+
+.desk .toast{bottom:32px}
+@media (prefers-reduced-motion:reduce){.acts .btn.p:hover{transform:none}}

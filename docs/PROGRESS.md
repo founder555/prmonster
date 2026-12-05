@@ -222,3 +222,4 @@ Dates: hand-written entries are EET (UTC+02:00); entries generated from git use 
 - `ee14a7e` P0: Cloudflare Workers skeleton (Hono + static assets), plan docs
 - 2026-12-05: lab/today-hifi: Today status row now carries the real PRmonster mascot (layers cut from lab/brand/icon/prmonster-monster-512.png by monster.py), 52px, blinking, glancing and breathing in a 6 s CSS loop, still under prefers-reduced-motion; clip.py renders shots/monster-status.mp4 and .gif (Sam: "Put the monster there, let it blink and move").
 - 2026-12-05: lab/today-hifi: removed green status dot from Today (Samuel didn't like it).
+- 2026-12-05: lab/today-hifi: desktop Today (desktop.html, 1440x900): sidebar in place of the tab bar, Today column with the real mascot status, Ready for you item open in a detail pane; shots/desktop-today.png and desktop-today-detail.png at 2880x1800, desktop-status.mp4 (Sam approved mobile Today, "Looks good", asked for desktop).
