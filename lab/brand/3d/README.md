@@ -39,12 +39,25 @@ as separate nodes (`upperLid`, `lowerLid`, `eyeBall`) so they can be animated el
 fur is shader-only and doesn't survive glTF, so the GLB reads as a smooth red ball with
 spiky guard hairs, not the soft fur of the live scene. Preview: `tools/glb-preview.png`.
 
-## Loading loop (512 x 512, 4 s, 30 fps, seamless)
-`loading.mp4` (h264, Cream #F5F3EF background), `loading.webm` (VP9 with alpha),
-`loading.gif` (320 px, 15 fps, Cream background).
-Rebuild: `python3 tools/capture.py frames --size 512 --bg transparent --out /tmp/fr`
-(re-run until all 120 frames exist), then:
+## Loading loop v2 (2.5D from the approved front render, 4 s, 30 fps, seamless)
+Made by animating `renders/prmonster-3d-front-2048.png` itself, not the Three.js model, so the fur,
+eye gloss, iris texture, catch-light and socket rim are the render's own pixels.
+`loading.mp4` (512, h264, the render's own backdrop with its floor shadow re-made), `loading-1024.mp4`,
+`loading.webm` (512, VP9 with alpha, contact shadow kept as semi-transparent black), `loading.gif` (320 px, 15 fps).
+Motion: breath (1.2% stretch / 0.6% slim, anchored at the floor) with a 1 to 2 px lift and a contact
+shadow that follows it; the iris (cut from the render) rotates on the eyeball sphere: left, then up to
+the look-up render's position, then home, while the sclera shading and catch-light stay fixed; one blink
+at 3.25 s (close 120 ms, hold 35 ms, open 150 ms) with lids made from the blink render's lid fur,
+colour-matched toward the body fur, sliding in under the socket rim. No fur warping beyond the breath scale.
+QA frames: `raw/loading-v2-frames/` (t0s to t3s, blink-closed, blink-mid, sheet, zoom).
+Rebuild (Python + OpenCV + ffmpeg, intermediates in /tmp/loop2d):
 
-    ffmpeg -framerate 30 -i /tmp/fr/f%04d.png -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 37 -auto-alt-ref 0 -metadata:s:v:0 alpha_mode=1 loading.webm
-    ffmpeg -f lavfi -i color=c=0xF5F3EF:s=512x512:r=30 -framerate 30 -i /tmp/fr/f%04d.png -filter_complex "[0][1]overlay=shortest=1,format=yuv420p" -c:v libx264 -crf 18 -preset slow -movflags +faststart loading.mp4
-    ffmpeg -f lavfi -i color=c=0xF5F3EF:s=512x512:r=30 -framerate 30 -i /tmp/fr/f%04d.png -filter_complex "[0][1]overlay=shortest=1,select='not(mod(n\,2))',setpts=N/15/TB,scale=320:320:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" -r 15 -loop 0 loading.gif
+    python3 tools/loop2d/prep.py
+    python3 tools/loop2d/render.py 0 60 & python3 tools/loop2d/render.py 60 120 & wait
+    cd lab/brand/3d && sh tools/loop2d/encode.sh
+
+Known flaws: the closed lid still reads a little like a fuzzy ball set in the socket (inherited from
+the blink render); the two motion-blurred blink frames are soft; the iris rim keeps the render's light
+upper-right edge as it moves; the h264 loop point differs by about one frame of encoder noise.
+
+v1 (procedural Three.js capture) is kept as `raw/loading-v1.mp4/.webm/.gif`; `tools/capture.py` rebuilds it.
