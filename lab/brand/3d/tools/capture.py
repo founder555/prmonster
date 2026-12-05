@@ -68,6 +68,8 @@ def main():
             n = int(round(4.0 * a.fps))
             end = n if a.end < 0 else min(a.end, n)
             for i in range(a.start, end):
+                if os.path.exists(os.path.join(a.out, f"f{i:04d}.png")):
+                    continue  # resume: chunks can be re-run until the loop is complete
                 pg.evaluate(f"window.renderAt({i / a.fps})")
                 grab(os.path.join(a.out, f"f{i:04d}.png"))
         else:
