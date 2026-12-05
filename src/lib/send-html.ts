@@ -33,7 +33,7 @@ export function sendPanel(subjectId: string | null, mode: Autonomy, rows: Any[],
   return `${CSS}<section class="sd" aria-labelledby="h-send"><h2 id="h-send">How your team sends emails</h2>` +
     `<form id="autonomy" data-subject="${E(subjectId)}">${opt("ask_first")}${opt("send_on_my_behalf")}<p class="s m msg" id="autonomy-m" aria-live="polite"></p></form>` +
     `<p class="s m">${live ? "Every email goes from PRmonster with your name on it, and replies come straight to your inbox." : "Sending is not switched on yet. Your team gets each email ready and shows it here first."}</p>` +
-    `<h2 style="margin-top:24px">Out the door</h2><p class="s bd sub">${E(sum.line)}</p>${items ? `<ul class="ol">${items}</ul>` : ""}</section>` +
+    `<h2 style="margin-top:24px" id="out-the-door">Out the door</h2><p class="s bd sub">${E(sum.line)}</p>${items ? `<ul class="ol">${items}</ul>` : ""}</section>` +
     `<script>(function(){var f=document.getElementById("autonomy");if(!f)return;var m=document.getElementById("autonomy-m");` +
     `f.addEventListener("change",function(e){var v=e.target&&e.target.value;if(!v)return;m.textContent="Saving";fetch("/api/app/subjects/"+encodeURIComponent(f.dataset.subject)+"/autonomy",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({mode:v})})` +
     `.then(function(r){m.textContent=r.ok?"Saved.":"Could not save. Try again.";}).catch(function(){m.textContent="Could not save. Try again.";});});` +

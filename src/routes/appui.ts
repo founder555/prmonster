@@ -7,7 +7,8 @@
  *                         queue is approved through that card (POST /api/app/approvals/:id/decide, bound to the hash shown);
  *                         a draft without a card (older rows) keeps POST /api/pitches/:id/approve. Filled gaps go through
  *                         /api/pitches/:id/edit first (new words, new card). Nothing sends.
- *   GET /app/today        the app home (2026-12-04): what needs you, what your team did, next (src/lib/today-view.ts)
+ *   GET /app/today        the app home: the native Today (plan 39 A3, 2026-12-05, src/lib/today-native.ts) from the same rows
+ *                         (src/lib/today-view.ts). Approve and skip in place go through the approvals queue, bound to the hash.
  *   GET /app/results      Placement Proof (PROOF_ENABLED, docs/plans/37): what is live, with link, date, passage and
  *                         screenshot; what is still being checked; AI answers trend and fixes on Pro (AI_CITATIONS_ENABLED).
  *   GET /app/results/shot/:placement  the screenshot of a found page (owner only, private storage).
@@ -22,7 +23,7 @@ import { currentUser, type User } from "../lib/auth";
 import { Db } from "../lib/db";
 import { appBriefPage, appReviewPage, appTodayPage } from "../pages/app1.gen";
 import { buildToday, loadToday, pickSubject } from "../lib/today-view";
-import { TODAY_LOCAL, todayHeader, todayMain } from "../lib/today-html";
+import { todayNativePage } from "../lib/today-native";
 import { userOwnsSubject } from "../lib/subject";
 import { host, inlineJson, reviewData } from "../lib/review-view";
 import { listWorkspaces, pickWorkspace, readCookie, setCookie, workspaceOfScan, workspaceOfSubject, type Workspace, type Workspaces } from "../lib/workspaces";
@@ -84,9 +85,10 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     if (cur && rows.subject?.display_name && (rows.subject as Any).kind === "person") rows.subject.display_name = personName(rows.subject.display_name);
     const v = buildToday(rows);
     const sw = ws ? switcherHtml(ws, cur, "/app/today") : "";
-    const head = sw ? todayHeader(v).replace('<span class="who">', () => sw + '<span class="who">') : todayHeader(v);
-    const ro = ws ? viewOnlyLine(ws, cur) : "";
-    return c.html(appTodayPage.replace("__APP_HEAD__", () => head).replace("__APP_JS__", () => TODAY_LOCAL).replace("__APP_MAIN__", () => ro + todayMain(v)), 200, PRIV);
+    const ro = ws ? viewOnlyLine(ws, cur).replace(/^<p[^>]*>|<\/p>$/g, "") : "";
+    const autonomy = await readAutonomy(db as never, sid).catch(() => "ask_first" as const);
+    return c.html(todayNativePage(v, { now: new Date(), tier: ws?.tier ?? null, readOnly: !!cur?.readOnly, roLine: ro, switcher: sw, autonomy,
+      proof: c.env.PROOF_ENABLED === "true" }), 200, PRIV);
   });
 
   // Results: Placement Proof (and AI answers on Pro). Same subject choice as Today.
