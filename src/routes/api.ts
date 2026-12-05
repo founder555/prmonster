@@ -25,6 +25,7 @@ import { firmFunctions, loadConfirmedIdentity, locateScan } from "../inngest/fir
 import { appFunctions } from "../inngest/app";
 import { submissionFunctions } from "../inngest/submissions";
 import { deskFunctions } from "../inngest/desks";
+import { ladderFunctions } from "../inngest/ladder";
 import { cfBrowserRead, vpsRead, browserbaseRead, daytonaRead, findSocial, ownHost, recordSocial, socialLines, sourcesOn, type Platform } from "../agents/firm/social";
 import { clock, todayLine } from "../lib/datecheck";
 import { runCopyDesk } from "../agents/firm/copy";
@@ -743,7 +744,7 @@ api.post("/ops/identity-cluster/:id", async (c) => {
   return c.json({ stored: stored.length, described, qids, subject_person: person, options, set_aside }, 200, PRIVATE);
 });
 
-const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions, ...appFunctions, ...submissionFunctions, ...deskFunctions, ...sendFunctions] });
+const inngestHandler = serve({ client: inngest, functions: [...functions, ...firmFunctions, ...appFunctions, ...submissionFunctions, ...deskFunctions, ...sendFunctions, ...ladderFunctions] });
 api.on(["GET", "POST", "PUT"], "/inngest", (c) => {
   if (!c.env.INNGEST_SIGNING_KEY && c.env.INNGEST_DEV !== "1") return c.json({ error: "durable_engine_not_connected", detail: "Set INNGEST_SIGNING_KEY and INNGEST_EVENT_KEY, then sync this URL in Inngest." }, 503);
   return inngestHandler(c);

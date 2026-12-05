@@ -274,6 +274,7 @@ All in `supabase/migrations/`. No `schema_migrations` table exists; status comes
 | 30 | submission_desk (edited: no duplicate mandates) | applied 11-28 ~11:40 |
 | 31 | pitch_desk (edited: no voice_lines; scan FK set null) | applied 11-28 ~11:40 (before 30) |
 | 34 | needs_you_asks (`public.asks`) | **prepared, not applied** (2026-12-05); the code is tolerant until it is |
+| 35 | ladder_features (Exa sub-pool `exa:ladder` $25, `ai_citation_checks`) | **prepared, not applied** (2026-12-05, `feat/ladder-features`, docs/plans/37); ladder Exa calls are refused until it is |
 | 32 | autodrafts (match ids, approval_prefs/digests, draft caps, subject anchor backfill) | **not applied**; BEGIN/ROLLBACK checked on a PGlite copy (docs/plans/35) |
 
 Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The old Worker ignores the new tables, so a Worker rollback alone is safe.
@@ -331,6 +332,8 @@ Non-secret vars: `SUPABASE_URL`, `STAROUTER_BASE_URL`.
 Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in drafting-only mode. Place Bank crons running (verify, missions, seed, harvest) inside their budgets. Billing in Stripe test mode with prices, portal and webhook configured. Production row counts at go-live: 95 scans, 72 briefs, 45 claimed scans, 0 outreach, 2 subscriptions (test).
 
 ## 10. Branches not merged and lab work
+
+- `feat/ladder-features` (2026-12-05, rebased on `feat/app-build` 97fa92b): the three launch-gate features behind flags, all off: Placement Proof (`PROOF_ENABLED`, Results tab `/app/results`, proof cards with `PROOF_SHARE_SECRET`), Rapid Reaction (`RAPID_REACTION_ENABLED`, Pro), AI-citation tracking (`AI_CITATIONS_ENABLED`, Pro, migration 35). Caps in `plan-caps.ts` are proposed defaults. Not merged or deployed. Everything in `docs/plans/37-ladder-features.md`.
 
 - `feat/phase2-autodrafts` (2026-12-01): drafts reach Review on their own, approval digest, migration 32. Not merged or deployed; go-live steps in `docs/plans/35-phase2-build.md`.
 
