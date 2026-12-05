@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { placeFit, placeScope, localityOf, placeNeeds, declaredScope, regionCodes, type FitPlace, type FitProfile } from "../src/lib/place-fit.ts";
+
+// Rows as they sit in the prod Place Bank on 2026-12-05 (tags copied: segments were written by whichever subject found them).
+const R = (name: string, url: string, category: string, segments: string[], topics: string[] = [], geographies = ["global"]): FitPlace =>
+  ({ name, official_url: url, domain: new URL(url).hostname.replace(/^www\./, ""), category, segments, audience_topics: topics, geographies });
+const TAAFT = R("There's An AI For That (TAAFT)", "https://theresanaiforthat.com/launch", "listing_directory", ["startup_founder", "professional_expert", "fintech"]);
+const TAAFT2 = R("There's An AI For That", "https://theresanaiforthat.com", "launch_showcase", ["ai_tool", "developer_tool", "hardware_maker", "mobile_app", "saas", "startup_founder"], ["ai"]);
+const ALCHEMY = R("Alchemy Dapp Store", "https://www.alchemy.com/dapps/submit", "listing_directory", ["startup_founder", "professional_expert", "fintech"]);
+const CY_MAP = R("Cyprus Tech Ecosystem Map (TechIsland & Dealroom)", "https://ecosystem.thetechisland.org", "listing_directory", ["startup_founder", "professional_expert", "fintech"]);
+const CY_MAP2 = R("Cyprus Tech Ecosystem Map (TechIsland & Dealroom)", "https://ecosystem.thetechisland.org", "listing_directory", ["mobility_transport", "ai_tool", "mobile_app"]);
+const CLASS = R("Class Central Course Catalog", "https://www.classcentral.com", "listing_directory", ["creator", "education", "professional_expert"]);
+const FEEDSPOT = R("FeedSpot Web Development Directory", "https://www.feedspot.com/publisher/", "listing_directory", ["creator", "education", "professional_expert"]);
+const OOH = R("ooh.directory", "https://ooh.directory/suggest/", "listing_directory", ["creator", "education", "professional_expert"]);
+const CY_STARTUP_DIR = R("Cyprus Startup Directory", "https://sfccy.com/directory", "listing_directory", ["startup_founder", "professional_expert", "fintech"]);
+const SOLANA = R("Solana Foundation Grants", "https://solana.org/grants", "grant_program", ["startup_founder", "professional_expert", "fintech"]);
+const CSSW = R("CSS Weekly", "https://css-weekly.com", "newsletter", ["creator", "education", "professional_expert"]);
+const CXX = R("Ghana Customer Experience Excellence (CXX) Awards", "https://cxpghana.com/awards", "award", ["professional_expert", "fintech"]);
+const JANA = R("JanaTribe Wedding & Event Vendor Directory", "https://janatribe.com/grow", "launch_showcase", ["professional_expert", "fintech"]);
+const BRIDE = R("Bride Ghana Vendor Marketplace", "https://brideghana.com/vendor/register", "launch_showcase", ["professional_expert", "fintech"]);
+const NEIP = R("NEIP Adwumawura Programme", "https://adwumawura.neip.gov.gh", "grant_program", ["professional_expert", "fintech"]);
+const PH = R("Product Hunt", "https://www.producthunt.com/posts/new", "launch_showcase", ["startup_founder", "professional_expert", "fintech", "mobile_app"]);
+const PH2 = R("Product Hunt", "https://www.producthunt.com/posts/new", "review_platform", ["developer_tool"], ["developers", "entrepreneurs", "makers", "startups", "technology enthusiasts"]);
+
+// Kate Adu-Frimpong (scan 117e204e): the brief's profile, exactly.
+const KATE: FitProfile = { entity_kind: "person", segments: ["professional_expert", "fintech"], regions: ["Ghana"],
+  topics: ["customer retention", "financial sales", "loans", "regulatory compliance", "event support"], one_line: "Financial sales retention officer and event support professional based in Ghana." };
+for (const p of [TAAFT, TAAFT2, ALCHEMY, CY_MAP, CY_MAP2, CLASS, FEEDSPOT, OOH, CY_STARTUP_DIR, SOLANA, CSSW, PH, PH2]) {
+  const f = placeFit(p, KATE); assert.equal(f.ok, false, `Kate must not get ${p.name}: ${f.why}`); assert.match(f.why, /^Left out/);
+}
+for (const p of [CXX, JANA, BRIDE, NEIP]) { const f = placeFit(p, KATE); assert.equal(f.ok, true, `Kate keeps ${p.name}: ${f.why}`); assert.doesNotMatch(f.why, /joshwcomeau|Samuel|Solana|CSS/); }
+assert.equal(placeFit(CXX, KATE).local, true, "Ghana CXX is a Ghana place");
+assert.ok(placeFit(CXX, KATE).score > placeFit(JANA, KATE).score || placeFit(JANA, KATE).score >= 0);
+// professional_expert alone never qualifies.
+const ONLY_PRO = R("Expert Voices Podcast", "https://expertvoices.example.com", "podcast", ["professional_expert"]);
+assert.equal(placeFit(ONLY_PRO, KATE).ok, false); assert.match(placeFit(ONLY_PRO, KATE).why, /broad professional tag/);
+
+// A Cyprus startup still gets the Cyprus Tech Ecosystem Map.
+const CY_CO: FitProfile = { entity_kind: "company", segments: ["startup_founder", "mobility_transport", "mobile_app"], regions: ["Cyprus"], topics: ["public transport", "mobility"], one_line: "Cyprus mobility startup building a rider app." };
+assert.equal(placeFit(CY_MAP, CY_CO).ok, true, placeFit(CY_MAP, CY_CO).why); assert.equal(placeFit(CY_MAP, CY_CO).local, true);
+assert.equal(placeFit(CY_MAP2, CY_CO).ok, true);
+// ...but a Ghana startup does not.
+assert.equal(placeFit(CY_MAP, { ...CY_CO, regions: ["Ghana"] }).ok, false);
+
+// A truly global fit still matches: Product Hunt for a software product, anywhere.
+const SAAS: FitProfile = { entity_kind: "company", segments: ["saas", "startup_founder"], regions: ["Germany"], topics: ["developer productivity", "startups"], one_line: "B2B SaaS for code review." };
+assert.equal(placeFit(PH, SAAS).ok, true, placeFit(PH, SAAS).why); assert.equal(placeFit(PH2, SAAS).ok, true); assert.equal(placeFit(PH, SAAS).scope, "global");
+const AI_CO: FitProfile = { entity_kind: "company", segments: ["ai_tool", "saas"], regions: ["global"], topics: ["ai", "writing"], one_line: "AI writing assistant." };
+assert.equal(placeFit(TAAFT2, AI_CO).ok, true, placeFit(TAAFT2, AI_CO).why);
+// A subject without a known region gets global places only.
+assert.equal(placeFit(CY_MAP, { ...AI_CO, segments: ["startup_founder", "ai_tool"] }).ok, false);
+
+// Scope: never global by default; names and ccTLDs override a "global" tag; unknown is not global.
+assert.equal(placeScope(CY_MAP).scope, "regional"); assert.deepEqual(placeScope(CY_MAP).regions, ["CY"]);
+assert.deepEqual(placeScope(NEIP).regions, ["GH"]); assert.deepEqual(localityOf(CXX).codes, ["GH"]);
+assert.equal(placeScope(PH).scope, "global");
+assert.equal(placeScope({ ...PH, geographies: [] }).scope, "unknown"); assert.equal(placeScope({ ...PH, geographies: ["unknown"] }).scope, "unknown");
+assert.equal(placeFit({ ...PH, geographies: ["unknown"] }, SAAS).ok, false, "unknown scope is not global");
+assert.deepEqual(placeScope({ ...PH, geographies: ["EU"] }).regions.length, 27);
+assert.equal(placeFit(R("EU Startup Awards", "https://eu.example.org", "award", ["startup_founder"], [], ["EU"]), CY_CO).ok, true, "a Cyprus startup is inside the EU");
+assert.equal(placeFit(R("Africa Business Awards", "https://x.example.org", "award", ["fintech"], [], ["Africa"]), KATE).ok, true);
+assert.deepEqual(regionCodes("Nicosia, Cyprus"), ["CY"]); assert.deepEqual(regionCodes("GH"), ["GH"]);
+assert.deepEqual(localityOf({ name: "Indie Hackers", official_url: "https://www.indiehackers.com" }).codes, [], ".com names no country");
+assert.deepEqual(localityOf({ name: "Some Tool", official_url: "https://some.io" }).codes, [], ".io is generic");
+assert.deepEqual(localityOf({ name: "Montreal Gazette", official_url: "https://montrealgazette.com" }).codes, ["CA"]);
+assert.deepEqual(placeNeeds(ALCHEMY), ["web3"]); assert.ok(placeNeeds(OOH).includes("blog")); assert.ok(placeNeeds(CLASS).includes("course"));
+
+// declaredScope (add_to_bank): global only with a quote from its own page; regions = regional; nothing = unknown.
+const page = "Submit your startup. Open to founders worldwide, no country restrictions.";
+assert.deepEqual(declaredScope({ scope: "global", regions: ["global"], scope_evidence: "Open to founders worldwide" }, page).geographies, ["global"]);
+assert.deepEqual(declaredScope({ scope: "global", regions: ["global"], scope_evidence: "Open to founders worldwide" }, "a different page").geographies, ["unknown"], "evidence must be on the page");
+assert.deepEqual(declaredScope({ scope: "global", regions: ["global"] }, page).geographies, ["unknown"], "global without a quote is unknown");
+assert.deepEqual(declaredScope({ regions: ["global"], scope_evidence: "Only startups registered in Cyprus, international teams welcome" }, null).geographies, ["unknown"], "a restriction is not global");
+assert.deepEqual(declaredScope({ scope: "regional", regions: ["Ghana"] }).geographies, ["Ghana"]);
+assert.deepEqual(declaredScope({}).geographies, ["unknown"]);
+console.log("place-fit ok");
