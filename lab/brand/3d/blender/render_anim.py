@@ -13,7 +13,11 @@ scn.render.resolution_x = scn.render.resolution_y = res
 scn.cycles.samples = spp
 scn.render.use_persistent_data = True
 os.makedirs(outdir, exist_ok=True)
-for f in range(s, e + 1, step):
+# interleaved order (every 4th frame, then the 2nds, then the rest): if time runs out, a
+# full-length loop at a lower frame rate already exists
+frames = list(range(s, e + 1, step))
+order = frames[::4] + frames[2::4] + frames[1::2]
+for f in order:
     path = os.path.join(outdir, 'f%04d.png' % f)
     if os.path.exists(path):
         continue

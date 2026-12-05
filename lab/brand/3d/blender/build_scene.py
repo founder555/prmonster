@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex', 'iris.png')
 P = dict(                                  # knobs tuned against the render
     fur_count=3600, fur_children=36, fur_len=0.52, fur_radius=0.0068,
-    tuft_count=7, tuft_children=200, tuft_len=0.62,
+    tuft_count=7, tuft_children=220, tuft_len=0.80,
 )
 
 def srgb(c):
@@ -133,7 +133,7 @@ btc = nt.nodes.new('ShaderNodeTexCoord'); bsep = nt.nodes.new('ShaderNodeSeparat
 nt.links.new(btc.outputs['Object'], bsep.inputs[0])
 bmr = nt.nodes.new('ShaderNodeMapRange')
 bmr.inputs['From Min'].default_value = -4.0; bmr.inputs['From Max'].default_value = 2.5
-bmr.inputs['To Min'].default_value = 0.45; bmr.inputs['To Max'].default_value = 1.0
+bmr.inputs['To Min'].default_value = 0.38; bmr.inputs['To Max'].default_value = 1.0
 nt.links.new(bsep.outputs['Y'], bmr.inputs['Value'])
 bmul = nt.nodes.new('ShaderNodeMix'); bmul.data_type = 'RGBA'; bmul.blend_type = 'MULTIPLY'
 bmul.inputs[0].default_value = 1.0
@@ -233,7 +233,7 @@ ED = np.array(EYE_DIR)
 dens_main = lambda d: sstep(eye_ang + 1.0, eye_ang + 4.0, ang_to(d, ED))
 len_main = lambda d: 0.30 + 0.70 * sstep(eye_ang + 1.0, eye_ang + 26.0, ang_to(d, ED))
 make_fur('fur', P['fur_count'], P['fur_children'], P['fur_len'], dens_main, len_main,
-         droop=0.12, bend=0.12, frizz=0.005, stray=0.08)
+         droop=0.14, bend=0.16, frizz=0.008, stray=0.10, dir_noise=0.17)
 TD = np.array([0.0, 0.08, 1.0])
 dens_tuft = lambda d: 1 - sstep(4.0, 10.0, ang_to(d, TD))
 make_fur('tuft', P['tuft_count'], P['tuft_children'], P['tuft_len'], dens_tuft,
@@ -283,7 +283,7 @@ def area(name, loc, energy, size, color=(1, 1, 1)):
     ob.rotation_euler = (Vector((0, 0, 0)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     return ob
 
-area('key', (-3.5, -5.5, 4.5), 1600, 4.0, (1.0, 0.97, 0.93))
+area('key', (-2.6, -6.6, 5.4), 1900, 4.0, (1.0, 0.97, 0.93))
 fill = area('fill', (5.0, -4.5, 1.2), 520, 5.0, (0.95, 0.97, 1.0))
 fill.visible_glossy = False          # its big disc reflection greyed the pupil
 area('top', (0.5, 1.5, 6.0), 650, 3.0)
@@ -294,9 +294,17 @@ wall_only = bpy.data.collections.new('wall_only'); wall_only.objects.link(bd)
 wall.light_linking.receiver_collection = wall_only
 # eye glint: small hot disc linked to the eye only, placed so its reflection lands
 # upper-right of the pupil like the render's highlight
-glint = area('eye_glint', (4.8, -2.2, 2.3), 900, 0.3)   # mirror-solved for the render's glint spot
-eye_only = bpy.data.collections.new('eye_only'); eye_only.objects.link(eye)
-glint.light_linking.receiver_collection = eye_only
+# (light-linked glint lights did not show in this build) -> a small emitter seen only by
+# glossy rays, mirror-solved so it lands upper-right of the pupil like the render
+bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.6,   # sized for a
+                                     location=(4.6, -2.0, 2.45))               # 0.14R spot
+gl = bpy.context.active_object; gl.name = 'eye_glint'
+gm, gnt, gout = mat_nodes('glint')
+em = gnt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 30.0
+gnt.links.new(em.outputs[0], gout.inputs[0])
+gl.data.materials.append(gm)
+gl.visible_camera = False; gl.visible_diffuse = False; gl.visible_shadow = False
+gl.visible_transmission = False; gl.visible_volume_scatter = False
 world = bpy.data.worlds.new('world'); scn.world = world
 world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = rgb(200, 196, 188)
