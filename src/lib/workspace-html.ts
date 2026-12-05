@@ -4,7 +4,7 @@
  * remembers the choice in a cookie and opens the same screen for it. View only workspaces say so in a muted line.
  * Light only, no shadows, no badges or pills: a 1px border, type and spacing. No em/en dashes in the copy.
  */
-import { TIER_NAME, type Workspace, type Workspaces } from "./workspaces";
+import { TIER_NAME, WORKSPACE_LIMITS, type Workspace, type Workspaces } from "./workspaces";
 
 const E = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const fav = (d: string) => `/api/fav?sz=64&amp;domain=${encodeURIComponent(d)}`;
@@ -70,5 +70,5 @@ export function viewOnlyLine(ws: Workspaces, current: Workspace | null): string 
   if (!current?.readOnly) return "";
   const plan = ws.tier === "free" ? "The free plan" : TIER_NAME[ws.tier];
   return `<p class="s m ws-ro" role="note" style="margin:0 0 16px">This workspace is view only. ${plan} runs ${ws.limit === 1 ? "one workspace" : `${ws.limit} workspaces`}. ` +
-    (ws.tier === "pro" ? "" : `<a class="lnk" href="/account">Pro lets you run up to 5.</a>`) + `</p>`;
+    (ws.tier === "pro" ? "" : `<a class="lnk" href="/account">Pro lets you run up to ${WORKSPACE_LIMITS.pro}.</a>`) + `</p>`;
 }

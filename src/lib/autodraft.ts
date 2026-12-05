@@ -16,6 +16,7 @@
  * respected by leaving room for DRAFT_LLM_CALLS per draft; the per-scan cap stays enforced by LlmMeter at call time.
  */
 import { subjectActive } from "./workspaces";
+import { PLAN_CAPS, PRO_REWRITE_KEY } from "./plan-caps";
 import { routeKindOf, routeRank, type Difficulty, type RouteKind } from "./routes";
 import { CHANNEL, placeFromBrief } from "../agents/firm/pitch-desk";
 import { sha256Hex } from "./crypto";
@@ -300,9 +301,32 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   return { plan, left_before: room.left, started, skipped, stop: stopReason };
 }
 
-/** [S7] Brief rewrites a day. Free subjects (no plan) are not capped, so the free brief flow is unchanged. */
+/**
+ * [S7] Brief rewrites a day. Free subjects (no plan) are not capped, so the free brief flow is unchanged. Starter: the
+ * plan_limits row (3). Pro gets more (PLAN_CAPS.pro.brief_rewrites_per_day), counted under PRO_REWRITE_KEY and capped here.
+ */
 export async function briefRewriteAllowed(db: Pick<AutoDb, "rpc">, subjectId: string | null | undefined, now = new Date()): Promise<boolean> {
   if (!subjectId) return true;
+  const plan = await db.rpc<string | null>("subject_plan", { p_subject: subjectId }).catch(() => null);
+  if (plan === "pro") {
+    const r = (await db.rpc<Any[]>("usage_consume", { p_subject: subjectId, p_key: PRO_REWRITE_KEY, p_n: 1, p_period_start: todayUtc(now) }))?.[0];
+    if (!r || r.reason === "no_active_plan") return true;
+    return r.ok && num(r.used ?? 0) <= PLAN_CAPS.pro.brief_rewrites_per_day;
+  }
   const r = (await db.rpc<Any[]>("usage_consume", { p_subject: subjectId, p_key: "brief_rewrites_per_day", p_n: 1, p_period_start: todayUtc(now) }))?.[0];
   return !r || r.ok || r.reason === "no_active_plan";
 }
+
+/** Which of these subjects are on Pro (subject_plan per id, 20 at a time). Used to put Pro first and give it a second run. */
+export async function proSubjects(db: Pick<AutoDb, "rpc">, ids: string[]): Promise<Set<string>> {
+  const pro = new Set<string>();
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20);
+    const plans = await Promise.all(chunk.map((id) => db.rpc<string | null>("subject_plan", { p_subject: id }).catch(() => null)));
+    chunk.forEach((id, k) => { if (plans[k] === "pro") pro.add(id); });
+  }
+  return pro;
+}
+
+/** Pro first, then everyone else, each keeping its order. */
+export const proFirst = (ids: string[], pro: Set<string>) => [...ids.filter((x) => pro.has(x)), ...ids.filter((x) => !pro.has(x))];

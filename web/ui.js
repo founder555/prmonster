@@ -122,8 +122,8 @@
   }
   PM.openPay = function (why) {
     var l = $("#pay-lede"); if (!l) return;
-    l.textContent = why === "send" ? "Sending runs when you hire your firm. It pitches, follows up and proves what lands. You approve each one with a tap."
-      : "Every week it finds where you belong, writes it in your words, pitches it and proves what lands.";
+    l.textContent = why === "send" ? "Sending runs when you hire your firm. It places your work, follows up and proves what lands. You approve each one with a tap."
+      : "Every week it finds where you belong, prepares listings, applications and stories in your words, and proves what lands.";
     $("#pay-email").hidden = !!ctx.me; PM.openModal("pay");
   };
   PM.initPay = function (o) {

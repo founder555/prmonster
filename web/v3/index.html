@@ -505,18 +505,18 @@ img { display: block; max-width: 100%; }
       '<p class="b sec__lead">An example: a real scan of aloya.cy, a small transit startup in Cyprus. Yours will be about you.</p><ol class="rows">' +
       EXAMPLE.map(function (x) { return '<li class="row"><p>' + esc(x[0]) + '</p><p>' + esc(x[2]) + '</p><p class="s m">' + esc(x[1]) + ' · <a class="lnk" href="' + x[3] + '" target="_blank" rel="noopener">source</a></p></li>'; }).join("") + "</ol></section>" +
       '<section class="sec" aria-labelledby="team-h"><h2 class="d sec__h" id="team-h">Your PR team, working while you sleep.</h2><ul class="rows">' +
-      [["Researcher", "Reads everything public about you and finds what's worth telling."], ["Writer", "Turns your own words into pitches, bios and angles. Never invents a fact."],
-       ["Pitcher", "Gets them to the right editors, podcasts and lists, only once you approve."], ["Tracker", "Follows up, and keeps a linked record of every mention that goes live."]]
+      [["Researcher", "Reads everything public about you and finds what's worth telling."], ["Writer", "Turns your own words into listings, applications, articles and bios. Never invents a fact."],
+       ["Placer", "Gets them to the right directories, programs, podcasts and editors, only once you approve."], ["Tracker", "Follows up, and keeps a linked record of every mention that goes live."]]
         .map(function (x) { return '<li class="row"><p>' + x[0] + "</p><p>" + x[1] + "</p></li>"; }).join("") + "</ul></section>" +
       '<section class="sec" aria-labelledby="you-h"><h2 class="d sec__h" id="you-h">You approve. We do everything else.</h2><div class="split">' +
       '<div><p class="w">You</p><ul><li>Approve.</li></ul></div>' +
-      '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write every pitch in your words.</li><li>Pitch, and follow up.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
+      '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write everything in your words.</li><li>Place it, follow up, prove it.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
       '<section class="sec" aria-labelledby="price-h"><h2 class="d sec__h" id="price-h">Start free. Keep your team for $25.</h2><div class="plans">' +
       '<div class="plan"><p class="w">Free</p><p class="d">$0</p><p class="b">One scan and your press brief: your angles, where you fit, what\'s missing.</p></div>' +
-      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: listings, applications and stories drafted in your words for your approval, profile upgrades, every mention tracked.</p></div>' +
-      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">Everything in Starter, plus articles, rapid reaction, podcasts, journalists and AI-citation tracking.</p></div></div></section>' +
+      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: listings, applications, articles, podcasts and stories drafted in your words for your approval, up to 3 a day, profile upgrades, every mention tracked.</p></div>' +
+      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, emails to journalists, and up to 5 workspaces.</p></div></div></section>' +
       '<section class="sec" aria-labelledby="faq-h"><h2 class="d sec__h" id="faq-h">Questions.</h2><div class="faq">' +
-      [["Do you guarantee coverage?", "No. Nobody honest can. We do the work a PR firm would: research, pitches, follow-ups. And we show you every step."],
+      [["Do you guarantee coverage?", "No. Nobody honest can. We do the work a PR firm would: research, listings, applications, articles, follow-ups. And we show you every step."],
        ["What do I actually do?", "Approve. Your team asks only when it truly needs something from you, like a photo or a quote."],
        ["Where does the information come from?", "Public pages about you, and anything you give us. Every fact in your brief links to its source."],
        ["Is anything sent without me?", "Never. Nothing goes out in your name until you approve the exact words."],
@@ -908,7 +908,7 @@ img { display: block; max-width: 100%; }
       (h.url ? '<p class="s byline">In your own words, from <a class="lnk" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.domain) + " ↗</a></p>" : "") +
       '<p class="b stand">' + esc(b.readiness) + "</p>";
     if (b.locked) {
-      html += '<div class="part"><h2>The rest of your brief is ready</h2><p class="b" style="color:var(--body)">Your angles, where you could be featured, what\'s missing and your first pitch. Save it to open it. It\'s free.</p><div class="bylock"><button class="btn" id="save">Save my brief</button></div></div></article>';
+      html += '<div class="part"><h2>The rest of your brief is ready</h2><p class="b" style="color:var(--body)">Your angles, where you could be featured, what\'s missing and your first move. Save it to open it. It\'s free.</p><div class="bylock"><button class="btn" id="save">Save my brief</button></div></div></article>';
       app.innerHTML = html; $("#save").onclick = function () { openSignIn("brief"); };
       if (!sheetDismissed) openSignIn("brief");
       return;
@@ -929,8 +929,8 @@ img { display: block; max-width: 100%; }
   }
   function srcs(list) { return list && list.length ? '<p class="s src">' + list.map(function (s) { return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.domain) + " ↗</a>"; }).join("") + "</p>" : ""; }
   function draftHtml(b) {
-    if (b.pitch) return '<p class="s m">Draft pitch to ' + esc(b.pitch.destination) + ', in your words</p><p class="b w" style="margin-top:8px">' + esc(b.pitch.subject) + '</p><p class="b draft__body">' + esc(b.pitch.preview) + "</p>" + srcs(b.pitch.cites) + '<button class="btn" data-up="send">Approve and send</button>';
-    if (b.can_pitch) return '<div class="working" style="margin-top:0"><span class="pulse"></span><p class="b">Your Writer is drafting the first pitch, using only your own words.</p></div>';
+    if (b.pitch) return '<p class="s m">Your first draft for ' + esc(b.pitch.destination) + ', in your words</p><p class="b w" style="margin-top:8px">' + esc(b.pitch.subject) + '</p><p class="b draft__body">' + esc(b.pitch.preview) + "</p>" + srcs(b.pitch.cites) + '<button class="btn" data-up="send">Approve and send</button>';
+    if (b.can_pitch) return '<div class="working" style="margin-top:0"><span class="pulse"></span><p class="b">Your Writer is drafting your first item, using only your own words.</p></div>';
     return '<button class="btn" data-up="send">Let your team write it</button>';
   }
   var drafting = false;
@@ -939,7 +939,7 @@ img { display: block; max-width: 100%; }
     if (d.brief.pitch || !d.brief.can_pitch || drafting) return;
     drafting = true;
     post("/pitch", { index: 0 }).then(function (r) { return r.ok ? apiGet() : null; }).then(function (nd) {
-      drafting = false; if (!nd) { $("#draft").innerHTML = '<p class="b" style="color:var(--body)">Your first pitch needs one answer from you. Your team will ask when it continues.</p><button class="btn" data-up="send">Let your team keep going</button>'; Array.prototype.forEach.call(document.querySelectorAll("#draft [data-up]"), function (x) { x.onclick = openUpgrade; }); return; }
+      drafting = false; if (!nd) { $("#draft").innerHTML = '<p class="b" style="color:var(--body)">Your first draft needs one answer from you. Your team will ask when it continues.</p><button class="btn" data-up="send">Let your team keep going</button>'; Array.prototype.forEach.call(document.querySelectorAll("#draft [data-up]"), function (x) { x.onclick = openUpgrade; }); return; }
       S = nd; var dr = $("#draft"); if (dr) { dr.innerHTML = draftHtml(nd.brief); wireDraft(nd); }
     }).catch(function () { drafting = false; });
   }
@@ -991,7 +991,7 @@ img { display: block; max-width: 100%; }
     h += '<div class="sb__row"><div class="sb__k">In your words</div><div class="sb__v">' + (x.own ? '<span class="sb__q">\u201c' + esc(x.own.q) + '\u201d</span><p class="s m">' + fav(x.own.dom) + esc(x.own.dom || "") + "</p>" : '<span class="s m">Reading your pages\u2026</span>') + "</div></div>";
     h += '<div class="sb__row sb__lk"><div class="sb__k"><b>' + md.length + "</b> " + (md.length === 1 ? "place mentions" : "places mention") + ' you</div><div class="sb__v">' + (md.length ? md.slice(0, 3).map(function (k) { return "<p>" + fav(k) + esc(x.men[k]) + "</p>"; }).join("") : "<p>Still looking for mentions of you on the open web.</p>") + "</div></div>";
     h += '<div class="sb__row sb__lk"><div class="sb__k"><b>' + x.opn.length + "</b> " + (x.opn.length === 1 ? "opening" : "openings") + ' found for you</div><div class="sb__v">' + (x.opn.length ? x.opn.slice(0, 3).map(function (o) { return "<p>" + fav(o.dom) + esc(o.t) + "</p>"; }).join("") : "<p>Places that feature people like you, with why each one fits.</p>") + "</div></div>";
-    h += '<div class="sb__row sb__lk"><div class="sb__k">Ready to be pitched?</div><div class="sb__v">' + esc(x.ready || "We check the five things journalists look for before they feature someone.") + "</div></div>";
+    h += '<div class="sb__row sb__lk"><div class="sb__k">Ready to be featured?</div><div class="sb__v">' + esc(x.ready || "We check the five things editors look for before they feature someone.") + "</div></div>";
     return h;
   }
   function sbHead(d) { return "<span><b>Press brief</b> \u00b7 " + nb((d.brief && d.brief.subject) || short(d.scan.input)) + "</span><span>" + (d.found || 0) + " pages read</span>"; }
@@ -1045,10 +1045,10 @@ img { display: block; max-width: 100%; }
   /* Scene 5: the upgrade sheet */
   function openUpgrade() {
     openSheet('<div class="up"><button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">Let your PR team keep going.</h2><p class="b up__sub">You just approve. Everything else carries on without you.</p>' +
-      '<ol class="nums">' + ["Places checked for you, new ones as they open", "Listings, applications and stories drafted for your approval", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
+      '<ol class="nums">' + ["Places checked for you, new ones as they open", "Listings, applications, articles and stories drafted for your approval", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
       '<form id="upf"><div class="plansel" role="radiogroup" aria-label="Plan">' +
       '<label class="opt"><input type="radio" name="plan" value="starter" checked><span class="radio" aria-hidden="true"></span><span class="b w">Starter</span><span class="s">Your team, working every day.</span><span class="b price">$25<span class="s m"> /mo</span></span></label>' +
-      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">Adds articles, rapid reaction, podcasts and journalists.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
+      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">Everything in Starter, more of it, and faster. Up to 5 a day, worked twice a day, journalists too.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
       '<button class="btn full" type="submit" id="upb">Continue with Starter</button><p class="s m box__msg" role="status"></p></form>' +
       '<p class="s up__honest">We never guarantee placements. We do the work a PR firm would, and show you every step.</p><p><button class="tlink" id="keepfree">Keep using Free</button></p></div>', "upgrade");
     $("#keepfree").onclick = function () { closeSheet(); };

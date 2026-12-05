@@ -17,7 +17,7 @@ export async function planAllows(db: RpcDb, subjectId: string, key: string): Pro
 export async function assertRouteAllowed(db: RpcDb, subjectId: string, routeKind: string): Promise<void> {
   if (routeKind !== "journalist") return;
   if (!(await planAllows(db, subjectId, JOURNALIST_PITCHING)))
-    throw new PlanError("journalist_pitching_not_on_plan", "Journalist pitching is part of the Pro plan.");
+    throw new PlanError("journalist_pitching_not_on_plan", "Emails to journalists are part of the Pro plan.");
 }
 
 export interface UsageResult { ok: boolean; used: number | null; cap: number | null; reason: "ok" | "no_cap_set" | "limit_reached" | "no_active_plan" }

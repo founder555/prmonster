@@ -5,7 +5,9 @@
  *                    (live read, Exa quotes as evidence, the StaRouter judge decides with a live quote), then asks desk-dispatch.
  *   desk-dispatch    on prmonster/desks.dispatch: starts today's drafts up to the plan cap (lib/autodraft.ts). One run per
  *                    subject at a time. Drafting only: nothing is sent or submitted.
- *   desk-daily       cron 06:00 Europe/Nicosia: match-plan for every allowlisted subject with a live brief.
+ *   desk-daily       cron 06:00 Europe/Nicosia: match-plan for every allowlisted subject with a live brief, Pro subjects first.
+ *   desk-pro-afternoon cron 14:00 Europe/Nicosia: a second plan and dispatch pass for Pro subjects only (lib/plan-caps.ts:
+ *                    Pro is worked twice a day). Pro runs carry data.pro and jump the queue (priority.run, PRO_PRIORITY_RUN).
  *   approval-digest  hourly: the 09:00 local approval digest (lib/approval-notify.ts), off unless APPROVAL_DIGEST_ENABLED;
  *                    sent through Novu when NOVU_ENABLED (lib/novu.ts), Resend if Novu fails or is off.
  * Autodrafts run only for subjects in AUTODRAFT_SUBJECTS (unset = nobody).
@@ -14,7 +16,8 @@ import { EVENTS, STOP_CANCEL, getRuntimeEnv, inngest } from "./client";
 import { Db } from "../lib/db";
 import { BudgetGuard } from "../lib/budget";
 import { Exa, decisionsConfig } from "../lib/exa";
-import { allowlisted, runDispatch, runMatchPlan } from "../lib/autodraft";
+import { allowlisted, proFirst, proSubjects, runDispatch, runMatchPlan } from "../lib/autodraft";
+import { PRO_PRIORITY_RUN } from "../lib/plan-caps";
 import { makeLlm } from "../lib/llm";
 import { LlmMeter } from "../lib/meter";
 import { pickRenderer } from "../agents/firm/verify";
@@ -27,7 +30,7 @@ const sendFn = (e: { name: string; data: Record<string, unknown>; id?: string })
 export const matchPlan = inngest.createFunction(
   { id: "match-plan", name: "Desks: plan matches from the brief", retries: 2, cancelOn: [STOP_CANCEL],
     concurrency: [{ limit: 1, key: "event.data.subject_id" }], debounce: { key: "event.data.subject_id", period: "10m" },
-    triggers: [{ event: EVENTS.briefUpdated }] },
+    priority: { run: PRO_PRIORITY_RUN }, triggers: [{ event: EVENTS.briefUpdated }] },
   async ({ event, step }) => {
     const sid = String((event.data as any)?.subject_id ?? ""); if (!UUID.test(sid)) return { skipped: "bad_subject" };
     const env = getRuntimeEnv(); if (!allowlisted(env, sid)) return { skipped: "not_allowlisted" };
@@ -35,30 +38,45 @@ export const matchPlan = inngest.createFunction(
       const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, "exa:free_scan"), env.EXA_BASE_URL || undefined, decisionsConfig(env)) : null;
       // Renderer budget 0: the VPS browser reads thin pages, Cloudflare minutes are left to the verifier and the desks.
       return runMatchPlan(db, sid, { exa, llm: makeLlm(env, new LlmMeter(db, null, "other")), renderer: pickRenderer(env as any, 0) }); });
-    await step.sendEvent("dispatch", { name: EVENTS.desksDispatch, data: { subject_id: sid, cause: "match-plan" } });
+    const pro = (event.data as any)?.pro === true || (await step.run("is-pro", async () => (await proSubjects(new Db(env), [sid])).has(sid)));
+    await step.sendEvent("dispatch", { name: EVENTS.desksDispatch, data: { subject_id: sid, cause: "match-plan", pro } });
     return plan;
   });
 
 export const deskDispatch = inngest.createFunction(
   { id: "desk-dispatch", name: "Desks: start today's drafts", retries: 1, cancelOn: [STOP_CANCEL],
-    concurrency: [{ limit: 1, key: "event.data.subject_id" }], triggers: [{ event: EVENTS.desksDispatch }] },
+    concurrency: [{ limit: 1, key: "event.data.subject_id" }], priority: { run: PRO_PRIORITY_RUN }, triggers: [{ event: EVENTS.desksDispatch }] },
   async ({ event, step }) => {
     const sid = String((event.data as any)?.subject_id ?? ""); if (!UUID.test(sid)) return { skipped: "bad_subject" };
     return step.run("dispatch", () => { const env = getRuntimeEnv(); return runDispatch(new Db(env), sendFn, env, sid); });
   });
 
+/** Allowlisted subjects with a live brief, and which of them are on Pro. */
+async function deskSubjects(env: ReturnType<typeof getRuntimeEnv>) {
+  const v = String(env.AUTODRAFT_SUBJECTS ?? "").trim(); if (!v) return { ids: [] as string[], pro: [] as string[] };
+  const db = new Db(env);
+  const rows = v === "*" ? await db.select<{ id: string }>("subjects", "active_scan_id=not.is.null&select=id&limit=1000")
+    : await db.select<{ id: string }>("subjects", `id=in.(${v.split(",").map((s) => s.trim()).filter((s) => UUID.test(s)).join(",")})&active_scan_id=not.is.null&select=id`);
+  const ids = rows.map((r) => r.id); const pro = await proSubjects(db, ids);
+  return { ids: proFirst(ids, pro), pro: [...pro] };
+}
+
 export const deskDaily = inngest.createFunction(
   { id: "desk-daily", name: "Desks: daily plan and dispatch", retries: 1, concurrency: [{ limit: 1 }], triggers: [{ cron: "TZ=Europe/Nicosia 0 6 * * *" }] },
   async ({ step }) => {
-    const ids = await step.run("subjects", async () => {
-      const env = getRuntimeEnv(); const v = String(env.AUTODRAFT_SUBJECTS ?? "").trim(); if (!v) return [] as string[];
-      const db = new Db(env);
-      const rows = v === "*" ? await db.select<{ id: string }>("subjects", "active_scan_id=not.is.null&select=id&limit=1000")
-        : await db.select<{ id: string }>("subjects", `id=in.(${v.split(",").map((s) => s.trim()).filter((s) => UUID.test(s)).join(",")})&active_scan_id=not.is.null&select=id`);
-      return rows.map((r) => r.id);
-    });
-    if (ids.length) await step.sendEvent("plan-each", ids.map((id) => ({ name: EVENTS.briefUpdated, data: { subject_id: id, cause: "daily" } })));
-    return { subjects: ids.length };
+    const s = await step.run("subjects", () => deskSubjects(getRuntimeEnv()));
+    const pro = new Set(s.pro);
+    if (s.ids.length) await step.sendEvent("plan-each", s.ids.map((id) => ({ name: EVENTS.briefUpdated, data: { subject_id: id, cause: "daily", pro: pro.has(id) } })));
+    return { subjects: s.ids.length, pro: s.pro.length };
+  });
+
+/** Pro is worked twice a day: a second plan and dispatch pass in the afternoon, Pro subjects only (drafts still within the day cap). */
+export const deskProAfternoon = inngest.createFunction(
+  { id: "desk-pro-afternoon", name: "Desks: Pro afternoon plan and dispatch", retries: 1, concurrency: [{ limit: 1 }], triggers: [{ cron: "TZ=Europe/Nicosia 0 14 * * *" }] },
+  async ({ step }) => {
+    const s = await step.run("subjects", () => deskSubjects(getRuntimeEnv()));
+    if (s.pro.length) await step.sendEvent("plan-pro", s.pro.map((id) => ({ name: EVENTS.briefUpdated, data: { subject_id: id, cause: "pro-afternoon", pro: true } })));
+    return { pro: s.pro.length };
   });
 
 export const approvalDigest = inngest.createFunction(
@@ -66,4 +84,4 @@ export const approvalDigest = inngest.createFunction(
   async ({ step }) => step.run("digest", () => { const env = getRuntimeEnv();
     return runDigest(new Db(env), env, digestNotifier(env), (uid) => ownerEmail(env, uid)); }));
 
-export const deskFunctions = [matchPlan, deskDispatch, deskDaily, approvalDigest];
+export const deskFunctions = [matchPlan, deskDispatch, deskDaily, deskProAfternoon, approvalDigest];

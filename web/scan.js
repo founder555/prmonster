@@ -166,7 +166,7 @@
     var h1 = E === 0 ? esc(subj) + " isn\u2019t in the press yet." + '<span class="g"> ' + (D ? word(D) + " " + pl(D, "place", "places") + " could change that." : "Your firm starts there.") + "</span>"
       : esc(subj) + " has " + word(E, true) + " earned " + pl(E, "mention", "mentions") + "." + '<span class="g"> ' + (D ? word(D) + " more " + pl(D, "place", "places") + " could carry you next." : "Your firm finds the next ones.") + "</span>";
     var act = free
-      ? '<button class="btn" type="button" data-go="' + (pitch ? "pitch" : "story") + '">' + (pitch ? "Read your drafted pitch" : open0 ? "Draft my first pitch" : "Read your story") + ' <span class="arr">\u2192</span></button><button class="link small" type="button" data-pay style="border:0;background:none;cursor:pointer;padding:0;font-weight:600">Hire your PR firm</button>'
+      ? '<button class="btn" type="button" data-go="' + (pitch ? "pitch" : "story") + '">' + (pitch ? "Read your first draft" : open0 ? "Write my first draft" : "Read your story") + ' <span class="arr">\u2192</span></button><button class="link small" type="button" data-pay style="border:0;background:none;cursor:pointer;padding:0;font-weight:600">Hire your PR firm</button>'
       : '<form id="vfs-f" novalidate style="width:100%"><div class="field"><input id="vfs-em" type="email" autocomplete="email" placeholder="Your email" aria-label="Email address" required><button class="btn">Save my report <span class="arr">\u2192</span></button></div><p class="field-msg" id="vfs-m" aria-live="polite"></p></form>' +
         '<p class="vf__note">Free. One-tap link by email, no password. ' + (sealed ? sealed + " " + pl(sealed, "finding opens", "findings open") + " when you save." : "") + "</p>";
     h += '<header class="vf" id="vf"><div class="vf__l">' +
@@ -209,11 +209,11 @@
     if (open0) m2 += placeCard(open0);
     if (lockedDests.length) m2 += '<div><p class="mod__t">' + (open0 ? "Sealed in your campaign" : "Sealed until you save") + "<span>" + lockedDests.length + '</span></p><div class="envs">' + lockedDests.map(function (p) {
       var x = p[0];
-      return env(p[1], destKind(x), free ? "Name, why it fits and a drafted pitch" : "The name, why it fits you, and what it needs", free ? "Open with Starter" : "Save to open");
-    }).join("") + "</div>" + (free ? '<p class="envnote">Your firm opens every match, rechecks rules and deadlines, and drafts each pitch for your approval.</p>' : "") + "</div>";
+      return env(p[1], destKind(x), free ? "Name, why it fits and a first draft" : "The name, why it fits you, and what it needs", free ? "Open with Starter" : "Save to open");
+    }).join("") + "</div>" + (free ? '<p class="envnote">Your firm opens every match, rechecks rules and deadlines, and drafts each one for your approval.</p>' : "") + "</div>";
     if (!D) m2 += '<p class="sp__p" style="margin:0">No place matched strongly enough in this pass. Radar rechecks daily once your firm runs.</p>';
     var gapsReal = (c.gaps || []).filter(function (x) { return typeof x === "string"; });
-    if (free && gapsReal.length) m2 += '<div><p class="mod__t">Before you pitch<span>' + gapsReal.length + '</span></p><ul class="gapl">' + gapsReal.map(function (x, i) { return "<li><span>" + no(i) + "</span>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    if (free && gapsReal.length) m2 += '<div><p class="mod__t">Before your first move<span>' + gapsReal.length + '</span></p><ul class="gapl">' + gapsReal.map(function (x, i) { return "<li><span>" + no(i) + "</span>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
     h += spread(2, "Where you belong", "obj-mic-hd", D ? word(D) + " " + pl(D, "place fits", "places fit") + " your work." : "Nothing matched yet.",
       D ? (open0 ? (D > 1 ? "The first one is open." : "It\u2019s open.") : "They\u2019re sealed in your report.") : "Your firm keeps looking.",
       "Matched to what we verified about you. Rules, fees and deadlines are rechecked before anything goes out.", "paper", m2);
@@ -231,17 +231,17 @@
       var moreA = dirs.slice(1).filter(function (x) { return x.locked; }).length;
       if (moreA) m3 += '<div><p class="mod__t">More angles<span>' + moreA + '</span></p><div class="envs">' + dirs.slice(1).map(function (x, i) { return env(i + 1, "Angle", "A headline and the evidence behind it", "Open with Starter"); }).join("") + "</div></div>";
     } else if (A) {
-      m3 += '<div class="env env--wide" data-unlock>' + SEAL + '<div class="env__top"><span>Sealed \u00b7 drafted for you</span></div><div class="env__body"><span class="env__k">Your lead story, and a pitch already written' + (dests[0] && dests[0].output_class ? " for " + art1(outLabel(dests[0].output_class).toLowerCase()) : "") + ".</span>" +
-        "<ul><li><b>01</b>The angle a journalist could run, with the evidence behind it</li><li><b>02</b>Questions only you can answer, which your firm writes into the pitch</li><li><b>03</b>A pitch drafted in your voice, waiting for your approval</li>" + (A > 1 ? "<li><b>04</b>" + (A - 1) + " more " + pl(A - 1, "angle", "angles") + " for your campaign</li>" : "") + "</ul>" +
+      m3 += '<div class="env env--wide" data-unlock>' + SEAL + '<div class="env__top"><span>Sealed \u00b7 drafted for you</span></div><div class="env__body"><span class="env__k">Your lead story, and a first draft already written' + (dests[0] && dests[0].output_class ? " for " + art1(outLabel(dests[0].output_class).toLowerCase()) : "") + ".</span>" +
+        "<ul><li><b>01</b>The angle an editor or host could run, with the evidence behind it</li><li><b>02</b>Questions only you can answer, which your firm writes into the draft</li><li><b>03</b>A first draft in your voice, waiting for your approval</li>" + (A > 1 ? "<li><b>04</b>" + (A - 1) + " more " + pl(A - 1, "angle", "angles") + " for your campaign</li>" : "") + "</ul>" +
         '<button class="btn" type="button">Save to open it <span class="arr">\u2192</span></button></div></div>';
     } else m3 += '<p class="sp__p" style="margin:0">Not enough verified evidence for an angle yet. Your firm builds one with you.</p>';
-    h += spread(3, "Your story", "obj-link-hd", a0 || A ? "The story to lead with." : "Your story starts here.", a0 ? "In your words, pitched for you." : A ? "Written, and sealed for you." : "", a0 ? "Answer what only you know and your firm rewrites the pitch with your words. Nothing is sent without your approval." : "", "", m3);
+    h += spread(3, "Your story", "obj-link-hd", a0 || A ? "The story to lead with." : "Your story starts here.", a0 ? "In your words, placed for you." : A ? "Written, and sealed for you." : "", a0 ? "Answer what only you know and your firm rewrites the draft with your words. Nothing is sent without your approval." : "", "", m3);
 
     /* ---- 04 Your first week ---- */
     var nm = g.next_move;
     var W = [
       { st: "now", eta: "Today \u00b7 you", t: "Your first move", p: nm && !nm.locked ? esc(nm.action) : "", seal: nm && nm.locked ? "Written for you \u00b7 save to read" : "", none: !nm },
-      { st: pitch ? "done" : "", eta: pitch ? "Ready now" : "About 30 seconds", t: open0 ? "Pitch to " + esc(open0.name) + ", drafted in your voice" : "First pitch, drafted in your voice", p: pitch ? "Read it above. Fill the highlighted brackets, or answer the questions and redraft." : "Grounded only in what we verified. Figures we could not verify become [brackets] for you to fill.", btn: free && open0 && !pitch ? '<button class="btn btn--ink btn--sm" type="button" data-pitch>Draft it now <span class="arr">\u2192</span></button>' : "" },
+      { st: pitch ? "done" : "", eta: pitch ? "Ready now" : "About 30 seconds", t: open0 ? "Your draft for " + esc(open0.name) + ", in your voice" : "Your first draft, in your voice", p: pitch ? "Read it above. Fill the highlighted brackets, or answer the questions and redraft." : "Grounded only in what we verified. Figures we could not verify become [brackets] for you to fill.", btn: free && open0 && !pitch ? '<button class="btn btn--ink btn--sm" type="button" data-pitch>Draft it now <span class="arr">\u2192</span></button>' : "" },
       { st: "", eta: "After your approval", tag: "Pro", t: "Sent for you, with follow-ups", p: "One tap to approve. Your firm sends it, follows up, and logs every reply." },
       { st: "", eta: "Every week", tag: "Starter", t: "Radar rechecks " + (D ? "your " + D + " " + pl(D, "match", "matches") + " and finds new ones" : "for places that fit"), p: "Journalist requests, podcasts, awards, lists and directories, matched to what is verified about you." },
       { st: "", eta: "When it lands", tag: "Starter", t: "Placement Proof", p: "The live link, verified and saved. AI-answer citations tracked on Pro." } ].filter(function (x) { return !x.none; });
@@ -251,19 +251,19 @@
     h += spread(4, "Your first week", "obj-chart-hd", "Your first week.", "Most of it runs without you.", "Times are for the firm\u2019s own work. Coverage is never guaranteed; every result is shown with its live link.", "paper", m4);
 
     /* ---- 05 Hire your PR firm (dark) ---- */
-    var POW = [["Press Scan", "Every mention, profile and gap, found in about a minute.", "Done", true], ["Opportunity Radar", "Journalist requests, podcasts, awards, lists and directories matched to you daily.", "Starter"],
+    var POW = [["Press Scan", "Every mention, profile and gap, found in about a minute.", "Done", true], ["Opportunity Radar", "Directories, showcases, awards, podcasts, calls for experts and lists matched to you daily.", "Starter"],
       ["Story Engine", "Stories, listings, applications and bylines drafted in your voice from your real work.", free ? "1 free" : "Starter"], ["Journalists", "Emails to journalists drafted for you, sent only once you approve each one.", "Pro"],
-      ["Placement Proof", "Every feature, quote and backlink verified with the live link. AI-answer citations tracked.", "Starter"], ["Credibility Builder", "Profiles, directories and owned pages brought up to standard.", "Starter"]];
+      ["Placement Proof", "Every feature, listing, quote and earned link verified with the live link.", "Starter"], ["Credibility Builder", "Profiles, directories and owned pages brought up to standard.", "Starter"]];
     var srcList = all.filter(function (x) { return x; });
     var m5 = '<ul class="powers">' + POW.map(function (p, i) { return '<li><span class="pn">' + no(i) + "</span><b>" + esc(p[0]) + "<small" + (p[3] ? ' class="is-done"' : "") + ">" + esc(p[2]) + "</small></b><span>" + esc(p[1]) + "</span></li>"; }).join("") + "</ul>" +
-      '<div class="tiers"><div class="tierc"><div class="tierc__n">Starter</div><p class="tierc__p">$25<small>/ month</small></p><p>Listings, applications and stories drafted in your words, ready to approve, plus profile upgrades and Placement Proof.</p><button class="btn btn--light" type="button" data-pay>Reserve Starter</button></div>' +
-      '<div class="tierc tierc--pro"><div class="tierc__n">Pro<span class="chip chip--earned"><i></i>The full firm</span></div><p class="tierc__p">$100<small>/ month</small></p><p>Everything in Starter, plus articles, rapid reaction, podcasts, journalists and AI-citation tracking.</p><button class="btn" type="button" data-pay>Reserve Pro <span class="arr">\u2192</span></button></div></div>' +
+      '<div class="tiers"><div class="tierc"><div class="tierc__n">Starter</div><p class="tierc__p">$25<small>/ month</small></p><p>Listings, applications, articles, podcasts and stories drafted in your words, up to 3 a day, ready to approve, plus profile upgrades and Placement Proof.</p><button class="btn btn--light" type="button" data-pay>Reserve Starter</button></div>' +
+      '<div class="tierc tierc--pro"><div class="tierc__n">Pro<span class="chip chip--earned"><i></i>The full firm</span></div><p class="tierc__p">$100<small>/ month</small></p><p>Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, emails to journalists, and up to 5 workspaces.</p><button class="btn" type="button" data-pay>Reserve Pro <span class="arr">\u2192</span></button></div></div>' +
       '<p class="terms">Paid plans open soon and reserving is free. No guaranteed coverage. Nothing goes out without your approval. Cancel anytime.</p>' +
       (srcList.length ? '<details class="srcs"><summary>All ' + srcList.length + " " + pl(srcList.length, "source", "sources") + ' behind this report<i aria-hidden="true">+</i></summary><ol>' + srcList.map(function (x, i) {
         var u = x.locked ? null : PM.safeUrl(x.url), hst = x.locked ? (x.domain || "Sealed source") : (PM.host(x.url) || "Source");
         return "<li><span>" + no(i) + "</span><span><b>" + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(hst) + "</a>" : esc(hst)) + "</b><small>" + (x.locked ? "Line sealed until you save" : esc(String(x.claim || "").slice(0, 140))) + "</small></span>" + chip(x.origin, x.label) + "</li>"; }).join("") + "</ol></details>" : "");
     h += '<section class="sp sp--dark dark" id="hire"><div class="sp__in"><div class="sp__aside"><div class="sp__emb"><img src="/a/obj-verified-hd.webp" alt="" width="76" height="76" loading="lazy"></div><p class="sp__n"><b>05</b>Hire your PR firm</p>' +
-      '<h2 class="sp__h">This was one scan.<span class="g"> Your firm runs it every week.</span></h2><p class="sp__p">It finds where you belong, writes it in your words, pitches it and proves what lands. You approve everything before it goes out.</p></div>' +
+      '<h2 class="sp__h">This was one scan.<span class="g"> Your firm runs it every week.</span></h2><p class="sp__p">It finds where you belong, writes it in your words, places it and proves what lands. You approve everything before it goes out.</p></div>' +
       '<div class="sp__main">' + m5 + "</div></div>" +
       '<div class="rfoot"><div>' + (c.disclaimers || []).map(function (x) { return '<p class="disc">' + esc(x) + "</p>"; }).join("") + '<p class="disc"><b>Kept privately until ' + esc(until) + ", then deleted.</b> \u00a9 2026 PRmonster</p></div><nav><a href=\"/#scan\">New scan</a><a href=\"/account\" id=\"rf-acc\">" + (me ? "Account" : "Sign in") + "</a></nav></div></section>";
     h += "</article>";
@@ -289,14 +289,14 @@
     }
     function env(i, kind, sub, cta) { return '<div class="env" data-unlock>' + SEAL + '<div class="env__top"><b>' + no(i) + "</b><span>Sealed</span></div><div class=\"env__body\"><span class=\"env__k\">" + esc(kind) + '</span><span class="env__s">' + esc(sub) + '</span><span class="env__cta">' + esc(cta) + " <span>\u2192</span></span></div></div>"; }
     function saveCard() {
-      return '<div class="save-c" id="savep"><img src="/a/obj-link-hd.webp" alt="" width="80" height="80"><div><h3>Save your report to break the seals.</h3><p>Free. We email you a one-tap link, no password. You land back here with your first match, your story and a drafted pitch open.</p></div>' +
+      return '<div class="save-c" id="savep"><img src="/a/obj-link-hd.webp" alt="" width="80" height="80"><div><h3>Save your report to break the seals.</h3><p>Free. We email you a one-tap link, no password. You land back here with your first match, your story and a first draft open.</p></div>' +
         '<form id="savep-f" novalidate><div class="field"><input id="savep-em" type="email" autocomplete="email" placeholder="you@yourdomain.com" aria-label="Email address" required><button class="btn">Save my report <span class="arr">\u2192</span></button></div><p class="field-msg" id="savep-m" aria-live="polite"></p></form></div>';
     }
     function placeCard(x) {
       var url = PM.safeUrl(x.url), ch = chanLabel(x.channel_type);
       return '<div class="place ' + ul("") + '"><div class="place__top"><span class="place__no">01 \u00b7 Open</span><span style="display:flex;gap:6px;flex-wrap:wrap">' + chip(x.output_class === "paid" ? "paid" : x.output_class === "earned" ? "earned_reported" : "owned", outLabel(x.output_class)) + (ch ? '<span class="chip">' + esc(ch) + "</span>" : "") + "</span></div><h3>" + esc(x.name) + "</h3><p>" + esc(x.fit_reason) + cites(x.evidence_ids) + "</p>" +
         '<dl class="facts">' + (x.missing_proof ? "<dt>Still needed</dt><dd>" + esc(x.missing_proof) + "</dd>" : "") + (x.access ? "<dt>Access</dt><dd>" + esc(x.access) + "</dd>" : "") + "<dt>Status</dt><dd>" + esc(x.note || "Candidate") + "</dd></dl>" +
-        '<div class="acts"><button class="btn btn--ink btn--sm" type="button" data-pitch>' + (pitch ? "Read the drafted pitch" : "Draft my pitch") + ' <span class="arr">\u2192</span></button>' + (url ? '<a class="link small" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(url) + '">Their guidelines</a>' : "") + "</div></div>";
+        '<div class="acts"><button class="btn btn--ink btn--sm" type="button" data-pitch>' + (pitch ? "Read the first draft" : "Draft it for me") + ' <span class="arr">\u2192</span></button>' + (url ? '<a class="link small" rel="nofollow noopener noreferrer" target="_blank" href="' + esc(url) + '">Their guidelines</a>' : "") + "</div></div>";
     }
     function questions() {
       var out = [], seen = {};
@@ -309,12 +309,12 @@
     function needHtml() {
       var saved = {}; try { saved = JSON.parse(localStorage.getItem("pm_ans_" + id) || "{}"); } catch (e) {}
       (c.answers || []).forEach(function (x) { if (x && x.q && !saved[x.q]) saved[x.q] = x.a; });
-      return '<div class="need" id="need"><div class="need__h"><div><h3>Your firm needs you.</h3><p>Only you can answer these. Your words go straight into the pitch, so it sounds like you and stays true.</p></div></div><div class="qs">' +
+      return '<div class="need" id="need"><div class="need__h"><div><h3>Your firm needs you.</h3><p>Only you can answer these. Your words go straight into the draft, so it sounds like you and stays true.</p></div></div><div class="qs">' +
         qs.map(function (x, i) { return '<div class="q"><div class="q__top"><span>' + no(i) + '</span><label for="q' + i + '">' + esc(x.q) + "</label><small>" + esc(x.why) + '</small></div><textarea id="q' + i + '" data-q="' + esc(x.q) + '" placeholder="A few sentences, in your words" maxlength="600">' + esc(saved[x.q] || "") + "</textarea></div>"; }).join("") +
-        '</div><div class="need__f"><button class="btn btn--ink btn--sm" type="button" id="redraft" disabled>' + (pitch ? "Rewrite my pitch with these answers" : "Draft my pitch with these answers") + ' <span class="arr">\u2192</span></button><span class="meta">Kept on this device until you send them. About 30 seconds.</span></div></div>';
+        '</div><div class="need__f"><button class="btn btn--ink btn--sm" type="button" id="redraft" disabled>' + (pitch ? "Rewrite my draft with these answers" : "Draft it with these answers") + ' <span class="arr">\u2192</span></button><span class="meta">Kept on this device until you send them. About 30 seconds.</span></div></div>';
     }
   }
-  function draftCard(dest) { return '<div class="draft-c"><div><h3>Your pitch to ' + esc(dest.name) + "</h3><p>One short pitch in your voice, grounded only in what we verified. Free, about 30 seconds.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
+  function draftCard(dest) { return '<div class="draft-c"><div><h3>Your draft for ' + esc(dest.name) + "</h3><p>One short draft in your voice, grounded only in what we verified. Free, about 30 seconds.</p></div><button class=\"btn btn--ink btn--sm\" type=\"button\" data-pitch>Draft my pitch <span class=\"arr\">\u2192</span></button></div>"; }
   /* ISO first; tolerate "Tue 2026-11-24 6:53 AM EET (UTC+02:00)" style stamps too. */
   function when(v) { var t = Date.parse(v); if (!isNaN(t)) return t; var m = /(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?.*?UTC([+-]\d{2}):?(\d{2})/.exec(String(v || "")); if (!m) return NaN;
     var hh = +m[2] % 12 + (m[5] === "PM" ? 12 : 0); if (!m[5]) hh = +m[2]; return Date.parse(m[1] + "T" + String(hh).padStart(2, "0") + ":" + m[3] + ":" + (m[4] || "00") + m[6] + ":" + m[7]); }
@@ -394,11 +394,11 @@
     busy(btn, ans && ans.length ? "Writing your words in" : "Drafting in your voice");
     api("/pitch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ans && ans.length ? { index: 0, answers: ans } : { index: 0 }) }).then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); })
       .then(function (x) { if (x.r.ok && x.j.pitch) { d.brief.content.pitch = x.j.pitch; $("#pitch-slot").innerHTML = pitchHtml(x.j.pitch, (d.brief.content.strategy.destinations || [])[0], true);
-          $$(".place [data-pitch]").forEach(function (b) { b.innerHTML = 'Read the drafted pitch <span class="arr">\u2192</span>'; });
-          var rd = $("#redraft"); if (rd) { done(rd, "Rewrite my pitch with these answers"); wireNeed(d); }
+          $$(".place [data-pitch]").forEach(function (b) { b.innerHTML = 'Read the first draft <span class="arr">\u2192</span>'; });
+          var rd = $("#redraft"); if (rd) { done(rd, "Rewrite my draft with these answers"); wireNeed(d); }
           $$(".wk li:nth-child(2)").forEach(function (li) { li.className = "is-done"; var dot = li.querySelector(".wk__dot"); if (dot) dot.innerHTML = PM.check; var bb = li.querySelector(".btn"); if (bb) bb.remove(); });
           if (btn !== rd) done(btn, label); wirePitch(d); $("#pitch").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
-        else { done(btn, label); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 402 ? "More pitches open when you hire your firm." : "We could not draft it just now. Try again."); } })
+        else { done(btn, label); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 402 ? "More drafts open when you hire your firm." : "We could not draft it just now. Try again."); } })
       .catch(function () { done(btn, label); PM.toast("Network hiccup. Try again."); });
   }
   function wirePitch(d) {

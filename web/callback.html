@@ -110,7 +110,7 @@ main { padding:24px 0 96px; }
     if (x.own) h += '<div class="row"><div class="k2">In your words</div><div class="v"><span class="q">\u201c' + esc(x.own.q) + "\u201d</span></div></div>";
     if (md.length) h += '<div class="row lk"><div class="k2"><b>' + md.length + "</b> " + (md.length === 1 ? "place mentions" : "places mention") + ' you</div><div class="v">' + md.slice(0, 3).map(function (k) { return "<p>" + fav(k) + esc(x.men[k]) + "</p>"; }).join("") + "</div></div>";
     if (x.opn.length) h += '<div class="row lk"><div class="k2"><b>' + x.opn.length + "</b> " + (x.opn.length === 1 ? "opening" : "openings") + ' found for you</div><div class="v">' + x.opn.slice(0, 3).map(function (o) { return "<p>" + fav(o.dom) + esc(o.t) + "</p>"; }).join("") + "</div></div>";
-    if (x.ready) h += '<div class="row lk"><div class="k2">Ready to be pitched?</div><div class="v">' + esc(x.ready) + "</div></div>";
+    if (x.ready) h += '<div class="row lk"><div class="k2">Ready to be featured?</div><div class="v">' + esc(x.ready) + "</div></div>";
     return h;
   }
   function fail(head, line) {

@@ -18,11 +18,12 @@
  */
 import { nameKey, personName } from "./names";
 import { LIVE } from "./billing";
+import { PLAN_CAPS } from "./plan-caps";
 
 type Any = Record<string, any>;
 export interface WsDb { select<T = Any>(table: string, query: string): Promise<T[]> }
 export type Tier = "free" | "starter" | "pro";
-export const WORKSPACE_LIMITS: Record<Tier, number> = { free: 1, starter: 1, pro: 5 };
+export const WORKSPACE_LIMITS: Record<Tier, number> = { free: 1, starter: PLAN_CAPS.starter.workspaces, pro: PLAN_CAPS.pro.workspaces };
 export const TIER_NAME: Record<Tier, string> = { free: "Free", starter: "Starter", pro: "Pro" };
 export const COOKIE = "pm_ws";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

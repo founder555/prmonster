@@ -73,7 +73,7 @@ export async function computeScore(db: Db, scanId: string): Promise<Score> {
     c("timing", "A reason to write about you now", 6, recent([...earned, ...journalists, ...work], 90).length > 0, 6, `${recent([...earned, ...journalists, ...work], 90).length} items from the last 90 days`, recent([...earned, ...journalists, ...work], 90), "Tie your news to something happening in your field this month."),
   ];
   const A: Check[] = [
-    c("earned", "Earned coverage", 10, earnedDomains.length > 0, scale(earnedDomains.length, [[1, 4], [2, 7], [3, 10]]), `${earnedDomains.length} outlets or sites`, earned, "Your first earned mention is what the first pitch is for."),
+    c("earned", "Earned coverage", 10, earnedDomains.length > 0, scale(earnedDomains.length, [[1, 4], [2, 7], [3, 10]]), `${earnedDomains.length} outlets or sites`, earned, "Your first earned mention is what the first move is for."),
     c("quoted", "Quoted, bylined or on stage", 7, quoted.length > 0, 7, `${quoted.length} quotes or bylines`, quoted, "Answer one journalist request or speak at one meetup."),
     c("beat_fit", "Reporters already cover your space", 4, journalists.length > 0, scale(journalists.length, [[1, 2], [3, 4]]), `${journalists.length} recent articles on your beat`, journalists, "We map who covers your space and why they would care."),
     c("places", "Places that take submissions like yours", 4, places.filter((p) => p.readiness !== "ineligible").length > 0, scale(places.filter((p) => p.readiness !== "ineligible").length, [[1, 1], [5, 2], [20, 4]]), `${places.filter((p) => p.readiness !== "ineligible").length} matched places`, [], "We match the places that fit you and prepare each submission."),

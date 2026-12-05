@@ -119,13 +119,13 @@ function shapeBrief(c: Any, access: "anon" | "free" | "paid", input: string) {
     { ok: (s.identities?.confirmed ?? []).some((i: Any) => i.kind === "domain") || all.some((e) => e.origin === "owned"), fix: "No website of your own found. One simple page gives editors something to link to." },
     { ok: (s.presence ?? []).length > 0, fix: "No public profile found. Add your LinkedIn or a bio page and we'll use it." },
     { ok: (s.work ?? []).length > 0, fix: "No public proof of your work yet. One case study or project page fixes that." },
-    { ok: (s.coverage ?? []).some((e: Any) => EARNED.has(e.origin)), fix: "Nobody has written about you yet. That's exactly what your first pitch is for." },
-    { ok: all.some((e) => e.published_at && Date.parse(e.published_at) > yearAgo), fix: "Nothing dated in the last year. One short update gives a journalist a reason to write now." },
+    { ok: (s.coverage ?? []).some((e: Any) => EARNED.has(e.origin)), fix: "Nobody has written about you yet. That's exactly what your first move is for." },
+    { ok: all.some((e) => e.published_at && Date.parse(e.published_at) > yearAgo), fix: "Nothing dated in the last year. One short update gives an editor a reason to feature you now." },
   ];
   const have = checks.filter((x) => x.ok).length;
-  const readiness = have === 5 ? "All 5 things journalists look for are already public. You're ready to be pitched."
-    : have >= 3 ? `You're closer than you think: ${have} of 5 things journalists look for are already public.`
-    : `${have} of 5 things journalists look for are public so far. Your team can fix the rest.`;
+  const readiness = have === 5 ? "All 5 things editors look for are already public. You're ready to be featured."
+    : have >= 3 ? `You're closer than you think: ${have} of 5 things editors look for are already public.`
+    : `${have} of 5 things editors look for are public so far. Your team can fix the rest.`;
   // firm: a schema v3 agent-firm brief, which /brief/:id renders (v10 design); older briefs stay on this screen.
   const base = { subject, headline, readiness, strategy_state: g.state ?? null, firm: c.schema_version === 3 && !!c.firm };
   if (access === "anon") return { ...base, locked: true };

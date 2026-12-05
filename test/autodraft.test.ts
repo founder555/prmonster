@@ -1,6 +1,7 @@
 /** Phase 2 autodrafts: caps, dedupe, route order, Pro-only journalists, allowlist, cards written by the desks, digest. */
 import assert from "node:assert/strict";
-import { allowlisted, pickForToday, routeFor, runDispatch, runMatchPlan, seedsFromBrief, briefRewriteAllowed, type QueueMatch } from "../src/lib/autodraft.ts";
+import { allowlisted, pickForToday, routeFor, runDispatch, runMatchPlan, seedsFromBrief, briefRewriteAllowed, proSubjects, proFirst, type QueueMatch } from "../src/lib/autodraft.ts";
+import { PLAN_CAPS } from "../src/lib/plan-caps.ts";
 import { requestItemApproval, closeItemCard } from "../src/lib/approvals.ts";
 import { digestEmail, localParts, runDigest, type ApprovalNotifier } from "../src/lib/approval-notify.ts";
 
@@ -186,6 +187,14 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     assert.deepEqual(rs, [true, true, true, false], "S7: 3 brief rewrites a day");
     assert.equal(await briefRewriteAllowed(db, SID, new Date("2026-12-03T01:00:00Z")), true, "next UTC day resets");
     const free = world(null); assert.equal(await briefRewriteAllowed(free.db, SID, NOW), true, "free briefs are not capped"); }
+  // Pro is more of everything: 6 brief rewrites a day (PLAN_CAPS.pro), counted under its own key, capped in code
+  { const { db } = world("pro"); const rs = [];
+    for (let i = 0; i < PLAN_CAPS.pro.brief_rewrites_per_day + 1; i++) rs.push(await briefRewriteAllowed(db, SID, NOW));
+    assert.deepEqual(rs, [...Array(PLAN_CAPS.pro.brief_rewrites_per_day).fill(true), false], "Pro: more brief rewrites than Starter");
+    assert.ok(PLAN_CAPS.pro.brief_rewrites_per_day > PLAN_CAPS.starter.brief_rewrites_per_day);
+    const ids = [id(1), id(2), id(3)]; const pdb: any = { rpc: async (_f: string, x: any) => (x.p_subject === id(3) ? "pro" : "starter") };
+    const pro = await proSubjects(pdb, ids); assert.deepEqual([...pro], [id(3)]);
+    assert.deepEqual(proFirst(ids, pro), [id(3), id(1), id(2)], "Pro subjects are planned first"); }
 
   // desks write cards: idempotent, match moves on, event logged; deciding on the item screen closes the card
   { const { db, send } = world("starter"); db.T.matches.push({ id: id(50), subject_id: SID, state: "drafting" });

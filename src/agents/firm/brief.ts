@@ -160,7 +160,7 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
       team: shownPlaces, bank: bankExtra.slice(0, 600).map((b) => ({ id: b.id, name: b.name, url: b.official_url, category: b.category ?? b.channel_type, submission: b.submission_kind, how_to: b.how_to, cost: b.cost_note, checked: b.freshness_state === "checked" })) },
     team: { agents: [...new Set(tasks.map((t: any) => t.agent))].length, tasks: tasks.length, steps: steps.length, rounds: Math.max(0, ...tasks.filter((t: any) => (t.round ?? 0) < 9).map((t: any) => t.round ?? 0)) },
     continuation: { plans: [PLANS.starter, PLANS.pro], terms: "Buying does not guarantee coverage. Editors and site owners decide what they publish. Nothing is sent without your approval. Cancel anytime.",
-      unlocks: ["We prepare and submit to every place that fits you, in your words.", "We pitch the reporters who cover your space, one by one, with your approval.", "We keep finding new places and recheck rules, fees and deadlines.", "You see every submission, every reply and every link where you were listed, featured or quoted."] },
+      unlocks: ["We prepare listings, applications, articles and guest requests for every place that fits you, in your words.", "On Pro, we also write to the reporters who cover your space, one by one, with your approval.", "We keep finding new places and recheck rules, fees and deadlines.", "You see every submission, every reply and every link where you were listed, featured or quoted."] },
   };
   // Legacy strategy keys so the existing pitch writer and /v3 keep working.
   const topPlaces = places.filter((p: any) => (p.fit_score ?? 0) >= 3 || p.fit_score == null).slice(0, 5);
