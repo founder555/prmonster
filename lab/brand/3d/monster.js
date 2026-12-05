@@ -354,7 +354,7 @@ window.exportGLB = async () => {
   const { GLTFExporter } = await import('./vendor/GLTFExporter.js');
   setLids(64, -70); eyeBall.rotation.set(0, 0, 0);
   const out = new THREE.Group(); out.name = 'PRmonster';
-  const skin = new THREE.Mesh(new THREE.SphereGeometry(R + FUR * 0.55, 96, 64), new THREE.MeshStandardMaterial({ color: FUR_MID, roughness: 0.95, name: 'furSkin' }));
+  const skin = new THREE.Mesh(new THREE.SphereGeometry(R * 1.02, 96, 64), new THREE.MeshStandardMaterial({ color: FUR_MID, roughness: 0.95, name: 'furSkin' }));
   skin.name = 'body';
   out.add(skin);
   for (const o of [tuftPivot, guard, eyeSocket]) out.add(o.clone(true));

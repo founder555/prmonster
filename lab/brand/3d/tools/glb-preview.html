@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>monster.glb preview</title>
+<style>html,body{margin:0;background:#F5F3EF}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+<canvas id="c" width="512" height="512"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.toneMapping = THREE.NeutralToneMapping; r.setClearColor('#F5F3EF');
+const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.55;
+const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(-5.5, 7.5, 6); s.add(l, new THREE.HemisphereLight(0xffffff, 0xd9cfc6, 0.6));
+const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50); cam.position.set(1.2, 0.5, 7.2); cam.lookAt(0, 0.08, 0);
+new GLTFLoader().load('../monster.glb', (g) => { s.add(g.scene); r.render(s, cam); window.done = true; }, undefined, (e) => { console.error(e); window.done = 'error'; });
+</script>
