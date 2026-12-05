@@ -1,5 +1,5 @@
 -- Ladder features (2026-12-05, branch feat/ladder-features, docs/plans/37-ladder-features.md). Additive only.
--- APPLIED to production 2026-12-05 ~03:25 EET on Sam's yes (03:17), after a BEGIN/ROLLBACK dry run. service_role grant added before apply.
+-- APPLIED to production 2026-12-05 03:20 EET on Sam's yes (03:17), after a BEGIN/ROLLBACK dry run. service_role grant added before apply.
 -- Placement Proof and Rapid Reaction need no new table (placements + subject_events refs; outreach + approvals). This file:
 --   1. the Exa budget sub-pool the three features spend from (exa:ladder, under the shared exa cap; $25 proposed);
 --   2. ai_citation_checks: one row per question x engine per weekly run, kept for the trend (AI-citation tracking, Pro).

@@ -1,4 +1,4 @@
--- "Needs you" asks (Sam, 2026-12-05 02:12). APPLIED to production 2026-12-05 ~03:25 EET on Sam's yes (03:17).
+-- "Needs you" asks (Sam, 2026-12-05 02:12). APPLIED to production 2026-12-05 03:20 EET on Sam's yes (03:17).
 -- One typed row per thing only the customer can give: a question, a proof or document, a manual step on a platform,
 -- a deadline about to pass, a reply that needs them. Read by src/lib/needs-you.ts; until this table exists the code
 -- answers "migration_pending" and nothing else changes. Additive only; nothing existing is altered.
