@@ -3,7 +3,9 @@
 Written 2026-12-05 03:30 EET for Sam. Sam: "a clear plan from now until the end, not build everything randomly."
 This is the one plan. Work happens in this order. Anything not on it waits until it is added here first.
 
-Read with: `docs/VISION.md` (what PRmonster is), `docs/HANDOFF.md` (launch gate, rules, flags), `docs/plans/34`, `35`, `37`.
+Read with: `docs/VISION.md` (what PRmonster is), `docs/HANDOFF.md` (launch gate, rules, flags), `docs/plans/34`, `35`, `37`, and `docs/plans/39-app-complete.md` (Phase A, App complete).
+
+**Update 2026-12-05 (Sam, 03:21 EET: "Let's build all app features and screens first").** A new **Phase A, App complete** (`docs/plans/39-app-complete.md`) runs after Phase 0 and before Phase 1: every screen a customer needs from sign-up to month 3 (Today redesign, Review, Out the door, Needs you with the manual-step kit, Places, Settings, Onboarding with the consent step, Brief, Firm at work, emails into the app, PWA and QA). Phase 0's dated items still happen on their dates alongside it.
 
 How to read it
 - Each phase has a goal, tasks, done criteria, what needs Sam, and rough effort.
@@ -69,6 +71,14 @@ Effort: 1 agent day, 30 minutes of Sam's time.
 
 ---
 
+## Phase A. App complete [BLOCKS LAUNCH]
+
+The full plan is `docs/plans/39-app-complete.md`: screen inventory and gap audit, the manual-step recommendation (guided checklist now, OAuth where a platform offers it, live browser handoff not before launch), the Today pick (concept A, Morning briefing, `lab/today-concepts/`), and tasks A1 to A13 with done criteria, effort and what needs Sam.
+Done when: every screen in plan 39 §1 is live, or built with its honest off state, or listed there as not in Phase A; Sam has said yes to Today, Settings and Onboarding as built; smoke test green; deployed with Sam's yes.
+Effort: about 22 agent days, plus Sam's concept picks.
+
+---
+
 ## Phase 1. Switch on what is built, safely, Aloya first [BLOCKS LAUNCH]
 
 **Goal.** Every feature already in code runs in production for one workspace, then for all, with nothing reaching an outside person yet.
@@ -123,7 +133,7 @@ Tasks
 1. **Resend webhook** (Sam, Resend dashboard, 5 minutes): endpoint `https://prmonster.stauniverse.tech/api/email/resend-webhook`, events delivered, bounced, complained; then `wrangler secret put RESEND_WEBHOOK_SECRET`. Until then the endpoint answers 401.
 2. **Inbound reply domain.** Cloudflare Email Routing on a reply subdomain (proposed `replies.stauniverse.tech`, MX on the subdomain only so the main mailboxes are untouched). Reply-To becomes `r+<token>@replies...`; an Email Worker matches the token to the thread, marks it replied, stops the follow-up, and forwards the reply to the customer's own email. Proven tool, inbound free.
 3. **Deliverability.** SPF, DKIM, DMARC checked on the sending domain; plain text first, no tracking; send from a subdomain so a complaint never hurts stauniverse.tech mail.
-4. **Consent at onboarding.** A short step after payment: who we represent, "I am or represent this subject", consent to send on their behalf (`consent_id`, purpose outreach_on_behalf), "Ask me first" as the default. The DB guard already refuses a send without it. Onboarding concept C (chat style) is the design; build only this step now, the rest after launch.
+4. **Consent at onboarding** (built in Phase A, task A9; this phase only turns it on for sending). A short step after payment: who we represent, "I am or represent this subject", consent to send on their behalf (`consent_id`, purpose outreach_on_behalf), "Ask me first" as the default. The DB guard already refuses a send without it. Onboarding concept C (chat style) is the design; build only this step now, the rest after launch.
 5. **Canary.** `EMAIL_SEND_LIVE` with `SEND_SUBJECTS` = Aloya, "Ask me first", podcast and editor emails only, 1 a day for a week.
 6. Widen after a clean week.
 
@@ -274,6 +284,7 @@ Effort: about 2 to 4 agent days per item.
 | # | Phase | Blocks launch | Main done criteria |
 |---|---|---|---|
 | 0 | Keep the lights on, docs true | yes | VPS and Novu decided and done, token valid, HANDOFF true, main = live |
+| A | App complete (plan 39) | yes | Every customer screen live or honestly off, Today/Settings/Onboarding approved by Sam, smoke test green |
 | 1 | Switch on what is built, Aloya first | yes | Migrations 34/35 in, needs-you, Proof, Rapid Reaction, AI citations running 3 clean days, caps signed off |
 | 2 | Submission Desk live | yes | 10 real submissions, 3 proven live in Results, no wrong submits |
 | 3 | Email out the door (no journalists) | yes | Webhook and reply domain working, 7 clean canary sends, consent step live |
@@ -285,9 +296,9 @@ Effort: about 2 to 4 agent days per item.
 | 9 | Public launch | the launch | Gate green, launched, 72 calm hours |
 | 10 | First three months | no | Each ladder desk proven on a real customer |
 
-Phases 6 and 7 run alongside 2 to 4 (they touch different code and mostly need Sam's paperwork). Phases 1 to 5 run in order: each depends on the one before.
+Phases 6 and 7 run alongside 2 to 4 (they touch different code and mostly need Sam's paperwork). Phase A comes before Phase 1. Phases 1 to 5 run in order: each depends on the one before.
 
-Rough total to launch: about 22 to 28 agent days of build, plus about 4 to 6 weeks of canaries and pilot, plus the lawyer's turnaround. Earliest realistic public launch: mid to late January 2027, if the decisions below come quickly.
+Rough total to launch: about 44 to 50 agent days of build (22 to 28 for Phases 0 to 9, plus about 22 for Phase A), plus about 4 to 6 weeks of canaries and pilot, plus the lawyer's turnaround. Earliest realistic public launch: about mid February 2027 (was mid to late January before Phase A), if the decisions below come quickly; overlapping Phase A with the canary weeks could pull it toward early February.
 
 ---
 
@@ -300,6 +311,7 @@ Rough total to launch: about 22 to 28 agent days of build, plus about 4 to 6 wee
 | by 17 Dec | Novu after the trial: stay on free tier if it exists, else Resend only | Free tier if it works, never a card |
 | Phase 0 | StaRouter monthly credit ceiling | Sam sets a number |
 | Phase 0 | Merge `feat/app-build` into main | Yes |
+| Phase A | Today concept pick (A, B or C in `lab/today-concepts/`); concept picks for Needs you, Settings, Firm at work; consent, cancel, delete and manual-step wording | A, Morning briefing |
 | Phase 1 | Caps table (emails, cooldown, follow-ups, needs-you, proof, rapid reaction, AI questions, per-outlet limit, Exa pools) | Defaults as listed |
 | Phase 1 | Yes to migrations 34 and 35 on prod | Yes |
 | Phase 1 | Yes to each flag on for Aloya, then for everyone | Yes after 3 clean days |
