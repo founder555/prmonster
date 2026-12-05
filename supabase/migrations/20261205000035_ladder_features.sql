@@ -1,5 +1,5 @@
--- Ladder features (2026-12-05, branch feat/ladder-features, docs/plans/37-ladder-features.md). Additive only. NOT APPLIED:
--- production applies need Sam's explicit yes (HANDOFF rule 4). BEGIN/ROLLBACK dry run first.
+-- Ladder features (2026-12-05, branch feat/ladder-features, docs/plans/37-ladder-features.md). Additive only.
+-- APPLIED to production 2026-12-05 ~03:25 EET on Sam's yes (03:17), after a BEGIN/ROLLBACK dry run. service_role grant added before apply.
 -- Placement Proof and Rapid Reaction need no new table (placements + subject_events refs; outreach + approvals). This file:
 --   1. the Exa budget sub-pool the three features spend from (exa:ladder, under the shared exa cap; $25 proposed);
 --   2. ai_citation_checks: one row per question x engine per weekly run, kept for the trend (AI-citation tracking, Pro).
@@ -35,6 +35,7 @@ create index if not exists ai_citation_checks_run_idx on public.ai_citation_chec
 alter table public.ai_citation_checks enable row level security;
 alter table public.ai_citation_checks force row level security;
 grant select on public.ai_citation_checks to authenticated;
+grant all on public.ai_citation_checks to service_role;   -- the Worker writes through PostgREST as service_role; public's default ACL (owner postgres) gives it no INSERT/SELECT
 drop policy if exists ai_citation_checks_owner_read on public.ai_citation_checks;
 create policy ai_citation_checks_owner_read on public.ai_citation_checks for select to authenticated using (public.owns_subject(subject_id));
 
