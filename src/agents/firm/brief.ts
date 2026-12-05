@@ -20,10 +20,30 @@ export const PROFILE_SCHEMA = { type: "object", additionalProperties: false,
 export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string, confirmed = false): Promise<Profile> {
   // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
   const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: PROFILE_SCHEMA,
-    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: the countries (or regions such as EU) where the subject is based and works; 'global' only if the evidence shows no home country. one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
+    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). startup_founder only for a founder of a technology or venture-style startup (software, app, platform, product company, investors or an accelerator in the evidence); the founder or owner of a small service business (events, ushering, catering, cleaning, salon, shop, consultancy, agency) is local_service or agency_consultancy, never startup_founder. topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: the countries (or regions such as EU) where the subject is based and works; 'global' only if the evidence shows no home country. one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
-  return { ...r.data, segments: r.data.segments.length ? r.data.segments : ["startup_founder"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
+  const out = { ...r.data, segments: r.data.segments.length ? r.data.segments : ["professional_expert"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
+  return { ...out, segments: founderGuard(out, `${input}\n${name ?? ""}\n${notes}`) };
+}
+
+/** Evidence that a founder runs a tech or venture-style startup (not just "founder of" a business). */
+export const STARTUP_EVIDENCE = /\b(start-?ups?|saas|software (company|product|startup|platform)|mobile app|web app|tech (company|startup|founder)|technology (company|startup)|venture[- ](backed|capital|funded)|seed (round|funding|stage)|pre-seed|series [ab]\b|raised \$|accelerator|incubator|y combinator|techstars|product hunt)\b/i;
+const SERVICE_WORDS = /\b(events?|ushering|ushers?|protocol|catering|cleaning|salon|barber|beauty|shop|store|boutique|restaurant|bakery|logistics|transport services|consultancy|consulting|agency|executive services|services)\b/i;
+/**
+ * Kate Adu-Frimpong, 2026-12-05: her reclassify (brief v3) made "founder of Glorious-Evince Executive Services" (a small
+ * ushering and events business) startup_founder, which made software and startup places fit her. startup_founder stays only
+ * with startup evidence in the classifier's input; otherwise it becomes local_service (a service business) or is dropped.
+ * Pure.
+ */
+export function founderGuard(p: { segments: string[]; one_line?: string | null; topics?: string[] | null }, evidence: string): string[] {
+  if (!p.segments.includes("startup_founder")) return p.segments;
+  const text = `${evidence}\n${p.one_line ?? ""}\n${(p.topics ?? []).join(", ")}`;
+  if (STARTUP_EVIDENCE.test(text) || p.segments.some((x) => ["saas", "mobile_app", "ai_tool", "developer_tool", "hardware_maker", "game_studio"].includes(x))) return p.segments;
+  const rest = p.segments.filter((x) => x !== "startup_founder");
+  const add = SERVICE_WORDS.test(text) && !rest.includes("local_service") && !rest.includes("agency_consultancy") ? ["local_service"] : [];
+  const segs = [...rest, ...add].slice(0, 3);
+  return segs.length ? segs : ["professional_expert"];
 }
 
 /** Flags for the Place Bank match, read from the Worker's env when the caller does not pass them (both default off). */

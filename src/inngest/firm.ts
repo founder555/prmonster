@@ -22,7 +22,7 @@ import { identityOptions, thumbOk, wikiQids } from "../agents/firm/identity-clus
 import { ingestWebset, websetRequest, type ExaRest } from "../agents/firm/harvest";
 import { EVENTS, getRuntimeEnv, inngest } from "./client";
 import { placeFunctions } from "./places";
-import { briefRewriteAllowed } from "../lib/autodraft";
+import { briefRewriteAllowed, refitQueued } from "../lib/autodraft";
 import { detectCountry, type LocSource } from "../lib/locate";
 import { extractFile, getUpload, mimeFor } from "../lib/files";
 import { reverseImageSearch, signedUploadUrl } from "../lib/reverse";
@@ -754,13 +754,17 @@ export const firmRecompose = inngest.createFunction(
       return r; });
     const copy = await step.run("copy-desk", async () => { const d = deps("exa:free_scan", scanId, "compose");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { return { error: String(e).slice(0, 300) }; } });
+    // Shared places already waiting for this subject go through the fit gate again with the profile just written (2026-12-05).
+    const refit = await step.run("refit-queued", async () => { const { db } = deps("exa:free_scan", scanId);
+      const [sc] = await db.select<any>("scans", `id=eq.${scanId}&select=subject_id`); if (!sc?.subject_id) return { checked: 0, kept: 0, skipped: [] as { id: string; name: string | null; why: string }[] };
+      return refitQueued(db, sc.subject_id, ctx.profile); });
     if (questions) questionsAfter = await step.run("questions-after", async () => { const { db } = deps("exa:free_scan", scanId);
       return (await db.select<any>("customer_questions", `scan_id=eq.${scanId}&state=eq.open&select=question&order=created_at.asc`)).map((q: any) => q.question as string); });
     await step.run("done", async () => { const { db } = deps("exa:free_scan", scanId);
       if (questions) try { await usageEvent(db, scanId, "Model calls and research spend after the questions re-run", { phase: "questions" }); } catch { /* reporting only */ }
       await scanEvent(db, scanId, "progress", "recompose", "Brief rewritten from the team's findings", { brief_id: brief.briefId, version: brief.version, score: brief.score, reclassified: !!reclassify, questions_expired: ctx.expired }); });
     await briefUpdated(step, scanId, "recompose", brief.briefId);
-    return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy, questions_before: questionsBefore, questions_after: questionsAfter };
+    return { ...brief, profile: ctx.profile, questions_expired: ctx.expired, copy, refit, questions_before: questionsBefore, questions_after: questionsAfter };
   },
 );
 
