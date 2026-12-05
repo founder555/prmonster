@@ -300,6 +300,28 @@ export async function draftsLeft(db: AutoDb, subjectId: string, plan: string, no
   return { left: Math.max(0, Math.min(dayLeft, monthLeft, llmRoom)), dayLeft, monthLeft, llmRoom };
 }
 
+/**
+ * The fit gate again on every shared place already waiting for this subject (queued or proposed): a place queued before the
+ * gate (2026-12-05, Kate's 18) or before the subject's profile changed is marked skipped not_a_fit with the reason written for
+ * THIS subject (placeFit's why), so it never drafts. Team places (opportunities) are the subject's own finds and stay. Runs on
+ * recompose (firm-recompose) and over the whole queue at the start of every dispatch.
+ */
+export async function refitQueued(db: AutoDb, subjectId: string, profile: FitProfile | null | undefined): Promise<{ checked: number; kept: number; skipped: { id: string; name: string | null; why: string }[] }> {
+  if (!profile) return { checked: 0, kept: 0, skipped: [] };
+  const q = await db.select<{ id: string; destination_id: string }>("matches", `subject_id=eq.${subjectId}&state=in.(queued,proposed)&destination_id=not.is.null&opportunity_id=is.null&select=id,destination_id&limit=1000`);
+  const ids = [...new Set(q.map((m) => m.destination_id))]; const dests = new Map<string, DestRow>();
+  for (let i = 0; i < ids.length; i += 100) for (const r of await db.select<DestRow>("destinations", `id=in.(${ids.slice(i, i + 100).join(",")})&select=${DEST_COLS}`)) dests.set(r.id, r);
+  const skipped: { id: string; name: string | null; why: string }[] = []; let kept = 0;
+  for (const m of q) {
+    const d = dests.get(m.destination_id); const fit = bankFitFor(d, profile);
+    if (fit?.ok) { kept++; continue; }
+    const why = undash(fit?.why ?? "Left out: this place is no longer in the Place Bank.").slice(0, 500);
+    const done = await db.update<Any>("matches", `id=eq.${m.id}&state=in.(queued,proposed)`, { state: "skipped", blocked_reason: "not_a_fit", reason: why });
+    if (done.length) skipped.push({ id: m.id, name: d?.name ?? null, why });
+  }
+  return { checked: q.length, kept, skipped };
+}
+
 /** AUTODRAFT_SUBMISSION_ROUTE: listings go to the Submission Desk only when "true" (and SUBMISSION_DESK_ENABLED). Default off,
  * because /app/review does not show submission plans yet: until it does, listings are drafted by the Pitch Desk
  * (directory_listing drafts), which Review shows. */
@@ -317,8 +339,10 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   const room = await draftsLeft(db, subjectId, plan, now);
   if (room.left <= 0) return { skipped: "cap_reached", ...room };
   const journalists = (await db.rpc<boolean>("plan_allows", { p_subject: subjectId, p_key: "journalist_pitching" })) === true;
+  // The whole waiting queue goes through the fit gate first (not only the few picked today), so no unfit shared place waits.
+  const refit = await refitQueued(db, subjectId, live.brief.content?.firm?.profile ?? null);
   const queue = await db.select<QueueMatch>("matches", `subject_id=eq.${subjectId}&state=in.(queued,proposed)&select=id,route_kind,difficulty,route_rank,rank,state,destination_id,opportunity_id,created_at&order=route_rank.asc,rank.asc&limit=100`);
-  if (!queue.length) return { skipped: "nothing_queued" };
+  if (!queue.length) return { skipped: "nothing_queued", ...(refit.skipped.length ? { not_a_fit: refit.skipped.map((x) => x.id) } : {}) };
   // Busy places: a live Pitch Desk draft for the same place, or an open submission for the same destination.
   const out = await db.select<Any>("outreach", `subject_id=eq.${subjectId}&origin=eq.pitch_desk&state=not.in.(failed,cancelled)&select=destination,place,match_id&limit=500`);
   const subs = await db.select<Any>("submissions", `subject_id=eq.${subjectId}&state=not.in.(failed,cancelled)&select=destination_id,match_id&limit=500`);
@@ -332,6 +356,7 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   const busy = (m: QueueMatch) => busyMatch.has(m.id) || (!!m.destination_id && busyDest.has(m.destination_id)) || (!!urlOf(m) && busyUrl.has(normUrl(urlOf(m))));
   // Pick in route order past the cap: an item skipped below (place gone, Pro only) leaves its slot to the next one.
   const { pick, skipped } = pickForToday(queue, { left: queue.length, journalists, busy });
+  skipped.unshift(...refit.skipped.map((x) => ({ id: x.id, why: "not_a_fit" as const })));
   const started: { match_id: string; route: Route; id: string }[] = []; let stopReason: string | null = null;
   for (const m of pick) {
     if (started.length >= room.left) break;

@@ -12,7 +12,7 @@ export type ApprovalState = "pending" | "approved" | "rejected" | "stale" | "exp
 export type Decision = "approved" | "rejected";
 export interface ApprovalRow {
   id: string; subject_id: string; kind: ApprovalKind; ref_id: string; payload_hash: string; state: ApprovalState;
-  route_kind?: string | null; route_rank?: number | null; expires_at?: string | null; title?: string | null;
+  route_kind?: string | null; route_rank?: number | null; match_id?: string | null; expires_at?: string | null; title?: string | null;
 }
 
 export interface QueueDb {
@@ -60,7 +60,7 @@ export interface DecideInput { approvalId: string; userId: string; decision: Dec
  * outreach.approved_hash/approved_at/approved_by and state 'approved' (the send gate still re-checks everything).
  */
 export async function decideApproval(db: QueueDb, send: Send, d: DecideInput): Promise<{ ok: true; row: ApprovalRow } | { ok: false; error: DecideError }> {
-  const [a] = await db.select<ApprovalRow>("approvals", `id=eq.${d.approvalId}&select=id,subject_id,kind,ref_id,payload_hash,state,expires_at,route_kind,route_rank`);
+  const [a] = await db.select<ApprovalRow>("approvals", `id=eq.${d.approvalId}&select=id,subject_id,kind,ref_id,payload_hash,state,expires_at,route_kind,route_rank,match_id`);
   if (!a) return { ok: false, error: "not_found" };
   if (a.state !== "pending") return { ok: false, error: "not_pending" };
   if (d.shownHash !== a.payload_hash) return { ok: false, error: "hash_mismatch" };
@@ -77,6 +77,9 @@ export async function decideApproval(db: QueueDb, send: Send, d: DecideInput): P
   if (!rows.length) return { ok: false, error: "not_pending" }; // lost a race with another decision or a stop
   if (d.decision === "approved" && (a.kind === "outreach" || a.kind === "follow_up"))
     await db.update("outreach", `id=eq.${a.ref_id}&body_hash=eq.${a.payload_hash}`, { approved_hash: a.payload_hash, approved_at: now, approved_by: d.userId, state: "approved" });
+  // A skipped item takes its match out of awaiting_approval (2026-12-05): it never drafts again for this subject.
+  if (d.decision === "rejected" && a.match_id) await db.update("matches", `id=eq.${a.match_id}&state=eq.awaiting_approval`,
+    { state: "skipped", blocked_reason: "customer_rejected", reason: (d.reason ? `You skipped it: ${d.reason}` : "You skipped it in Review.").slice(0, 500) });
   await db.insert("audit_log", { actor: `user:${d.userId}`, action: `approval.${d.decision}`, entity: "approval", entity_id: a.id, detail: { kind: a.kind, ref_id: a.ref_id, via: d.via, payload_hash: a.payload_hash } });
   await db.rpc("append_subject_event", { p_subject: a.subject_id, p_kind: "approval", p_message: d.decision === "approved" ? "You approved an item." : "You skipped an item.",
     p_actor: `user:${d.userId}`, p_refs: { approval_id: a.id, kind: a.kind }, p_visible: true });
