@@ -15,8 +15,8 @@ from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex', 'iris.png')
 P = dict(                                  # knobs tuned against the render
-    fur_count=4200, fur_children=44, fur_len=0.44, fur_radius=0.0052,
-    tuft_count=9, tuft_children=150, tuft_len=0.62,
+    fur_count=3600, fur_children=36, fur_len=0.46, fur_radius=0.0068,
+    tuft_count=9, tuft_children=260, tuft_len=0.80,
 )
 
 def srgb(c):
@@ -61,10 +61,18 @@ hb = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
 hb.parametrization = 'COLOR'
 info = nt.nodes.new('ShaderNodeHairInfo')
 ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.name = 'fur_ramp'
-ramp.color_ramp.elements[0].color = rgb(168, 16, 10)
-ramp.color_ramp.elements[1].color = rgb(214, 40, 26)
+ramp.color_ramp.elements[0].color = rgb(176, 20, 12)
+ramp.color_ramp.elements[1].color = rgb(206, 36, 22)
 nt.links.new(info.outputs['Random'], ramp.inputs[0])
-nt.links.new(ramp.outputs[0], hb.inputs['Color'])
+dark = nt.nodes.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'
+icp = nt.nodes.new('ShaderNodeMapRange')                 # darker roots: depth in the coat
+icp.inputs['From Max'].default_value = 0.55
+icp.inputs['To Min'].default_value = 0.55; icp.inputs['To Max'].default_value = 0.0
+nt.links.new(info.outputs['Intercept'], icp.inputs['Value'])
+nt.links.new(icp.outputs[0], dark.inputs[0])
+nt.links.new(ramp.outputs[0], dark.inputs[6])
+dark.inputs[7].default_value = rgb(60, 8, 5)
+nt.links.new(dark.outputs[2], hb.inputs['Color'])
 hb.inputs['Roughness'].default_value = 0.42
 hb.inputs['Radial Roughness'].default_value = 0.55
 hb.inputs['Coat'].default_value = 0.08
@@ -74,7 +82,7 @@ nt.links.new(hb.outputs[0], out.inputs[0])
 
 m_rim, nt, out = mat_nodes('rim')            # velvety lip of the socket
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-b.inputs['Base Color'].default_value = rgb(120, 18, 12)
+b.inputs['Base Color'].default_value = rgb(100, 16, 10)
 b.inputs['Roughness'].default_value = 0.75
 b.inputs['Sheen Weight'].default_value = 0.8
 b.inputs['Sheen Tint'].default_value = rgb(230, 90, 70)
@@ -99,11 +107,11 @@ front = nt.nodes.new('ShaderNodeMath'); front.operation = 'LESS_THAN'
 front.inputs[1].default_value = 0.0
 nt.links.new(sep.outputs['Y'], front.inputs[0])
 mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
-mix.inputs['A'].default_value = rgb(238, 236, 233)
-nt.links.new(front.outputs[0], mix.inputs['Factor'])
-nt.links.new(img.outputs['Color'], mix.inputs['B'])
+mix.inputs[6].default_value = rgb(238, 236, 233)
+nt.links.new(front.outputs[0], mix.inputs[0])
+nt.links.new(img.outputs['Color'], mix.inputs[7])
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
+nt.links.new(mix.outputs[2], b.inputs['Base Color'])
 b.inputs['Roughness'].default_value = 0.35
 b.inputs['Subsurface Weight'].default_value = 0.15
 b.inputs['Subsurface Radius'].default_value = (0.05, 0.03, 0.03)
@@ -115,7 +123,7 @@ nt.links.new(b.outputs[0], out.inputs[0])
 
 m_bg, nt, out = mat_nodes('backdrop')        # light grey-cream seamless
 b = nt.nodes.new('ShaderNodeBsdfPrincipled'); b.name = 'bg_bsdf'
-b.inputs['Base Color'].default_value = rgb(205, 200, 190)
+b.inputs['Base Color'].default_value = rgb(196, 190, 180)
 b.inputs['Roughness'].default_value = 0.85
 nt.links.new(b.outputs[0], out.inputs[0])
 
@@ -211,7 +219,7 @@ ED = np.array(EYE_DIR)
 dens_main = lambda d: sstep(eye_ang + 1.0, eye_ang + 4.0, ang_to(d, ED))
 len_main = lambda d: 0.30 + 0.70 * sstep(eye_ang + 1.0, eye_ang + 26.0, ang_to(d, ED))
 make_fur('fur', P['fur_count'], P['fur_children'], P['fur_len'], dens_main, len_main,
-         droop=0.28, bend=0.22)
+         droop=0.30, bend=0.24, frizz=0.005, stray=0.08)
 TD = np.array([0.0, 0.08, 1.0])
 dens_tuft = lambda d: 1 - sstep(4.0, 10.0, ang_to(d, TD))
 make_fur('tuft', P['tuft_count'], P['tuft_children'], P['tuft_len'], dens_tuft,
@@ -227,7 +235,7 @@ eye.location = EYE_C
 eye.rotation_euler = (-(EYE_ELEV + GAZE_PITCH), 0, GAZE_YAW)   # look up a touch, to the right
 under_spin(eye)
 
-bpy.ops.mesh.primitive_torus_add(major_radius=EYE_R + 0.012, minor_radius=0.022,
+bpy.ops.mesh.primitive_torus_add(major_radius=EYE_R + 0.012, minor_radius=0.026,
                                  major_segments=128, minor_segments=24)
 rim = bpy.context.active_object; rim.name = 'socket_rim'
 bpy.ops.object.shade_smooth()
@@ -295,6 +303,7 @@ cy.seed = 0; cy.use_animated_seed = False
 scn.cycles_curves.shape = 'THICK'; scn.cycles_curves.subdivisions = 2
 scn.view_settings.view_transform = 'Standard'
 scn.view_settings.look = 'None'
+scn.view_settings.exposure = -0.9
 r.image_settings.file_format = 'PNG'
 r.use_persistent_data = True
 
