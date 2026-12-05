@@ -61,8 +61,8 @@ hb = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
 hb.parametrization = 'COLOR'
 info = nt.nodes.new('ShaderNodeHairInfo')
 ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.name = 'fur_ramp'
-ramp.color_ramp.elements[0].color = rgb(214, 38, 22)
-ramp.color_ramp.elements[1].color = rgb(236, 62, 40)
+ramp.color_ramp.elements[0].color = rgb(204, 32, 18)
+ramp.color_ramp.elements[1].color = rgb(230, 54, 34)
 nt.links.new(info.outputs['Random'], ramp.inputs[0])
 dark = nt.nodes.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'
 icp = nt.nodes.new('ShaderNodeMapRange')                 # darker roots: depth in the coat
@@ -188,12 +188,13 @@ def make_fur(name, n_guides, kids, L, dens_fn, len_fn, droop, bend, clump=(0.45,
     g = cand[keep][:n_guides]; G = len(g)
     gl = L * len_fn(g) * rng.uniform(0.85, 1.1, G)
     Z = np.array([0, 0, 1.0])
-    gd = g + droop * (-Z) + up_bias * Z + rng.normal(0, dir_noise, (G, 3))
+    dz = (1 + g[:, 2:3]) / 2                     # droop fades to 0 at the bottom: round, no skirt
+    gd = g + droop * dz * (-Z) + up_bias * Z + rng.normal(0, dir_noise, (G, 3))
     gd /= np.linalg.norm(gd, axis=1, keepdims=True)
     t = np.linspace(0, 1, npts)
     # guide paths (G, npts, 3): straight out + gravity bend toward -Z
     gp = (g[:, None, :] * np.array([1, 1, 1.02]) + gl[:, None, None] * (
-          t[None, :, None] * gd[:, None, :] + bend * (t ** 2)[None, :, None] * (-Z)))
+          t[None, :, None] * gd[:, None, :] + bend * dz[:, None, :] * (t ** 2)[None, :, None] * (-Z)))
     # children: roots scattered in the tangent disk around each guide root
     N = G * kids
     gi = np.repeat(np.arange(G), kids)
