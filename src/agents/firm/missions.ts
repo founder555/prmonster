@@ -1,4 +1,5 @@
 import type { Exa, ExaResult } from "../../lib/exa";
+import { inferredScope } from "../../lib/place-fit";
 import { domainColumn, hostOf, normUrl, placeKey, siteKey } from "./placekey";
 import { htmlText } from "./verify";
 import { AUDIENCE_VERSION, audienceFor } from "./audience";
@@ -91,6 +92,6 @@ export function missionRow(c: MissionCandidate) {
   const m = MISSIONS.find((x) => x.id === c.mission);
   const a = audienceFor({ category: c.category, place_type: c.place_type, for_entities: m?.for_entities ?? [], name: c.name });
   return { name: c.name, official_url: c.url, domain: c.domain, place_key: c.place_key, channel_type: c.category, category: c.category, place_type: c.place_type, segments: a.segments, audience_topics: a.topics, audience_source: AUDIENCE_VERSION,
-    geographies: c.region ? [c.region] : ["global"], submission_kind: "unknown", fit_notes: null, evidence_url: c.from, discovered_by: `mission:${c.mission}`, freshness_state: "seed_unverified",
+    geographies: c.region ? [c.region] : inferredScope(c.name, c.url) /* never global by default (2026-12-05) */, submission_kind: "unknown", fit_notes: null, evidence_url: c.from, discovered_by: `mission:${c.mission}`, freshness_state: "seed_unverified",
     verified_at: null, times_matched: 0, source_lists: [c.from ? `listicle:${c.from}` : `exa_search:${c.mission}`], counted: false, next_verify_at: new Date().toISOString() };
 }

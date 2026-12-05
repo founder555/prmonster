@@ -1,4 +1,5 @@
 import { checkQuestion } from "./questions";
+import { declaredScope, inferredScope } from "../../lib/place-fit";
 import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import type { Db } from "../../lib/db";
 import type { Exa, ExaResult } from "../../lib/exa";
@@ -41,7 +42,7 @@ const TOOL_DOCS: Record<ToolName, string> = {
   ask_customer: `ask_customer {question: one self-contained question (a number question names the number: "How many paying customers do you have today?"), why: one sentence on what the answer changes, example: a concrete example answer ("About 120 paying teams"), answer_type: text|number|url|file|yes_no|choice (file for any photo, screenshot or document; url for a link), unit?: what a number counts (customers, EUR, downloads), choices?: [2-6] for choice, check: the score check it can move (own_site|profiles|listings|third_party|work_pages|numbers|validation|recent|one_line|person|angles|timing|earned|quoted|beat_fit|places)} -> a question for the customer. Refused when vague ("Any numbers?") or missing why/example/check.`,
   verdict: `verdict {evidence_id, verdict: supported|contradicted|unrelated|affiliated, note} -> rules on a finding after you re-read it.`,
   rate_place: `rate_place {opportunity_id, keep: true|false, fit_score: 1-5, note: one line, how_to?: the most useful step in} -> rules on a proposed place.`,
-  add_to_bank: `add_to_bank {places: [up to 15 of {name, url: the place's own submission or listing page, category, segments: [..], topics: [..], regions: ["global"|country|region], submission: free_listing|editorial_pitch|application|paid|community_post|unknown, how_to, cost?, passage?: exact text from that page proving the route is open}]} -> adds places to the shared Place Bank (deduplicated).`,
+  add_to_bank: `add_to_bank {places: [up to 15 of {name, url: the place's own submission or listing page, category, segments: [..], topics: [..], scope: regional|global|unknown, regions: [countries or regions it takes entries from], scope_evidence?: exact text from its own page about who may enter (required for global: e.g. "open to founders worldwide"), submission: free_listing|editorial_pitch|application|paid|community_post|unknown, how_to: the way in for ANY subject of this kind (never this subject's name, URL or work), cost?, passage?: exact text from that page proving the route is open}]} -> adds places to the shared Place Bank (deduplicated). Other subjects will see it: tag it for who the PLACE takes, not for this subject. Global only when its own rules take anyone worldwide; a place for one country or city is regional; unsure = unknown.`,
   lookup_profiles: `lookup_profiles {name, host?: the subject's own domain, kind?: company|person|app|artist} -> official public APIs (Wikidata incl. follower counts with dates and awards, Wikipedia, GitHub, App Store via iTunes Search; keyed APIs only if configured). Results become readable pages for record_profile.`,
   record_profile: `record_profile {platform, url, handle?, passage: exact text from that page, followers?: number as the page states it, followers_label?, image_url?, location_seen?} -> saves an identity-matched profile as evidence (and a dated follower figure). Rejected unless the page links to the subject's site, shows the same name plus location, or the customer confirmed it.`,
   propose_hero: `propose_hero {image_url, source_url: page you read, kind: uploaded|work|profile_image|site_screenshot|og_image, why_it_is_them, confidence 0-1} -> adds a hero image candidate for the customer to confirm. Never final for a person or artist.`,
@@ -183,7 +184,9 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
         const existing = await db.select<{ id: string; times_matched: number }>("destinations", `official_url=eq.${encodeURIComponent(url)}&select=id,times_matched&limit=1`);
         if (existing.length) { destId = existing[0].id; await db.update("destinations", `id=eq.${destId}`, { times_matched: (existing[0].times_matched ?? 0) + 1 }); }
         else {
-          const [d] = await db.insert<{ id: string }>("destinations", { name: name.slice(0, 200), official_url: url, domain: hostOf(url) || null, segments: (task.context?.subject?.profile?.segments ?? []).slice(0, 3), channel_type: cat, category: cat, fit_notes: String(a.why_fit ?? "").slice(0, 400),
+          const [d] = await db.insert<{ id: string }>("destinations", { name: name.slice(0, 200), official_url: url, domain: hostOf(url) || null, segments: (task.context?.subject?.profile?.segments ?? []).slice(0, 3), channel_type: cat, category: cat,
+            // Never the column default {global} (2026-12-05): the scout judged fit for its own subject, not who else the place takes.
+            geographies: inferredScope(name, url), fit_notes: String(a.why_fit ?? "").slice(0, 400),
             access_notes: String(a.how_to ?? "").slice(0, 600), discovered_by: agent.id, discovered_scan: task.scan_id, evidence_url: okUrl(a.evidence_url) ? a.evidence_url : null,
             evidence_passage: evPassageOk ? String(a.evidence_passage).slice(0, 800) : null, how_to: String(a.how_to ?? "").slice(0, 600), cost_note: a.cost ? String(a.cost).slice(0, 200) : null,
             freshness_state: "agent_discovered", times_matched: 1 });
@@ -262,14 +265,18 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
         const dom = hostOf(url);
         const ex = await db.select<{ id: string; segments: string[] }>("destinations", `domain=eq.${encodeURIComponent(dom)}&category=eq.${cat}&select=id,segments&limit=1`);
         const segs = (Array.isArray(p.segments) ? p.segments : []).map(String).slice(0, 8);
-        if (ex.length) { dup++; const merged = [...new Set([...(ex[0].segments ?? []), ...segs])]; await db.update("destinations", `id=eq.${ex[0].id}`, { segments: merged }); continue; }
+        // A duplicate no longer widens the row's tags (2026-12-05): each subject's agent tagged it for its own subject, so merging
+        // made every shared row broader until it matched everyone. Tags are only filled when the row has none.
+        if (ex.length) { dup++; if (!(ex[0].segments ?? []).length && segs.length) await db.update("destinations", `id=eq.${ex[0].id}`, { segments: segs }); continue; }
         const page = s.pages[url]; const passage = p.passage ? String(p.passage) : "";
+        // Scope with evidence (2026-12-05): never global by default. Global needs a quote from its own page that it takes anyone.
+        const scope = declaredScope({ ...p, name, url }, page?.text ?? null);
         const verified = !!page && (!passage || norm(page.text).includes(norm(passage)));
         const sub = ["free_listing", "editorial_pitch", "application", "paid", "community_post"].includes(p.submission) ? p.submission : "unknown";
         await db.insert("destinations", { name: name.slice(0, 200), official_url: url, domain: dom, channel_type: cat, category: cat, segments: segs,
-          audience_topics: (Array.isArray(p.topics) ? p.topics : []).map(String).slice(0, 10), geographies: (Array.isArray(p.regions) && p.regions.length ? p.regions : ["global"]).map(String).slice(0, 6),
+          audience_topics: (Array.isArray(p.topics) ? p.topics : []).map(String).slice(0, 10), geographies: scope.geographies,
           submission_kind: sub, how_to: String(p.how_to ?? "").slice(0, 600), access_notes: String(p.how_to ?? "").slice(0, 600), cost_note: p.cost ? String(p.cost).slice(0, 200) : null,
-          fit_notes: segs.join(", "), evidence_url: page ? url : null, evidence_passage: verified && passage ? passage.slice(0, 800) : null,
+          fit_notes: `${segs.join(", ")}${segs.length ? "; " : ""}${scope.note}`.slice(0, 400), evidence_url: page ? url : null, evidence_passage: verified && passage ? passage.slice(0, 800) : null,
           discovered_by: agent.id, freshness_state: verified ? "checked" : "agent_discovered", verified_at: verified ? new Date().toISOString() : null, times_matched: 0 });
         added++; if (!page) notes.push(name);
       }

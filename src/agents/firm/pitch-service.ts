@@ -1,6 +1,8 @@
 import type { Env } from "../../env";
 import type { Db } from "../../lib/db";
 import { sha256Hex } from "../../lib/crypto";
+import { cannotFill } from "../../lib/place-fit";
+export { cannotFill };
 import { clock, todayLine } from "../../lib/datecheck";
 import { CHANNEL, checkEdit, openingOf, placeFromBrief, sourcePack, type OtherDraft, type Place, type Rendered, type Source, type VoiceLine } from "./pitch-desk";
 import { runPitchWriter, type WriterResult } from "./pitch-writer";
@@ -109,6 +111,14 @@ export async function saveDraft(db: Db, id: string, r: WriterResult, send?: Send
     return { state: "failed", reason: r.reason };
   }
   const x = r.rendered;
+  // No placeholder drafts (2026-12-05, the Kate scan: a Class Central "course" made of [questions]): a draft that its sources
+  // cannot fill is not a draft. It is never shown for approval; its match is skipped with the reason, the place stays in the bank.
+  const gap = cannotFill(x);
+  if (gap) {
+    const [f] = await db.update<Any>("outreach", `id=eq.${id}&state=eq.draft`, { state: "failed", last_error: `cannot_fill: ${gap}`, guard: { ...r.guard, turns: r.turns, llm_calls: r.llm_calls } });
+    if (f?.match_id) await db.update("matches", `id=eq.${f.match_id}&state=eq.drafting`, { state: "skipped", blocked_reason: "cannot_fill", reason: `Left out: we could not fill its form from your real facts (${gap}).` }).catch(() => []);
+    return { state: "failed", reason: "cannot_fill" };
+  }
   // The plan's angle and lead go on the row so the customer's next draft takes a different one (otherDrafts).
   const lead = r.plan?.lead_fact ? r.facts?.find((f) => f.id === r.plan!.lead_fact)?.text ?? null : null;
   const plan = r.plan ? { angle: r.plan.angle, readers: r.plan.readers, lead } : null;

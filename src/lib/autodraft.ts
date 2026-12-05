@@ -25,6 +25,7 @@ import { BudgetDenied } from "./budget";
 import type { Llm } from "./llm";
 import { gatherEvidence, judgeBatch, openFrom, type JudgeSubject, type Judged, type PlaceEvidence } from "../agents/firm/evidence";
 import type { fetchPage, Renderer } from "../agents/firm/verify";
+import { placeFit, type FitProfile } from "./place-fit";
 export interface DecideSubject { name: string; url?: string | null; one_line?: string | null }
 
 type Any = Record<string, any>;
@@ -59,7 +60,14 @@ export interface MatchSeed {
   rank: number; reason: string | null; created_by: string; url: string | null; category: string | null; name?: string | null;
 }
 export interface DestRow { id: string; category?: string | null; channel_type?: string | null; verify_status?: string | null; do_not_misroute?: boolean | null;
-  pay_to_play?: boolean | null; open_state?: string | null; difficulty?: Difficulty | null; submit_url?: string | null }
+  pay_to_play?: boolean | null; open_state?: string | null; difficulty?: Difficulty | null; submit_url?: string | null;
+  // For the fit gate (place-fit.ts): who the place is for, read from the row itself.
+  name?: string | null; official_url?: string | null; domain?: string | null; place_type?: string | null; segments?: string[] | null; audience_topics?: string[] | null; geographies?: string[] | null;
+  evidence_passage?: string | null; evidence_url?: string | null }
+/** Columns runMatchPlan and runDispatch read for a bank row. */
+export const DEST_COLS = "id,category,channel_type,verify_status,do_not_misroute,pay_to_play,open_state,difficulty,submit_url,name,official_url,domain,place_type,segments,audience_topics,geographies,evidence_passage,evidence_url";
+/** Fit of a bank row for this subject (place-fit), or null when the row or the profile is missing (= no fit). */
+export function bankFitFor(d: DestRow | undefined, profile: FitProfile | null | undefined) { return d && profile ? placeFit(d, profile) : null; }
 export const usableDest = (d: DestRow | undefined) => !!d && d.verify_status === "verified" && !d.do_not_misroute && !d.pay_to_play && d.open_state !== "closed";
 
 /**
@@ -68,6 +76,7 @@ export const usableDest = (d: DestRow | undefined) => !!d && d.verify_status ===
  * until a plan allows them). Pure.
  */
 export function seedsFromBrief(content: Any, dests: Map<string, DestRow>): MatchSeed[] {
+  const profile: FitProfile | null = content?.firm?.profile ?? null;
   const plan: Any[] = content?.strategy?.destinations ?? []; const team: Any[] = content?.firm?.places?.team ?? []; const bank: Any[] = content?.firm?.places?.bank ?? [];
   const planOrder = new Map<string, number>(); plan.forEach((d, i) => { const u = normUrl(d?.url); if (u && !planOrder.has(u)) planOrder.set(u, i); });
   const out: MatchSeed[] = []; const seen = new Set<string>();
@@ -84,8 +93,12 @@ export function seedsFromBrief(content: Any, dests: Map<string, DestRow>): Match
     const d = dests.get(String(b.id)); if (!usableDest(d)) continue;
     const key = `d:${b.id}`; if (seen.has(key)) continue; seen.add(key);
     if (out.some((o) => o.url && normUrl(o.url) === normUrl(b.url))) continue; // the team already named this place
+    // Fit gate (2026-12-05): a shared row matches only when its region, who it takes and its field fit THIS subject; a brief
+    // written before the gate (Kate's) still lists unfit rows, so the gate runs here too. The reason is written for this
+    // subject: the row's how_to is another subject's agent's wording and never becomes this subject's reason.
+    const fit = bankFitFor(d, profile); if (!fit?.ok) continue;
     const cat = d!.category ?? d!.channel_type ?? b.category ?? null;
-    out.push({ destination_id: String(b.id), opportunity_id: null, route_kind: routeKindOf(cat), difficulty: d!.difficulty ?? null, rank: out.length + 1, reason: b.how_to ?? null,
+    out.push({ destination_id: String(b.id), opportunity_id: null, route_kind: routeKindOf(cat), difficulty: d!.difficulty ?? null, rank: out.length + 1, reason: fit.why,
       created_by: "desk:match-plan", url: b.url ?? null, category: cat, name: b.name ?? null }); nBank++;
   }
   return out.slice(0, MAX_MATCHES_PER_PLAN);
@@ -145,7 +158,7 @@ export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<
   const ids = (live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[];
   const dests = new Map<string, DestRow>();
   for (let i = 0; i < ids.length && i < 400; i += 100) {
-    const rows = await db.select<DestRow>("destinations", `id=in.(${ids.slice(i, i + 100).join(",")})&select=id,category,channel_type,verify_status,do_not_misroute,pay_to_play,open_state,difficulty,submit_url`);
+    const rows = await db.select<DestRow>("destinations", `id=in.(${ids.slice(i, i + 100).join(",")})&select=${DEST_COLS}`);
     for (const r of rows) dests.set(r.id, r);
   }
   const seeds = seedsFromBrief(live.brief.content, dests);
@@ -155,8 +168,21 @@ export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<
   const prof = live.brief.content?.firm?.profile ?? null;
   const subject: DecideSubject = { name: String(live.brief.content?.subject ?? ""), url: await subjectUrl(db, live.scanId), one_line: prof?.one_line ?? null };
   const { closed, stat } = await checkOpen({ exa: opts.exa ?? null, llm: opts.llm ?? null, renderer: opts.renderer, fetcher: opts.fetcher, profile: prof, now: opts.now }, subject, fresh, `mp:${subjectId}:${live.brief.id}`);
-  let created = 0;
+  // Shared places: the judge rules on fit for THIS subject before any is queued. Not judged (no model, capped, error) = not
+  // queued now and judged on a later run; judged unfit = kept as a skipped match with the judge's reason for this subject.
+  const bankJudged = await judgeBankFit(opts.llm ?? null, subject, prof, fresh.filter((x) => x.destination_id && !x.opportunity_id), dests, opts.now ?? new Date());
+  let created = 0; let deferred = 0;
   for (const s of fresh) {
+    if (s.destination_id && !s.opportunity_id) {
+      const j = bankJudged.get(s);
+      if (!j) { deferred++; continue; }
+      if (!j.keep) {
+        await db.insert("matches", { subject_id: subjectId, destination_id: s.destination_id, opportunity_id: null, route_kind: s.route_kind, difficulty: s.difficulty,
+          rank: s.rank, reason: undash(j.reason).slice(0, 500), state: "skipped", blocked_reason: "not_a_fit", created_by: s.created_by }).then(() => { created++; }, (e: any) => { if (e?.code !== "23505") throw e; });
+        continue;
+      }
+      s.reason = j.reason;
+    }
     const shut = closed.get(s);
     if (shut) { // closed on its LIVE page (judge's quote) or dead on the live read: kept as a skipped match (never drafts), with the page's words
       const reason = shut.why === "dead_on_live_read" ? `Its site is down or parked today: ${shut.quote ?? "no page"}.` : shut.quote ? `Closed now. Its own page says: "${shut.quote}"` : "Closed now, per its own page.";
@@ -177,7 +203,38 @@ export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<
       throw e;
     }
   }
-  return { created, existing: seeds.length - fresh.length, ...(stat.asked ? { open_checks: stat } : {}) };
+  return { created, existing: seeds.length - fresh.length, ...(deferred ? { deferred } : {}), ...(stat.asked ? { open_checks: stat } : {}) };
+}
+
+/** Keep a shared place only on a judge fit of 3 or more. */
+export const BANK_FIT_MIN = 3;
+/**
+ * The existing judge (judgeBatch) on shared Place Bank seeds, for THIS subject: who it takes, region, field. Evidence = the
+ * row's own page quote from the Place Verifier (never another subject's how_to). Returns a verdict per judged seed; seeds
+ * without a verdict are not queued. No model = nothing judged (fail closed).
+ */
+export async function judgeBankFit(llm: Llm | null, subject: DecideSubject, profile: Any | null, seeds: MatchSeed[], dests: Map<string, DestRow>, now: Date) {
+  const out = new Map<MatchSeed, { keep: boolean; reason: string }>();
+  if (!llm?.configured || !seeds.length) return out;
+  const today = now.toISOString().slice(0, 10);
+  const js: JudgeSubject = { name: subject.name, url: subject.url, profile: { one_line: subject.one_line ?? "", segments: [], topics: [], regions: [], entity_kind: "unknown", ...(profile ?? {}) } };
+  const items = seeds.slice(0, MAX_BANK_PER_PLAN).map((s, k) => {
+    const d = dests.get(String(s.destination_id)); const url = String(d?.official_url ?? s.url ?? "");
+    const ev: PlaceEvidence = { place: { name: String(s.name ?? d?.name ?? url), url, category: s.category }, pages: [], dead: null, method: ["bank_row"], exa_calls: 0,
+      indexed: d?.evidence_passage ? [{ url: String(d.evidence_url ?? url), title: String(d.name ?? ""), published: null, stale: false, highlights: [String(d.evidence_passage).slice(0, 600)] }] : [] };
+    return { s, id: String(k), place: { name: String(s.name ?? d?.name ?? url), url, category: s.category, fit_reason: `Shared Place Bank row, found while working for a different customer. Judge ONLY whether it takes THIS subject (who it is for, region, field); keep=false if it is for another kind of entity or another country. Our pre-check: ${s.reason ?? "none"}` }, ev };
+  });
+  for (let i = 0; i < items.length; i += 6) {
+    const batch = items.slice(i, i + 6);
+    try {
+      for (const j of await judgeBatch(llm, "balanced", js, batch, today)) {
+        const b = batch.find((x) => x.id === j.id); if (!b) continue;
+        const keep = j.keep && j.fit_score >= BANK_FIT_MIN; const why = undash(String(j.reason ?? "").replace(/\s+/g, " ").trim()).slice(0, 300);
+        out.set(b.s, { keep, reason: keep ? (why || String(b.s.reason ?? "")) : `Left out: ${why || "the judge found it does not fit you"}` });
+      }
+    } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) break; console.error("bank_fit_judge_failed", String(e).slice(0, 160)); }
+  }
+  return out;
 }
 
 /** The URL the subject was scanned by, when it is one (Decisions prompts name the subject by it). */
@@ -194,9 +251,11 @@ export function routeFor(m: QueueMatch, dest: DestRow | undefined, submissionDes
   if (submissionDeskOn && m.route_kind === "listing" && m.destination_id && usableDest(dest) && dest!.submit_url && FORM_CATEGORIES.has(String(dest!.category ?? dest!.channel_type ?? ""))) return "submission";
   return "pitch";
 }
-/** Today's picks: route order (easy listings first, journalists last), skip busy places, journalists only when allowed. Pure. */
+/** Today's picks: own scan finds first, then route order (easy listings first, journalists last), skip busy places, journalists only when allowed. Pure. */
+/** The subject's own scan finds (team places) before shared bank places; journalists stay last (Sam 2026-12-05). */
+export const sourceTier = (m: Pick<QueueMatch, "route_kind" | "opportunity_id">) => m.route_kind === "journalist" ? 2 : m.opportunity_id ? 0 : 1;
 export function pickForToday(queue: QueueMatch[], o: { left: number; journalists: boolean; busy: (m: QueueMatch) => boolean }) {
-  const sorted = [...queue].sort((a, b) => ((a.route_rank ?? routeRank(a.route_kind, a.difficulty)) - (b.route_rank ?? routeRank(b.route_kind, b.difficulty))) ||
+  const sorted = [...queue].sort((a, b) => (sourceTier(a) - sourceTier(b)) || ((a.route_rank ?? routeRank(a.route_kind, a.difficulty)) - (b.route_rank ?? routeRank(b.route_kind, b.difficulty))) ||
     ((a.rank ?? 1e9) - (b.rank ?? 1e9)) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
   const pick: QueueMatch[] = []; const skipped: { id: string; why: string }[] = [];
   for (const m of sorted) {
@@ -252,7 +311,7 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   const busyMatch = new Set([...out, ...subs].map((x) => x.match_id).filter(Boolean)); const busyDest = new Set(subs.map((s) => s.destination_id));
   const destIds = [...new Set(queue.map((q) => q.destination_id).filter(Boolean))] as string[];
   const dests = new Map<string, DestRow & { official_url?: string | null }>();
-  for (let i = 0; i < destIds.length; i += 100) for (const r of await db.select<DestRow & { official_url?: string | null }>("destinations", `id=in.(${destIds.slice(i, i + 100).join(",")})&select=id,category,channel_type,verify_status,do_not_misroute,pay_to_play,open_state,difficulty,submit_url,official_url`)) dests.set(r.id, r);
+  for (let i = 0; i < destIds.length; i += 100) for (const r of await db.select<DestRow & { official_url?: string | null }>("destinations", `id=in.(${destIds.slice(i, i + 100).join(",")})&select=${DEST_COLS}`)) dests.set(r.id, r);
   const team: Any[] = live.brief.content?.firm?.places?.team ?? []; const bank: Any[] = live.brief.content?.firm?.places?.bank ?? [];
   const urlOf = (m: QueueMatch) => m.opportunity_id ? team.find((t) => String(t.id) === m.opportunity_id)?.url : (bank.find((b) => String(b.id) === m.destination_id)?.url ?? dests.get(m.destination_id!)?.official_url);
   const busy = (m: QueueMatch) => busyMatch.has(m.id) || (!!m.destination_id && busyDest.has(m.destination_id)) || (!!urlOf(m) && busyUrl.has(normUrl(urlOf(m))));
@@ -262,6 +321,9 @@ export async function runDispatch(db: AutoDb, send: Send, env: DispatchEnv, subj
   for (const m of pick) {
     if (started.length >= room.left) break;
     // Claim the match first: a second dispatch run (or a retry) finds it drafting and moves on.
+    // A shared place queued before the fit gate (2026-12-05) is checked again here and never drafts when it does not fit.
+    if (m.destination_id && !m.opportunity_id) { const fit = bankFitFor(dests.get(m.destination_id), live.brief.content?.firm?.profile);
+      if (!fit?.ok) { await db.update("matches", `id=eq.${m.id}&state=in.(queued,proposed)`, { state: "skipped", blocked_reason: "not_a_fit", reason: undash(fit?.why ?? "Left out: it does not fit you.").slice(0, 500) }); skipped.push({ id: m.id, why: "not_a_fit" }); continue; } }
     const claimed = await db.update<Any>("matches", `id=eq.${m.id}&state=in.(queued,proposed)`, { state: "drafting" });
     if (!claimed.length) { skipped.push({ id: m.id, why: "claimed_elsewhere" }); continue; }
     const route = routeFor(m, m.destination_id ? dests.get(m.destination_id) : undefined, env.SUBMISSION_DESK_ENABLED === "true" && env.AUTODRAFT_SUBMISSION_ROUTE === "true");

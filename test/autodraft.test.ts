@@ -15,14 +15,18 @@ assert.equal(allowlisted({ AUTODRAFT_SUBJECTS: ` x, ${SID.toUpperCase()} ` }, SI
 // ---- seeds: plan order first, then team, then verified bank rows only (dead / pay to play / unverified never match)
 const content = {
   strategy: { destinations: [{ name: "Map", url: "https://map.example/x/" }, { name: "Mail", url: "https://mail.example" }] },
-  firm: { places: {
+  firm: { profile: { entity_kind: "company", segments: ["saas", "professional_expert"], topics: ["developer tools"], regions: ["Germany"], one_line: "Code review SaaS." }, places: {
     team: [{ id: id(1), name: "Mail", url: "https://mail.example", category: "press_outlet" }, { id: id(2), name: "Pod", url: "https://pod.example", category: "podcast" },
       { id: id(3), name: "Map", url: "https://www.map.example/x", category: "listing_directory" }],
     bank: [{ id: id(10), name: "Easy", url: "https://easy.example", category: "listing_directory" }, { id: id(11), name: "Dead", url: "https://dead.example", category: "listing_directory" },
-      { id: id(12), name: "Pay", url: "https://pay.example", category: "listing_directory" }, { id: id(13), name: "Map dup", url: "https://map.example/x", category: "listing_directory" }] } },
+      { id: id(12), name: "Pay", url: "https://pay.example", category: "listing_directory" }, { id: id(13), name: "Map dup", url: "https://map.example/x", category: "listing_directory" },
+      { id: id(14), name: "Cyprus Startup Directory", url: "https://cy.example", category: "listing_directory", how_to: "List Samuel's startup" },
+      { id: id(15), name: "Expert Voices", url: "https://experts.example", category: "listing_directory" }] } },
 };
 const dests = new Map<string, any>([
-  [id(10), { id: id(10), category: "listing_directory", verify_status: "verified", difficulty: "easy", submit_url: "https://easy.example/submit" }],
+  [id(10), { id: id(10), name: "Easy", official_url: "https://easy.example", category: "listing_directory", verify_status: "verified", difficulty: "easy", submit_url: "https://easy.example/submit", segments: ["saas"], geographies: ["global"] }],
+  [id(14), { id: id(14), name: "Cyprus Startup Directory", official_url: "https://cy.example", category: "listing_directory", verify_status: "verified", segments: ["saas", "startup_founder"], geographies: ["global"] }],
+  [id(15), { id: id(15), name: "Expert Voices", official_url: "https://experts.example", category: "listing_directory", verify_status: "verified", segments: ["professional_expert"], geographies: ["global"] }],
   [id(11), { id: id(11), category: "listing_directory", verify_status: "dead" }],
   [id(12), { id: id(12), category: "listing_directory", verify_status: "verified", pay_to_play: true }],
   [id(13), { id: id(13), category: "listing_directory", verify_status: "verified" }],
@@ -30,6 +34,11 @@ const dests = new Map<string, any>([
 const seeds = seedsFromBrief(content, dests);
 assert.deepEqual(seeds.map((s) => s.opportunity_id ?? s.destination_id), [id(3), id(1), id(2), id(10)], "plan order, then team, then verified bank; dup url dropped");
 assert.deepEqual(seeds.map((s) => s.route_kind), ["listing", "journalist", "other", "listing"]);
+// 2026-12-05 fit gate: a Cyprus place (tagged global) and a row sharing only professional_expert never seed; the bank reason
+// is written for this subject, never the row's how_to (another subject's wording).
+assert.ok(!seeds.some((x) => x.destination_id === id(14) || x.destination_id === id(15)));
+assert.match(String(seeds.find((x) => x.destination_id === id(10))!.reason), /^It takes entries from anywhere/);
+assert.equal(seedsFromBrief({ ...content, firm: { ...content.firm, profile: undefined } }, dests).filter((x) => x.destination_id).length, 0, "no profile = no shared places");
 
 // ---- pick: route order (easy listing first, journalists last), cap, busy places skipped, journalists only on Pro
 const q = (n: number, kind: any, diff: any, state = "queued", extra: Partial<QueueMatch> = {}): QueueMatch => ({ id: id(n), route_kind: kind, difficulty: diff, state, destination_id: null, opportunity_id: id(n), rank: n, ...extra });
@@ -43,6 +52,9 @@ assert.ok(r.skipped.some((s) => s.id === id(4) && s.why === "already_drafted"), 
 r = pickForToday(queue, { left: 10, journalists: true, busy: () => false });
 assert.equal(r.pick[r.pick.length - 1].route_kind, "journalist", "Pro: journalists, last");
 assert.equal(pickForToday(queue, { left: 0, journalists: true, busy: () => false }).pick.length, 0);
+// own scan finds before shared bank places (Sam 2026-12-05): a team podcast beats an easy bank listing; journalists stay last
+{ const mixed = [q(30, "listing", "easy", "queued", { destination_id: id(30), opportunity_id: null }), q(31, "other", null), q(32, "journalist", null)];
+  assert.deepEqual(pickForToday(mixed, { left: 3, journalists: true, busy: () => false }).pick.map((m) => m.id), [id(31), id(30), id(32)]); }
 
 // ---- route: verified form listing -> Submission Desk (dry run), else Pitch Desk; desk off -> Pitch Desk
 const ml = q(10, "listing", "easy", "queued", { destination_id: id(10), opportunity_id: null });
@@ -106,13 +118,18 @@ const LIMITS = [
 const bigBrief = { strategy: { destinations: [] }, firm: { places: { team: [
   { id: id(1), name: "Newsroom", url: "https://news.example", category: "press_outlet" },
   ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: id(n), name: `Pod ${n}`, url: `https://pod${n}.example`, category: "podcast" })),
-], bank: [{ id: id(20), name: "Easy dir", url: "https://easy.example", category: "listing_directory" }] } } };
+], bank: [{ id: id(20), name: "Easy dir", url: "https://easy.example", category: "listing_directory" }] },
+  profile: { entity_kind: "company", segments: ["saas"], topics: ["developer tools"], regions: ["global"], one_line: "A SaaS." } } };
+/** Fake judge (judgeBatch's llm.json): keeps every shared place at fit 4 unless its name is in `drop`. */
+const judge = (drop: string[] = []) => ({ configured: true, json: async (o: any) => { const u = String(o.messages[1].content);
+  const ids = [...u.matchAll(/^### (\d+)\n([^|]+)\|/gm)].map((m) => ({ id: m[1], name: m[2].trim() }));
+  return { data: { ratings: ids.map((x) => ({ id: x.id, keep: !drop.includes(x.name), fit_score: drop.includes(x.name) ? 1 : 4, reason: drop.includes(x.name) ? "It lists AI tools only; you are an usher." : "Takes SaaS listings from anywhere.", quote: "", open_state: "unknown", open_quote: "", requirements: [] })) } }; } }) as any;
 const world = (plan: string | null) => {
   const T: Record<string, Row[]> = {
     subjects: [{ id: SID, active_scan_id: "scan-1", owner_user_id: null, display_name: "Acme" }],
     scans: [{ id: "scan-1", owner_user_id: "user-1", timezone: "Asia/Nicosia" }],
     briefs: [{ id: "brief-1", scan_id: "scan-1", version: 3, content: bigBrief }],
-    destinations: [{ id: id(20), category: "listing_directory", verify_status: "verified", difficulty: "easy", submit_url: "https://easy.example/submit", official_url: "https://easy.example" }],
+    destinations: [{ id: id(20), name: "Easy dir", category: "listing_directory", verify_status: "verified", difficulty: "easy", submit_url: "https://easy.example/submit", official_url: "https://easy.example", segments: ["saas"], geographies: ["global"] }],
     plan_limits: LIMITS.map((l) => ({ ...l })), usage_counters: [], llm_usage_day: [], llm_caps: [{ key: "daily", value: 3000 }], kill_switches: [],
     matches: [], outreach: [], submissions: [], approvals: [], subject_events: [],
   };
@@ -124,13 +141,15 @@ const NOW = new Date("2026-12-02T06:00:00Z");
 (async () => {
   // match-plan: idempotent; journalists stay proposed on Starter
   { const { db } = world("starter");
-    const a = await runMatchPlan(db, SID); const b = await runMatchPlan(db, SID);
-    assert.equal(a.created, 9); assert.equal(b.created, 0, "second plan adds nothing (dedupe by subject x place)");
+    const a0 = await runMatchPlan(db, SID);
+    assert.equal(a0.created, 8, "no judge: the shared place is not queued"); assert.equal((a0 as any).deferred, 1, "...it waits for a judged run");
+    const a = await runMatchPlan(db, SID, { llm: judge() }); const b = await runMatchPlan(db, SID, { llm: judge() });
+    assert.equal(a.created, 1); assert.equal(b.created, 0, "second plan adds nothing (dedupe by subject x place)");
+    assert.equal(db.T.matches.find((m: Row) => m.destination_id === id(20)).reason, "Takes SaaS listings from anywhere.", "the judge's reason, for this subject");
     assert.equal(db.T.matches.find((m: Row) => m.opportunity_id === id(1)).state, "proposed", "Starter journalist match waits as proposed");
     // dispatch: Starter cap 3 a day, easy listing first and to the Submission Desk, no journalist
     const d1: any = await runDispatch(db, (await world("starter")).send, ENV, SID, NOW);
-    assert.equal(d1.started.length, 3, "Starter: 3 a day"); assert.equal(d1.started[0].route, "submission", "easy verified listing first, to the Submission Desk");
-    assert.equal(db.T.submissions[0].mode, "dry_run"); assert.equal(db.T.submissions[0].match_id, d1.started[0].match_id);
+    assert.equal(d1.started.length, 3, "Starter: 3 a day"); assert.ok(d1.started.every((x: any) => x.route === "pitch"), "own scan finds first (team podcasts), before the shared listing");
     assert.ok(!db.T.outreach.some((o: Row) => o.place_type === "journalist_email"), "no journalist draft on Starter");
     assert.ok(db.T.outreach.every((o: Row) => o.operation_key.startsWith("match:") && o.match_id), "draft rows carry match id");
     const d2: any = await runDispatch(db, async () => null, ENV, SID, NOW);
@@ -145,18 +164,33 @@ const NOW = new Date("2026-12-02T06:00:00Z");
   }
   // default (no AUTODRAFT_SUBMISSION_ROUTE): listings are drafted by the Pitch Desk so Review shows them; a community place
   // is a community post (Starter)
-  { const { db } = world("starter"); bigBrief.firm.places.team.push({ id: id(9), name: "Forum", url: "https://forum.example", category: "community" });
-    await runMatchPlan(db, SID);
+  { const { db } = world("starter"); (db.T.briefs[0].content as any) = { ...bigBrief, firm: { ...bigBrief.firm, places: { team: [], bank: bigBrief.firm.places.bank } } };
+    await runMatchPlan(db, SID, { llm: judge() });
     const d: any = await runDispatch(db, async () => null, { ...ENV, AUTODRAFT_SUBMISSION_ROUTE: undefined }, SID, NOW);
-    assert.equal(d.started[0].route, "pitch"); assert.equal(db.T.outreach[0].place_type, "directory_listing"); assert.equal(db.T.submissions.length, 0);
-    bigBrief.firm.places.team.pop(); }
+    assert.equal(d.started[0].route, "pitch"); assert.equal(db.T.outreach[0].place_type, "directory_listing"); assert.equal(db.T.submissions.length, 0); }
+  // a verified form listing goes to the Submission Desk in dry run when the route is on
+  { const { db } = world("starter"); (db.T.briefs[0].content as any) = { ...bigBrief, firm: { ...bigBrief.firm, places: { team: [], bank: bigBrief.firm.places.bank } } };
+    await runMatchPlan(db, SID, { llm: judge() }); const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
+    assert.equal(d.started[0].route, "submission"); assert.equal(db.T.submissions[0].mode, "dry_run"); assert.equal(db.T.submissions[0].match_id, d.started[0].match_id); }
+  // the judge rules a shared place out for this subject: kept as a skipped match with its reason, never queued or drafted
+  { const { db } = world("starter"); (db.T.briefs[0].content as any) = { ...bigBrief, firm: { ...bigBrief.firm, places: { team: [], bank: bigBrief.firm.places.bank } } };
+    await runMatchPlan(db, SID, { llm: judge(["Easy dir"]) }); const m = db.T.matches.find((x: Row) => x.destination_id === id(20));
+    assert.equal(m.state, "skipped"); assert.equal(m.blocked_reason, "not_a_fit"); assert.match(m.reason, /^Left out: It lists AI tools only/);
+    assert.equal(((await runDispatch(db, async () => null, ENV, SID, NOW)) as any).skipped, "nothing_queued"); }
+  // a shared place queued before the gate (Kate's) is checked again at dispatch and skipped, not drafted
+  { const { db } = world("starter"); db.T.briefs[0].content = { ...bigBrief, firm: { ...bigBrief.firm, places: { team: [], bank: [] }, profile: { entity_kind: "person", segments: ["professional_expert", "fintech"], topics: ["event support"], regions: ["Ghana"], one_line: "Usher in Accra." } } } as any;
+    db.T.destinations.push({ id: id(21), name: "Alchemy Dapp Store", official_url: "https://www.alchemy.com/dapps/submit", category: "listing_directory", verify_status: "verified", segments: ["startup_founder", "professional_expert", "fintech"], geographies: ["global"] });
+    db.T.matches.push({ id: id(60), subject_id: SID, destination_id: id(21), opportunity_id: null, route_kind: "listing", difficulty: null, rank: 1, state: "queued" });
+    const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
+    assert.equal(d.started.length, 0); assert.ok(d.skipped.some((x: any) => x.id === id(60) && x.why === "not_a_fit"));
+    assert.equal(db.T.matches.find((x: Row) => x.id === id(60)).state, "skipped"); assert.equal(db.T.outreach.length, 0, "nothing drafted"); }
   { const { db } = world("starter"); (db.T.briefs[0].content as any) = { strategy: {}, firm: { places: { team: [{ id: id(9), name: "Forum", url: "https://forum.example", category: "community" }], bank: [] } } };
     await runMatchPlan(db, SID); const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
     // 2026-12-05 (Sam, vision fix 3): only real journalist emails are Pro only; a community post stays on Starter.
     assert.equal(d.started.length, 1, "community post: drafted on Starter"); assert.ok(!d.skipped.some((x: any) => x.why === "journalist_pro_only"));
     assert.equal(db.T.outreach[0].place_type, "podcast_guest", "email-shaped format, not journalist_email"); assert.equal(db.T.outreach[0].place.item_type, "community_post"); }
   // Pro: 5 a day, journalists allowed (last)
-  { const { db, send } = world("pro"); await runMatchPlan(db, SID);
+  { const { db, send } = world("pro"); await runMatchPlan(db, SID, { llm: judge() });
     const d: any = await runDispatch(db, send, ENV, SID, NOW);
     assert.equal(d.started.length, 5, "Pro: 5 a day");
     assert.equal(db.T.matches.find((m: Row) => m.opportunity_id === id(1)).state, "queued", "Pro journalist match is queued");

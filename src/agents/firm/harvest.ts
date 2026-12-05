@@ -1,4 +1,5 @@
 import type { Db } from "../../lib/db";
+import { inferredScope } from "../../lib/place-fit";
 
 /**
  * Place Bank harvest on Exa Websets: Exa does the search, criteria checks and enrichment (proven tool);
@@ -101,7 +102,9 @@ export async function ingestWebset(db: Db, exa: ExaRest, cell: { id: string; seg
       name: cut(title || dom, 200), official_url: url, domain: dom, channel_type: cell.category, category: cell.category,
       // Off-segment sites still enter the bank, untagged, so topic matching can surface them where they fit.
       segments: fits ? [cell.segment] : [], audience_topics: topics,
-      geographies: region && !/global|worldwide|international|online/i.test(region) ? [cut(region, 60)] : ["global"],
+      // Scope with evidence (2026-12-05): a region named = regional; "worldwide" stated by the enrichment = global; nothing = its own
+      // name/address, else unknown (never global by default).
+      geographies: region && !/global|worldwide|international|online|anywhere/i.test(region) ? [cut(region, 60)] : region ? ["global"] : inferredScope(title || dom, url),
       submission_kind: submissionKind(cell.category, en.cost ?? ""), how_to: en.how ? cut(en.how, 600) : null, access_notes: en.how ? cut(en.how, 600) : null,
       cost_note: en.cost ? cut(en.cost, 200) : null, fit_notes: cut(desc, 400) || null, evidence_url: pageUrl ?? null,
       evidence_passage: cut((it.evaluations ?? []).map((e: any) => e.reasoning).filter(Boolean).join(" "), 800) || null,

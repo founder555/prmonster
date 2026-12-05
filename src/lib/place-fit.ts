@@ -212,7 +212,18 @@ export function placeFit(p: FitPlace, prof: FitProfile): Fit {
  * Scope an agent declares when it adds a place (add_to_bank). Global needs evidence: a quote from the place's own page saying
  * it takes entries from anywhere, with no country rule. Regions given = regional. Otherwise unknown. Pure.
  */
-export function declaredScope(a: { scope?: unknown; regions?: unknown; scope_evidence?: unknown }, pageText?: string | null): { geographies: string[]; note: string } {
+export function declaredScope(a: { scope?: unknown; regions?: unknown; scope_evidence?: unknown; name?: unknown; url?: unknown }, pageText?: string | null): { geographies: string[]; note: string } {
+  const r = declared(a, pageText);
+  if (r.geographies[0] !== "unknown") return r;
+  // Not declared: its own name or address may still say where it is ("Ghana CX Awards", ".gov.gh").
+  const loc = localityOf({ name: a.name ? String(a.name) : null, official_url: a.url ? String(a.url) : null });
+  return loc.codes.length ? { geographies: loc.codes, note: `regional: ${loc.why}` } : r;
+}
+/** Scope for a place a scout proposed for its own subject (propose_place): it declared none, so its name/address or unknown. */
+export function inferredScope(name: string | null | undefined, url: string | null | undefined): string[] {
+  const loc = localityOf({ name: name ?? null, official_url: url ?? null }); return loc.codes.length ? loc.codes : ["unknown"];
+}
+function declared(a: { scope?: unknown; regions?: unknown; scope_evidence?: unknown }, pageText?: string | null): { geographies: string[]; note: string } {
   const regs = (Array.isArray(a.regions) ? a.regions : []).map(String).map((r) => r.trim()).filter((r) => r && !isGlobalWord(r) && !isUnknownWord(r)).slice(0, 6);
   const ev = String(a.scope_evidence ?? "").trim(); const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
   if (regs.length && a.scope !== "global") return { geographies: regs, note: `regional: ${regs.join(", ")}` };
@@ -225,4 +236,15 @@ export function declaredScope(a: { scope?: unknown; regions?: unknown; scope_evi
     return { geographies: regs.length ? regs : ["unknown"], note: "unknown: global needs a quote from its own page that it takes entries from anywhere" };
   }
   return { geographies: ["unknown"], note: "unknown: no region given" };
+}
+
+/**
+ * Why a rendered draft cannot go to the customer: no sourced claim at all, or more [placeholder] gaps than sourced claims
+ * (at least 2). null = fillable. Pure. A gap or two in a draft full of facts is still a draft (the Interviewer asks for them).
+ */
+export function cannotFill(x: { claims: unknown[]; placeholders: unknown[] }): string | null {
+  const c = x.claims?.length ?? 0; const g = x.placeholders?.length ?? 0;
+  if (c === 0) return g ? `${g} gaps and no fact from your sources` : "no fact from your sources";
+  if (g >= 2 && g > c) return `${g} gaps against ${c} facts`;
+  return null;
 }
