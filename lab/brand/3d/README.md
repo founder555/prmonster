@@ -50,11 +50,11 @@ the look-up render's position, then home, while the sclera shading and catch-lig
 at 3.25 s (close 120 ms, hold 35 ms, open 150 ms) with lids made from the blink render's lid fur,
 colour-matched toward the body fur, sliding in under the socket rim. No fur warping beyond the breath scale.
 QA frames: `raw/loading-v2-frames/` (t0s to t3s, blink-closed, blink-mid, sheet, zoom).
-Rebuild (Python + OpenCV + ffmpeg, intermediates in /tmp/loop2d):
+Rebuild from `lab/brand/3d/` (Python + OpenCV + ffmpeg, intermediates in /tmp/loop2d):
 
     python3 tools/loop2d/prep.py
     python3 tools/loop2d/render.py 0 60 & python3 tools/loop2d/render.py 60 120 & wait
-    cd lab/brand/3d && sh tools/loop2d/encode.sh
+    sh tools/loop2d/encode.sh
 
 Known flaws: the closed lid still reads a little like a fuzzy ball set in the socket (inherited from
 the blink render); the two motion-blurred blink frames are soft; the iris rim keeps the render's light
