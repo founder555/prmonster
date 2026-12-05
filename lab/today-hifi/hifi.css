@@ -67,7 +67,6 @@ img{display:block}
 /* status line on Today */
 .stat{margin:16px 16px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px;padding:0 16px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--line2)}
 .stat .on{display:flex;align-items:center;gap:8px;font:500 15px/20px "Geist";white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
 .stat .nx{font:400 14px/20px "Geist";color:var(--ink2);white-space:nowrap}
 .stat .nx b{font-weight:500;color:var(--ink)}
 .hint{margin:8px 32px 0;font:var(--t-foot);color:var(--ink3);display:flex;align-items:center;gap:4px}

@@ -65,7 +65,7 @@ SPIN = '<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">' + ''.join(
 today = nav('Today') + f'''<main class="scroll" id="scroll">
 <div class="ptr" id="ptr">{SPIN}</div>
 <div class="lt"><h1 id="lt">Today</h1><p class="sub">Saturday 5 December</p></div>
-<div class="stat"><span class="on"><i class="dot"></i>Your team is on</span><span class="nx">Next run <b>tomorrow 06:00</b></span></div>
+<div class="stat"><span class="on">Your team is on</span><span class="nx">Next run <b>tomorrow 06:00</b></span></div>
 <p class="hint">{ic("regular-arrow-down")}Pull down to refresh. Updated 06:20.</p>
 
 <div class="sh"><span>Top story{IL}</span></div>

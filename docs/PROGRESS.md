@@ -220,3 +220,4 @@ Dates: hand-written entries are EET (UTC+02:00); entries generated from git use 
 - `0b33b9d` S1 foundation: Supabase schema+RLS+ledger+purge, role/desk framework, Inngest free-scan pipeline, StaRouter/Exa clients, scan API
 - `c27d787` P0: first live deploy to Cloudflare Workers (prmonster.samueladu1970.workers.dev)
 - `ee14a7e` P0: Cloudflare Workers skeleton (Hono + static assets), plan docs
+- 2026-12-05: lab/today-hifi: removed green status dot from Today (Samuel didn't like it).
