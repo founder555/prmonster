@@ -1,0 +1,187 @@
+/* PRmonster native Today (plan 39 A3, 2026-12-05). The approved hi-fi (lab/today-hifi, 464a933, 9dc2b1a, 484fdde) built for real.
+   Light only. One 4pt grid. Flat: hairlines and one surface tone, no static shadows (the primary button may lift on hover).
+   Type: the system font stack (HANDOFF rule 13 and plan 39 section 3a; no webfont), weights 400 to 700, never thin or light.
+   Red only on what the customer acts on. */
+:root{
+  --f:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --red:#E8201B; --red-press:#C81A16;
+  --ink:#0B0B0C; --ink2:#55555C; --ink3:#6B6B73; --ink4:#B4B4BA;
+  --bg:#F6F6F7; --surface:#FFFFFF; --tone:#F3F3F4; --line:#E3E3E6; --line2:#D6D6DA;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --tabh:calc(52px + var(--sab));
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg);scrollbar-width:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
+body{font:400 16px/24px var(--f);color:var(--ink);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;min-height:100vh;min-height:100dvh;touch-action:manipulation;text-rendering:optimizeLegibility}
+.nav,.tabs,.stat,.sh,.hint,.sf,.btn,.row .t{-webkit-user-select:none;user-select:none}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+img{display:block}
+.ic{display:block;flex:none;width:20px;height:20px}
+.ic svg{display:block;width:100%;height:100%}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px;border-radius:8px}
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* nav bar: wordmark left, workspace right; the title joins it once the large title scrolls under */
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;padding:var(--sat) 8px 0 16px;height:calc(var(--sat) + 44px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--bg);transition:background .2s,box-shadow .2s}
+.nav.collapsed{background:rgba(246,246,247,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:inset 0 -.5px 0 var(--line2)}
+.nav .wm{justify-self:start;display:flex;align-items:center;height:44px}
+.nav .wm img{height:16px;width:auto}
+.nav .it{font:600 16px/20px var(--f);opacity:0;transition:opacity .2s;white-space:nowrap}
+.nav.collapsed .it{opacity:1}
+.nav .r{justify-self:end;display:flex;min-width:0}
+.nav .who{display:flex;align-items:center;gap:8px;height:44px;padding:0 8px;font:500 15px/20px var(--f);white-space:nowrap}
+.nav .who img{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 .5px var(--line2)}
+/* the shared workspace switcher (lib/workspace-html.ts), in this kit's type */
+.nav .ws-b{font:500 15px/20px var(--f);gap:8px;max-width:52vw}
+.nav .ws-b b{font-weight:500}
+.nav .ws .fv{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 .5px var(--line2)}
+.nav .ws-c{width:12px;height:12px;stroke:var(--ink3);stroke-width:2}
+.ws-m{font-family:var(--f)}
+
+/* scroll area and large title */
+.scroll{padding-top:calc(var(--sat) + 44px);padding-bottom:calc(var(--tabh) + 32px);max-width:600px;margin:0 auto}
+.lt{padding:0 16px}
+.lt h1{font:700 28px/36px var(--f);letter-spacing:-.5px}
+.lt .sub{font:400 15px/20px var(--f);color:var(--ink2);margin-top:4px}
+.ro{margin:12px 16px 0;font:400 13px/20px var(--f);color:var(--ink2)}
+.ro a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:3px}
+
+/* pull to refresh */
+.ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;transition:height .25s;color:var(--ink3)}
+.ptr.on{height:48px}
+.spinner{width:20px;height:20px;animation:sp 1s steps(8) infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* status on Today: the real mascot, alive (layers cut from lab/brand/icon/prmonster-monster-512.png by lab/today-hifi/monster.py) */
+.stat{margin:16px 16px 0;display:flex;align-items:center;gap:12px;min-height:76px;padding:12px 16px 12px 12px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--line2)}
+.stat .tx{display:flex;flex-direction:column;min-width:0}
+.stat .on{font:500 16px/20px var(--f);white-space:nowrap}
+.stat .nx{font:400 14px/20px var(--f);color:var(--ink2)}
+.stat .nx b{font-weight:500;color:var(--ink)}
+.stat .rf{margin-left:auto;width:44px;height:44px;display:none;place-items:center;color:var(--ink2);border-radius:10px}
+.stat .rf .ic{width:18px;height:18px}
+.mon{--m:52px;position:relative;flex:none;width:var(--m);height:var(--m);transform-origin:50% 92%;animation:mon-bob 3s ease-in-out infinite}
+.mon img{position:absolute;display:block;max-width:none}
+.mon .body{inset:0;width:100%;height:100%}
+.mon .eye{position:absolute;left:33.594%;top:30.664%;width:32.8125%;height:32.8125%;clip-path:circle(48.8% at 50% 50%);overflow:hidden}
+.mon .sclera{inset:0;width:100%;height:100%}
+.mon .iris{left:42.857%;top:25%;width:47.619%;height:47.619%;animation:mon-look 6s infinite}
+.mon .lid{position:absolute;left:0;top:-30%;width:100%;height:130%;background:url(/a/today-monster-lid.png) 0 0/100% 100%;border-bottom:1px solid #8E1512;border-radius:0 0 50% 50%/0 0 24% 24%;transform:translateY(-80%);animation:mon-blink 6s infinite}
+.stat.off .mon,.stat.off .mon .iris,.stat.off .mon .lid{animation:none}
+@keyframes mon-bob{0%,100%{transform:translateY(0) scale(1,1) rotate(0)}50%{transform:translateY(-2px) scale(.985,1.025) rotate(-1.5deg)}}
+@keyframes mon-blink{0%,27%,31%,75%,78.6%,80.6%,84.2%,100%{transform:translateY(-80%);animation-timing-function:cubic-bezier(.4,0,1,1)}
+  28.2%,29.2%,76.2%,77%,81.8%,82.6%{transform:translateY(8%);animation-timing-function:cubic-bezier(0,0,.2,1)}}
+@keyframes mon-look{0%,8%,100%{transform:translate(0,0)}10%,36%{transform:translate(8%,4%)}38%,52%{transform:translate(-32%,-6%)}54%,66%{transform:translate(-14%,8%)}68%,96%{transform:translate(0,0)}}
+.hint{margin:8px 32px 0;font:400 13px/20px var(--f);color:var(--ink3);display:flex;align-items:center;gap:4px}
+.hint .ic{width:14px;height:14px}
+
+/* section headers, footnotes */
+.sh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:24px 32px 8px;min-height:20px;font:600 13px/16px var(--f);color:var(--ink2)}
+.sh .meta{font:400 13px/16px var(--f);color:var(--ink3)}
+.sf{margin:8px 32px 0;font:400 13px/20px var(--f);color:var(--ink3);text-wrap:pretty}
+
+/* grouped list: white surface, hairline edge, no shadow */
+.grp{margin:0 16px;background:var(--surface);border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 .5px var(--line2);position:relative}
+.grp>*{position:relative}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px;background:var(--surface)}
+a.row:active{background:var(--tone)}
+.row.one{min-height:52px}
+.grp>*+*::before{content:"";position:absolute;top:0;right:0;left:var(--inset,68px);border-top:.5px solid var(--line2);z-index:2}
+.tx{flex:1;min-width:0}
+.tx .t{display:block;font:500 16px/20px var(--f);letter-spacing:-.15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx .t.b{font-weight:600}
+.tx .d{display:block;font:400 14px/20px var(--f);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.tx .d+.d{margin-top:0}
+.tx .wr{white-space:normal;text-wrap:pretty}
+.dt{flex:none;font:400 14px/20px var(--f);color:var(--ink2);text-align:right;white-space:nowrap}
+.dt.act{color:var(--red);font-weight:600}
+.chev{width:14px;height:14px;color:var(--ink4);flex:none;margin-right:-4px}
+.tm{min-width:44px;flex:none;font:500 14px/20px var(--f);color:var(--ink2);align-self:flex-start}
+.lnk .t{font-weight:500}
+
+/* logo tiles: the place's own icon from its own site, never a letter */
+.logo{width:40px;height:40px;border-radius:10px;flex:none;position:relative;overflow:hidden;background:#fff;display:grid;place-items:center}
+.logo::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.logo img{width:28px;height:28px;object-fit:contain}
+
+/* swipe actions */
+.sw{overflow:hidden}
+.sw .row{transition:transform .25s cubic-bezier(.2,.8,.2,1);position:relative;z-index:1}
+.act-l,.act-r{position:absolute;top:0;bottom:0;display:flex;align-items:center;color:#fff;padding:0 16px;z-index:0}
+.act-l{left:0;right:50%;background:var(--red)}
+.act-r{right:0;left:50%;background:var(--ink3);justify-content:flex-end}
+.act-l span,.act-r span{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 13px/16px var(--f);width:56px}
+.act-l .ic,.act-r .ic{width:20px;height:20px}
+
+/* the first item, open inline */
+.open{padding:16px}
+.open .hd{display:flex;gap:12px;align-items:center}
+.fld{margin-top:12px}
+.lbl{font:600 13px/16px var(--f);color:var(--ink2)}
+.fld .v{font:400 16px/24px var(--f);margin-top:4px;text-wrap:balance;overflow-wrap:anywhere}
+.gap{margin-top:12px;padding-top:12px;border-top:.5px solid var(--line2)}
+.gap .lbl{color:var(--red);display:flex;align-items:center;gap:4px}
+.gap .lbl .ic{width:16px;height:16px}
+.gap .q{font:400 16px/24px var(--f);margin-top:4px;text-wrap:pretty}
+.inp{display:block;width:100%;margin-top:8px;min-height:44px;border-radius:10px;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--line2);padding:10px 12px;font:400 16px/24px var(--f);color:var(--ink);resize:none;-webkit-appearance:none;appearance:none}
+.inp::placeholder{color:var(--ink3)}
+.inp:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+.btn{height:44px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 16px/20px var(--f);letter-spacing:-.1px;padding:0 16px;white-space:nowrap;transition:transform .15s,background .15s}
+.btn.p{background:var(--red);color:#fff}
+.btn.p:active{background:var(--red-press)}
+.btn.s{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
+.msg{margin-top:8px;font:400 13px/20px var(--f);color:var(--ink2)}
+.msg:empty{display:none}
+
+/* tab bar */
+.tabs{position:fixed;inset:auto 0 0 0;z-index:50;display:flex;padding:0 4px var(--sab);background:rgba(255,255,255,.97);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:inset 0 .5px 0 var(--line2)}
+.tabs a,.tabs button{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:500 11px/12px var(--f);color:var(--ink3);white-space:nowrap;padding-top:4px}
+.tabs .ic{width:24px;height:24px}
+.tabs .on{color:var(--ink);font-weight:600}
+
+/* bottom sheets (skip reasons, More) */
+.dim{position:fixed;inset:0;z-index:70;background:rgba(10,10,12,.32);opacity:0;pointer-events:none;transition:opacity .3s}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:75;background:var(--surface);border-radius:16px 16px 0 0;transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.85,.25,1),visibility 0s .38s;padding:0 16px calc(16px + var(--sab));max-height:calc(100dvh - var(--sat) - 12px);overflow-y:auto;visibility:hidden}
+body.sheet-on .dim{opacity:1;pointer-events:auto}
+.sheet.on{transform:none;visibility:visible;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:8px auto 0}
+.shd{display:flex;align-items:center;gap:12px;padding:12px 0 8px}
+.shd .h{font:600 20px/28px var(--f);letter-spacing:-.3px;flex:1;min-width:0}
+.x{width:44px;height:44px;display:grid;place-items:center;margin-right:-8px;flex:none}
+.x i{width:32px;height:32px;border-radius:50%;background:var(--tone);display:grid;place-items:center;color:var(--ink2)}
+.x .ic{width:14px;height:14px}
+.sheet .k{font:400 14px/20px var(--f);color:var(--ink2);margin-bottom:12px}
+.sheet .grp{margin:0}
+.sheet .row{width:100%;text-align:left}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 24px);transform:translate(-50%,20px);opacity:0;z-index:90;background:var(--ink);color:#fff;font:500 15px/20px var(--f);padding:12px 16px;border-radius:12px;transition:.25s;pointer-events:none;max-width:calc(100vw - 32px);text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* With a mouse: no swipe or pull hints; a refresh button in the status row instead. From 1024px the same kit sits in a
+   centred column beside a left rail (a fallback; the desktop redesign in lab/today-hifi/desktop.html has no verdict yet). */
+@media (hover:hover) and (pointer:fine){
+  .hint,.sf .swipe{display:none}
+  .stat .rf{display:grid}.stat .rf:hover{background:var(--tone)}
+  .btn.p:hover{transform:translateY(-1px)}
+  a.row:hover{background:#FAFAFB}
+}
+@media (min-width:1024px){
+  :root{--tabh:0px}
+  .tabs{inset:0 auto 0 0;width:232px;flex-direction:column;padding:calc(var(--sat) + 72px) 12px 24px;gap:2px;background:var(--bg);box-shadow:inset -.5px 0 0 var(--line2);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .tabs a,.tabs button{flex:none;height:44px;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:10px;font:500 15px/20px var(--f);color:var(--ink2)}
+  .tabs .ic{width:20px;height:20px}
+  .tabs a:hover,.tabs button:hover{background:var(--tone)}
+  .tabs .on{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 .5px var(--line2)}
+  .nav{left:232px;padding-left:24px;padding-right:16px}
+  .nav .wm{position:fixed;left:24px;top:var(--sat)}
+  .scroll{margin-left:calc(232px + max(0px, (100vw - 232px - 600px) / 2));padding-bottom:48px}
+  .sheet{left:50%;right:auto;bottom:auto;top:50%;width:440px;border-radius:16px;transform:translate(-50%,-46%);opacity:0;transition:opacity .2s,transform .2s,visibility 0s .2s;padding-bottom:16px}
+  .sheet.on{transform:translate(-50%,-50%);opacity:1;transition:opacity .2s,transform .2s}
+  .grab{display:none}
+  .toast{bottom:32px}
+}

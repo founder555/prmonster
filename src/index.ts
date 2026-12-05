@@ -10,6 +10,7 @@ import { appUi } from "./routes/appui";
 import { v3Page, v3BriefPage } from "./pages/v3.gen";
 import { homepage, assets } from "./pages/home.gen";
 import { emailAssets } from "./pages/email-assets.gen";
+import { todayAssets } from "./pages/today.gen";
 import { accountPage, callbackPage, paidPage, uiCss, uiJs, scanJs } from "./pages/ui.gen";
 
 import { submissions } from "./routes/submissions";
@@ -59,7 +60,7 @@ app.get("/a/ui.js", textAsset(uiJs, "text/javascript; charset=utf-8"));
 app.get("/a/scan.js", textAsset(scanJs, "text/javascript; charset=utf-8"));
 const bin = new Map<string, Uint8Array>();
 app.get("/a/:name", (c) => {
-  const n = c.req.param("name"); const a = assets[n] ?? emailAssets[n]; if (!a) return c.notFound();
+  const n = c.req.param("name"); const a = assets[n] ?? emailAssets[n] ?? todayAssets[n]; if (!a) return c.notFound();
   let b = bin.get(n); if (!b) { b = Uint8Array.from(atob(a[1]), (ch) => ch.charCodeAt(0)); bin.set(n, b); }
   return new Response(b, { headers: { "content-type": a[0], "cache-control": "public, max-age=86400" } });
 });

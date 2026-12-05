@@ -7,6 +7,8 @@
 import assert from "node:assert/strict";
 import { buildToday, loadToday, pickSubject } from "../src/lib/today-view.ts";
 import { todayMain } from "../src/lib/today-html.ts";
+import { nativeModel, nextRun, splitLine, todayNativePage } from "../src/lib/today-native.ts";
+import { decideApproval } from "../src/lib/approvals.ts";
 import { reviewData } from "../src/lib/review-view.ts";
 import { makeAppUi } from "../src/routes/appui.ts";
 import { makeAppRoutes } from "../src/routes/app.ts";
@@ -136,8 +138,14 @@ let r = await ui.request("/today", {}, env); assert.equal(r.status, 302); assert
 user = { id: X }; r = await ui.request("/today", {}, env); assert.equal(r.status, 302); assert.equal(r.headers.get("location"), "/app/brief", "no paid subject: the newest brief");
 user = { id: U }; r = await ui.request("/", {}, env); assert.equal(r.headers.get("location"), "/app/today");
 r = await ui.request(`/today?s=${SUBJ2}`, {}, env); assert.equal(r.status, 200); const page = await r.text();
-assert.ok(page.includes("Aloya&nbsp;CY") && !page.includes("Someone Else"));
+assert.ok(page.includes("Aloya CY") && !page.includes("Someone Else"));
 assert.ok(!page.includes("__APP_") && page.includes("Intl.DateTimeFormat"));
+// 2026-12-05 (plan 39 A3): the native Today: status with the mascot, Ready for you, the first item inline, tabs, system font
+for (const k of ['class="stat"', "/a/today-monster-body.png", "Your team is on", "Ready for you", 'class="open"', "data-approve", 'class="tabs"', `data-subject="${SUBJ}"`, "Swipe left to skip."])
+  assert.ok(page.includes(k), `native Today: ${k}`);
+assert.ok(!/Geist|"Inter"/.test(page), "system font, not Geist or Inter (HANDOFF rule 13)");
+assert.ok(!page.includes("prefers-color-scheme") && !page.includes("invert("), "light only");
+assert.ok(!page.includes('href="/app/results"'), "no Results tab while PROOF_ENABLED is off");
 assert.equal(r.headers.get("cache-control"), "no-store");
 { const rv = await ui.request("/review", {}, env); assert.equal(rv.status, 200); const h = await rv.text(); assert.ok(!h.includes("__APP_"), "review: every slot filled");
   assert.ok(h.includes("Listing \u00b7 AgentHub") || h.includes("Listing \\u00b7 AgentHub"), "review data carries labels"); }
@@ -182,4 +190,64 @@ assert.equal(r.status, 200); assert.equal(T.approvals.find((a) => a.id === id(10
     mk(4, "podcast_guest", "contributed_article", "Trade Weekly"), mk(5, "program_application", "grant_program", "EIT")], { name: "X", site: "x.com" });
   assert.deepEqual(d.items.map((i: any) => i.label), ["Listing \u00b7 Dir", "Application \u00b7 EIT", "Podcast \u00b7 Show", "Article \u00b7 Trade Weekly", "Journalist email \u00b7 Daily"]);
   assert.deepEqual(d.items.map((i: any) => i.type), ["Directory listing", "Application", "Podcast guest request", "Article proposal", "Journalist email"]); }
+
+// ---------- native Today: model and markup (plan 39 A3)
+{ const now = new Date("2026-12-05T18:30:00Z"); // 20:30 in Nicosia
+  assert.equal(nextRun(now, "starter").toISOString(), "2026-12-06T04:00:00.000Z", "Starter: tomorrow 06:00 Nicosia");
+  assert.equal(nextRun(new Date("2026-12-06T10:00:00Z"), "pro").toISOString(), "2026-12-06T12:00:00.000Z", "Pro: the 14:00 afternoon run");
+  assert.deepEqual(splitLine("Brief version 6. Score 35."), ["Brief version 6.", "Score 35."]);
+  const vv = buildToday(rows);
+  const m = nativeModel(vv, { now, tier: "starter", readOnly: false });
+  assert.equal(m.status.title, "Your team is on"); assert.ok(m.status.line.includes("tomorrow 06:00"));
+  assert.equal(m.top?.title, "You approved Cyprus Tech Ecosystem Map", "top story: what you approved, while nothing is live");
+  assert.equal(m.sinceTitle, "Latest from your team", "nothing in the last day");
+  assert.ok(m.coming.some((x) => x.t === "ToolDEX") && m.coming.some((x) => x.t === "2 questions open" && x.act), "coming up: plan places and questions");
+  assert.ok(!m.coming.some((x) => /No independent press/.test(x.t)), "what holds the brief back is not 'coming up'");
+  const live = nativeModel({ ...vv, live: [{ place: "Startup Map", url: "https://map.example/aloya", at: "2026-12-05T10:00:00Z" }] }, { now, tier: "pro", readOnly: false });
+  assert.equal(live.top?.title, "You are live on Startup Map"); assert.equal(live.top?.href, "https://map.example/aloya");
+  assert.equal(nativeModel({ ...vv, stopped: true }, { now, tier: "starter", readOnly: false }).status.title, "Your team is paused");
+  assert.equal(nativeModel(vv, { now, tier: "free", readOnly: true }).status.line, "This workspace is view only.");
+  const H2 = todayNativePage(vv, { now, tier: "starter", readOnly: false, proof: true });
+  assert.ok(H2.includes('href="/app/results"'), "Results tab once PROOF_ENABLED is on");
+  const copy = H2.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<script>[\s\S]*?<\/script>/g, "");
+  assert.ok(!/[\u2013\u2014]/.test(copy), "no dashes in Today copy");
+  assert.ok(!/illustrative/i.test(copy), "nothing illustrative ships");
+  assert.ok(!todayNativePage(buildToday({ ...rows, subject: { ...rows.subject, display_name: "<img src=x onerror=alert(1)>" } }), { now, tier: "starter", readOnly: false }).includes("<img src=x"), "escaped");
+  // the first ready item opens inline with its hash; one line to write becomes a field
+  const one = buildToday({ ...rows, approvals: rows.approvals.filter((a: any) => a.state !== "pending"), outreach: [{ ...rows.outreach[0], id: id(7), body_hash: "h7", origin: "pitch_desk",
+    draft: { parts: [{ key: "tagline", text: "Every bus in one app" }, { key: "category", text: "[Which category fits Aloya?]" }], placeholders: ["[Which category fits Aloya?]"] } }] });
+  const r0 = one.needs.rows[0];
+  assert.deepEqual([r0.field, r0.gap?.q, r0.gap?.key, r0.hash, r0.card], [{ label: "Tagline", text: "Every bus in one app" }, "Which category fits Aloya?", "category", "h7", null]);
+  const H3 = todayNativePage(one, { now, tier: "starter", readOnly: false });
+  assert.ok(H3.includes("Only you can write this") && H3.includes("Add it and approve") && H3.includes(`data-ref="${id(7)}"`) && H3.includes('data-key="category"'));
+  // a card carries its id and the hash it binds to
+  const withCard = buildToday(rows).needs.rows.find((x) => x.place === "AgentHub")!;
+  assert.deepEqual(withCard.card, { id: id(102), hash: "h4" });
+  // empty: nothing waits, no primary button
+  const H4 = todayNativePage(buildToday({ ...rows, approvals: [], outreach: [], questions: [], events: [] }), { now, tier: "starter", readOnly: false });
+  assert.ok(H4.includes("Nothing needs your yes right now") && !H4.includes("btn p"), "empty state");
+}
+
+// ---------- 2026-12-05: a skipped item stays gone (approvals.ts closed the card but not the draft; today-view showed it again)
+{ const OUT = id(11), SUB = id(12);
+  T.outreach.push({ ...o(11, "Startup Stash", "https://startupstash.com/add", "directory_listing", 0), body_hash: "h11" });
+  T.submissions = [{ id: SUB, subject_id: SUBJ, state: "awaiting_approval" }];
+  T.approvals.push({ id: id(111), subject_id: SUBJ, kind: "outreach", ref_id: OUT, state: "pending", title: "Startup Stash", route_rank: 14, requested_at: "2026-12-05T06:00:00Z", payload_hash: "h11" },
+    { id: id(112), subject_id: SUBJ, kind: "submission", ref_id: SUB, state: "pending", title: "Product Hunt", route_rank: 20, requested_at: "2026-12-05T06:00:00Z", payload_hash: "s12" });
+  assert.ok(buildToday((await loadToday(db, SUBJ, U))!).needs.rows.some((r) => r.place === "Startup Stash"), "waiting before the skip");
+  r = await app.request(`/approvals/${id(111)}/decide`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "rejected", shown_hash: "h11", reason: "Not a fit" }) }, env);
+  assert.equal(r.status, 200);
+  const ox = T.outreach.find((x) => x.id === OUT)!;
+  assert.equal(ox.state, "cancelled", "the draft is withdrawn with its card"); assert.equal(ox.reject_reason, "Not a fit");
+  assert.ok(!buildToday((await loadToday(db, SUBJ, U))!).needs.rows.some((r) => r.place === "Startup Stash"), "a skipped item does not come back on Today");
+  // a submission card skipped: the submission is cancelled too
+  const res = await decideApproval(db, (async () => null) as any, { approvalId: id(112), userId: U, decision: "rejected", shownHash: "s12", via: "app" });
+  assert.ok(res.ok); assert.equal(T.submissions[0].state, "cancelled");
+  // older rows: a draft whose card was rejected before this fix (draft still awaiting_approval) stays hidden
+  T.outreach.push({ ...o(13, "Old Skip", "https://oldskip.example", "directory_listing", 0), body_hash: "h13" });
+  T.approvals.push({ id: id(113), subject_id: SUBJ, kind: "outreach", ref_id: id(13), state: "rejected", title: "Old Skip", route_rank: 14, requested_at: "2026-12-01T06:00:00Z", decided_at: "2026-12-01T07:00:00Z", payload_hash: "h13" });
+  assert.ok(!buildToday((await loadToday(db, SUBJ, U))!).needs.rows.some((r) => r.place === "Old Skip"), "an older rejected draft without a cancel stays gone");
+  // nothing approved is touched by a skip elsewhere
+  assert.equal(T.outreach.find((x) => x.id === id(9))!.state, "approved");
+}
 console.log("today.test: ok");

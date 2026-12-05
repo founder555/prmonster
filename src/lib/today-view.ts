@@ -28,9 +28,15 @@ export interface TodayRows {
   outside: { now: number; first: number | null };
   sends?: Any[];         // outreach with a send desk receipt (sent, replied, did not arrive, ready to send)
   asks?: Any[];          // open "needs you" asks (empty until migration 34 is applied)
+  stopped?: boolean;     // the subject's stop switch is on (kill_switches scope tenant, active)
 }
 
-export interface TodayRow { place: string; dom: string; gaps: number; type: string; label: string }
+/** One item waiting for the customer. card/ref/hash let Today approve or skip it in place (2026-12-05, plan 39 A3). */
+export interface TodayRow { place: string; dom: string; gaps: number; type: string; label: string;
+  kind?: "outreach" | "submission"; card?: { id: string; hash: string } | null; ref?: string | null; hash?: string | null;
+  field?: { label: string; text: string } | null;    // one line of the draft to show when the item opens inline
+  gap?: { q: string; key: string; text: string; ph: string } | null; // the one line only the customer can write, and the part it sits in
+  expires_at?: string | null }
 export interface FeedItem { at: string; text: string }
 export interface NextItem { title: string; line: string; dom: string | null }
 export interface PresenceItem { id: string; title: string; status: string; tone: "ok" | "mid" | "bad"; key: string; body: string; note: string | null }
@@ -45,6 +51,10 @@ export interface TodayView {
     asks: { n: number; line: string | null; rows: { kicker: string; title: string; urgent: boolean }[] } };
   did: { sub: string | null; feed: FeedItem[] };
   next: NextItem[];
+  /** For the native Today (plan 39 A3): the stop switch, what is live (Placement Proof rows), and what the customer approved. */
+  stopped: boolean;
+  live: { place: string; url: string; at: string }[];
+  approved: { place: string; at: string | null }[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,6 +79,22 @@ export function preparedOf(text: string): [ItemType, string] | null {
 export function dayOf(iso: string, tz: string) {
   try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: tz }); }
   catch { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }); }
+}
+
+const FIELD_LABEL: Record<string, string> = { tagline: "Tagline", short_description: "Description", one_line: "One line", headline: "Headline" };
+/** The one line of a draft shown when it opens on Today: an email's subject, else a listing's tagline or description. */
+function fieldOf(o: Any, parts: Any[]): { label: string; text: string } | null {
+  const sl = String(o.subject_line ?? "").trim();
+  if (sl) return { label: "Subject", text: undash(sl) };
+  for (const k of Object.keys(FIELD_LABEL)) { const p = parts.find((x) => x?.key === k && String(x.text ?? "").trim() && !/\[[^\]]+\]/.test(String(x.text)));
+    if (p) return { label: FIELD_LABEL[k], text: undash(String(p.text).trim()).slice(0, 200) }; }
+  return null;
+}
+/** "[Which category fits?]" as the question shown, plus the part it sits in (Today fills it through /api/pitches/:id/edit). */
+function gapOf(ph: string, parts: Any[]): TodayRow["gap"] {
+  const p = parts.find((x) => typeof x?.text === "string" && x.text.includes(ph)); if (!p?.key) return null;
+  const q = undash(ph.replace(/^\[|\]$/g, "").trim()); if (!q) return null;
+  return { q: q.charAt(0).toUpperCase() + q.slice(1), key: String(p.key), text: String(p.text), ph };
 }
 
 export function buildToday(r: TodayRows): TodayView {
@@ -96,15 +122,23 @@ export function buildToday(r: TodayRows): TodayView {
   const pending = r.approvals.filter((a) => a.state === "pending" && (a.kind === "outreach" || a.kind === "submission"))
     .sort((a, b) => (a.route_rank ?? 99) - (b.route_rank ?? 99) || String(a.expires_at ?? "9").localeCompare(String(b.expires_at ?? "9")) || String(a.requested_at).localeCompare(String(b.requested_at)));
   const carded = new Set(pending.map((a) => a.ref_id));
+  // A skipped item stays gone (2026-12-05): an older draft whose card was rejected or voided is never shown as card-less,
+  // even if its outreach row was not cancelled at the time (decideApproval now cancels it; this guards older rows).
+  const closed = new Set(r.approvals.filter((a) => a.state === "rejected" || a.state === "voided").map((a) => a.ref_id));
   // Each row is named by its type and place ("Listing · Crunchbase"): from the item row, else the card's label.
   const rowOf = (o: Any, a: Any | null): TodayRow => {
     const pl = o.place ?? {}; const place = shortPlace(String(pl.name ?? a?.title ?? "An item"));
     const sp = splitLabel(a?.summary);
     const it: ItemType = o.id ? itemOfRow(o) : a?.kind === "submission" ? "listing" : itemOfRow({ kind: a?.kind });
-    return { place, dom: dom(pl.url), gaps: (o.draft?.placeholders ?? []).length, type: ITEM[it].line.replace(/^an? /, ""), label: undash(sp && !o.id ? String(a?.summary) : itemLabel(it, place)) };
+    const ph: string[] = o.draft?.placeholders ?? [];
+    const parts: Any[] = Array.isArray(o.draft?.parts) ? o.draft.parts : [];
+    const kind: "outreach" | "submission" = a?.kind === "submission" ? "submission" : "outreach";
+    return { place, dom: dom(pl.url), gaps: ph.length, type: ITEM[it].line.replace(/^an? /, ""), label: undash(sp && !o.id ? String(a?.summary) : itemLabel(it, place)),
+      kind, card: a ? { id: String(a.id), hash: String(a.payload_hash ?? "") } : null, ref: o.id ?? a?.ref_id ?? null, hash: o.body_hash ?? null,
+      field: fieldOf(o, parts), gap: ph.length === 1 && o.origin !== "follow_up" ? gapOf(ph[0], parts) : null, expires_at: a?.expires_at ?? null };
   };
   const rows: TodayRow[] = pending.map((a) => rowOf(byId.get(a.ref_id) ?? {}, a));
-  for (const o of r.outreach) if (o.state === "awaiting_approval" && !carded.has(o.id)) rows.push(rowOf(o, null));
+  for (const o of r.outreach) if (o.state === "awaiting_approval" && !carded.has(o.id) && !closed.has(o.id)) rows.push(rowOf(o, null));
   const qOpen = r.questions.filter((q) => q.state === "open").length;
   const drafts = rows.length;
   let line: string;
@@ -186,7 +220,12 @@ export function buildToday(r: TodayRows): TodayView {
   if ((r.sends ?? []).length) { const sm = outSummary(r.sends!);
     presence.push({ id: "out", title: "Out the door", status: sm.sent ? `${sm.sent} sent` : sm.ready ? `${sm.ready} ready` : "Waiting", tone: sm.replied ? "ok" : sm.sent ? "mid" : "bad",
       key: sm.replied ? `${sm.replied === 1 ? "One reply" : `${sm.replied} replies`} came back to your inbox.` : sm.sent ? "Sent for you. Replies go to your inbox." : "Nothing has gone out yet.", body: sm.line, note: sm.bounced ? "An address that bounces is never written to again." : null }); }
-  return { subject: { id: r.subject.id, name, site, kind: r.subject.kind ?? null }, scan_id: r.activeScanId, tz, headline: { name, outside: r.outside.now }, lead, base, presence, needs, did, next };
+  const liveRows = live.filter((p) => p.url).map((p) => ({ place: undash(String(p.outlet || dom(p.url) || "A page")), url: String(p.url), at: String(p.observed_at ?? "") }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const approvedRows = r.outreach.filter((o) => o.state === "approved").map((o) => ({ place: shortPlace(String(o.place?.name ?? "An item")), at: (o.approved_at as string | null) ?? null }))
+    .sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")));
+  return { subject: { id: r.subject.id, name, site, kind: r.subject.kind ?? null }, scan_id: r.activeScanId, tz, headline: { name, outside: r.outside.now }, lead, base, presence, needs, did, next,
+    stopped: !!r.stopped, live: liveRows, approved: approvedRows };
 }
 
 const OUTSIDE = new Set(["earned_reported", "earned_contributed", "directory"]);
@@ -209,23 +248,24 @@ export async function loadToday(db: TodayDb, subjectId: string, userId: string):
     activeScanId ? db.select<Any>("briefs", `scan_id=eq.${activeScanId}&select=scan_id,version,created_at&order=version.asc&limit=100`) : Promise.resolve([]),
     activeScanId ? db.select<Any>("briefs", `scan_id=eq.${activeScanId}&select=scan_id,version,created_at,content&order=version.desc&limit=1`) : Promise.resolve([]),
     scanIds.length ? db.select<Any>("scores", `scan_id=${inScans}&select=scan_id,brief_version,total,created_at&order=created_at.asc&limit=200`) : Promise.resolve([]),
-    db.select<Any>("approvals", `subject_id=eq.${subjectId}&state=in.(pending,approved,rejected)&select=id,kind,ref_id,state,title,summary,route_kind,route_rank,expires_at,requested_at,decided_at&order=requested_at.desc&limit=200`),
-    db.select<Any>("outreach", `subject_id=eq.${subjectId}&state=in.(awaiting_approval,approved)&select=id,state,place,place_type,draft,created_at,approved_at&limit=200`),
+    db.select<Any>("approvals", `subject_id=eq.${subjectId}&state=in.(pending,approved,rejected,voided)&select=id,kind,ref_id,state,title,summary,route_kind,route_rank,expires_at,requested_at,decided_at,payload_hash&order=requested_at.desc&limit=200`),
+    db.select<Any>("outreach", `subject_id=eq.${subjectId}&state=in.(awaiting_approval,approved)&select=id,state,origin,place,place_type,draft,subject_line,body_hash,created_at,approved_at&limit=200`),
     activeScanId ? db.select<Any>("customer_questions", `scan_id=eq.${activeScanId}&select=state&limit=100`) : Promise.resolve([]),
     db.select<Any>("subject_events", `subject_id=eq.${subjectId}&customer_visible=eq.true&select=seq,kind,message,refs,customer_visible,created_at&order=seq.desc&limit=20`),
     db.select<Any>("matches", `subject_id=eq.${subjectId}&state=in.(queued,proposed)&select=id,state,route_rank,rank,destinations(name,official_url,domain),opportunities(name,url)&order=route_rank.asc,rank.asc&limit=10`),
-    db.select<Any>("placements", `subject_id=eq.${subjectId}&select=id,verification,label,earned_kind&limit=200`),
+    db.select<Any>("placements", `subject_id=eq.${subjectId}&select=id,verification,label,earned_kind,url,outlet,observed_at&limit=200`),
   ]);
   const all = await db.select<Any>("matches", `subject_id=eq.${subjectId}&state=not.in.(skipped,stopped)&select=id&limit=1000`);
   // Send desk receipts and "needs you" asks: best effort (asks exist once migration 34 is applied).
-  const [sends, asks] = await Promise.all([
+  const [sends, asks, kill] = await Promise.all([
     db.select<Any>("outreach", `subject_id=eq.${subjectId}&provider_receipt=not.is.null&select=id,origin,place,place_type,provider_receipt&limit=200`).catch(() => [] as Any[]),
     db.select<Any>("asks", `subject_id=eq.${subjectId}&state=eq.open&select=id,kind,title,urgent,due_at,state&order=created_at.asc&limit=20`).catch(() => [] as Any[]),
+    db.select<Any>("kill_switches", `scope=eq.tenant&key=eq.${subjectId}&active=eq.true&select=key&limit=1`).catch(() => [] as Any[]),
   ]);
   const briefs = briefsMeta.map((b) => (latest[0] && b.version === latest[0].version ? latest[0] : b));
   const now = activeScanId ? await outsideMentions(db, activeScanId) : 0;
   const firstScan = scans[0]?.id && scans[0].id !== activeScanId ? await outsideMentions(db, scans[0].id) : null;
-  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan }, sends: (sends ?? []).filter((o) => o?.provider_receipt?.send), asks: asks ?? [] } as TodayRows;
+  return { subject, scans, activeScanId, briefs, scores, approvals, outreach, questions, events, matches, matchCount: all.length, placements, outside: { now, first: firstScan }, sends: (sends ?? []).filter((o) => o?.provider_receipt?.send), asks: asks ?? [], stopped: (kill ?? []).length > 0 } as TodayRows;
 }
 
 /**

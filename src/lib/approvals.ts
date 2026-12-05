@@ -80,11 +80,26 @@ export async function decideApproval(db: QueueDb, send: Send, d: DecideInput): P
   // A skipped item takes its match out of awaiting_approval (2026-12-05): it never drafts again for this subject.
   if (d.decision === "rejected" && a.match_id) await db.update("matches", `id=eq.${a.match_id}&state=eq.awaiting_approval`,
     { state: "skipped", blocked_reason: "customer_rejected", reason: (d.reason ? `You skipped it: ${d.reason}` : "You skipped it in Review.").slice(0, 500) });
+  // A skipped item is withdrawn too (2026-12-05): the card closed but its draft stayed awaiting_approval, so Today
+  // (today-view.ts) showed it again as a draft without a card. Only a draft still waiting is touched; nothing sent is.
+  if (d.decision === "rejected") await withdrawRejected(db, a, now, d.reason);
   await db.insert("audit_log", { actor: `user:${d.userId}`, action: `approval.${d.decision}`, entity: "approval", entity_id: a.id, detail: { kind: a.kind, ref_id: a.ref_id, via: d.via, payload_hash: a.payload_hash } });
   await db.rpc("append_subject_event", { p_subject: a.subject_id, p_kind: "approval", p_message: d.decision === "approved" ? "You approved an item." : "You skipped an item.",
     p_actor: `user:${d.userId}`, p_refs: { approval_id: a.id, kind: a.kind }, p_visible: true });
   await send({ name: EVENTS.approvalDecided, data: { approval_id: a.id, subject_id: a.subject_id, decision: d.decision, kind: a.kind, ref_id: a.ref_id } });
   return { ok: true, row: rows[0] };
+}
+
+/** The item behind a skipped card leaves the queue: outreach (and follow-ups) still waiting are cancelled with the reason,
+ * a submission not yet submitted is cancelled. Same end state as rejectPitch (pitch-service.ts) and the stop switch. */
+export async function withdrawRejected(db: Pick<QueueDb, "update">, a: Pick<ApprovalRow, "kind" | "ref_id">, now: string, reason?: string) {
+  const why = (reason ? String(reason) : "").slice(0, 500) || null;
+  if (a.kind === "outreach" || a.kind === "follow_up" || a.kind === "reply_response")
+    await db.update("outreach", `id=eq.${a.ref_id}&state=in.(draft,awaiting_approval)`, { state: "cancelled", rejected_at: now, reject_reason: why ?? "You skipped it.",
+      approved_at: null, approved_by: null, approved_hash: null });
+  else if (a.kind === "submission")
+    await db.update("submissions", `id=eq.${a.ref_id}&state=in.(planning,needs_input,awaiting_approval,dry_run_done,stopped)`,
+      { state: "cancelled", error: `customer_rejected${why ? `: ${why}` : ""}`.slice(0, 500), updated_at: now });
 }
 
 /** Expire one card if it is still pending and its deadline has passed. Never revives anything (blueprint §5). */

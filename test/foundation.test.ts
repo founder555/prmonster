@@ -156,7 +156,9 @@ await t("approvals: wrong shown hash refused; second decision refused", async ()
   assert.deepEqual(await decideApproval(db, send, { approvalId: a.id, userId: OWNER, decision: "approved", shownHash: "other", via: "app" }), { ok: false, error: "hash_mismatch" });
   assert.ok((await decideApproval(db, send, { approvalId: a.id, userId: OWNER, decision: "rejected", shownHash: "h1", via: "app" })).ok);
   assert.deepEqual(await decideApproval(db, send, { approvalId: a.id, userId: OWNER, decision: "approved", shownHash: "h1", via: "app" }), { ok: false, error: "not_pending" });
-  assert.equal(db.t("outreach")[0].approved_hash, undefined, "rejection never approves the outreach");
+  assert.equal(db.t("outreach")[0].approved_hash ?? null, null, "rejection never approves the outreach");
+  // 2026-12-05: a skip withdraws the draft with its card, so it never shows again as a draft without a card
+  assert.equal(db.t("outreach")[0].state, "cancelled", "the skipped draft is cancelled");
 });
 await t("approvals: outreach edited after the card was shown -> card goes stale, nothing approved", async () => {
   const { db, a } = await seededQueue(); db.t("outreach")[0].body_hash = "h2"; sent.length = 0;
