@@ -381,6 +381,8 @@ Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in 
 
 ## 13. Next steps (priority order)
 
+**Superseded 2026-12-05 by [docs/plans/38-plan-to-launch.md](plans/38-plan-to-launch.md), the one plan from now to public launch and the first months after. The list below is kept for history.**
+
 1. Clear the StaRouter limit; run one live scan to confirm scans work; rerun Pitch Desk v6 drafts (`tools/pitch-desk/run-v6.ts`, stop after two identical failures) and show Sam.
 2. Redo the app concepts properly (light only, real logo, earlier screens' craft, real Aloya CY data, self-review every shot), Review screen first; get Sam's pick.
 3. Phase 2: build Today, Review (approval card), live Brief with "what changed", Places on the existing approvals API; onboarding chat (concept C) backend + UI; Novu approval notifications. Lab first, then Sam's yes.
