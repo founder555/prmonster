@@ -53,6 +53,17 @@ export class Exa {
       return { result: d.results ?? [], actualUsd: d.costDollars?.total, providerRequestId: d.requestId };
     });
   }
+  /** Exa Answer (an AI answer engine grounded in Exa search): the answer text and the pages it cites. Budget guarded. */
+  answer(opKey: string, query: string): Promise<{ answer: string; citations: { url: string; title?: string | null }[] }> {
+    return this.guard.spend(opKey, "answer", EXA_PRICES.answer, async () => {
+      const r = await fetch(this.base + "/answer", { method: "POST", headers: { "x-api-key": this.key, "content-type": "application/json" }, body: JSON.stringify({ query, text: false }) });
+      if (r.status >= 400 && r.status < 500) throw new ProviderRejected(r.status, `exa_${r.status}`);
+      if (!r.ok) throw new Error(`exa_${r.status}`);
+      const d = (await r.json()) as { answer?: unknown; citations?: { url: string; title?: string | null }[]; requestId?: string; costDollars?: { total?: number } };
+      return { result: { answer: typeof d.answer === "string" ? d.answer : JSON.stringify(d.answer ?? ""), citations: (d.citations ?? []).filter((c) => c && typeof c.url === "string") },
+        actualUsd: d.costDollars?.total, providerRequestId: d.requestId };
+    });
+  }
   contents(opKey: string, urls: string[], extras?: { imageLinks?: number; links?: number }): Promise<ExaResult[]> {
     const list = urls.slice(0, 10);
     return this.guard.spend(opKey, "contents.text", list.length * EXA_PRICES["contents.text_per_page"], async () => {

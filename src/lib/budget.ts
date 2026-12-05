@@ -4,7 +4,7 @@ export class BudgetDenied extends Error { constructor(public reason: string) { s
 
 /** Exa list prices checked 2026-11-23 (blueprint §8). Estimates are reserved up front; actual cost settles after. */
 export const EXA_PRICING_VERSION = "exa-2026-11-23";
-export const EXA_PRICES = { "search.auto": 0.007, "search.fast": 0.004, "search.deep": 0.012, "contents.text_per_page": 0.001 } as const;
+export const EXA_PRICES = { "search.auto": 0.007, "search.fast": 0.004, "search.deep": 0.012, "contents.text_per_page": 0.001, answer: 0.005 } as const;
 
 /** Reserve-then-settle guard. Unknown outcome (timeout/network) => 'uncertain', keeps the reservation until reconciled. */
 export class BudgetGuard {
