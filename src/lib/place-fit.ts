@@ -248,3 +248,28 @@ export function cannotFill(x: { claims: unknown[]; placeholders: unknown[] }): s
   if (g >= 2 && g > c) return `${g} gaps against ${c} facts`;
   return null;
 }
+
+/**
+ * Re-classify a stored row's scope from evidence (tools/place-scope/retag-scope.ts). Sources, in order: its own name and
+ * address (localityOf); then the quote the Place Verifier copied from its own page (evidence_passage), never the
+ * agent-written how_to or fit_notes (they describe the subject that found it). Global needs that page quote to say it takes
+ * anyone; a quote that names a country with a restriction makes it regional; nothing = unknown. Pure.
+ */
+export function scopeFromEvidence(row: FitPlace & { evidence_passage?: string | null }): { scope: Scope; geographies: string[]; evidence: string } {
+  const loc = localityOf(row);
+  if (loc.codes.length) return { scope: "regional", geographies: loc.codes, evidence: String(loc.why) };
+  const q = String(row.evidence_passage ?? "").replace(/\s+/g, " ").trim();
+  if (q) {
+    const restrict = q.match(/\b(?:only|exclusively|must be (?:based|located|registered|resident)|based in|residents? of|citizens? of|registered in|open to)\b[^.;]{0,80}/i);
+    if (restrict) {
+      const names: string[] = []; for (const m of restrict[0].matchAll(NAME_RX)) names.push(COUNTRY[m[1].toLowerCase()]);
+      for (const m of restrict[0].matchAll(DEMONYM_RX)) names.push(DEMONYM[m[1].toLowerCase()]);
+      const blocs = Object.keys(BLOCS).filter((b) => new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(restrict[0]));
+      const codes = [...new Set(names.filter(Boolean))];
+      if (codes.length || blocs.length) return { scope: "regional", geographies: codes.length ? codes : blocs.slice(0, 3), evidence: `its page says: "${restrict[0].slice(0, 140)}"` };
+    }
+    const g = q.match(/[^.;]{0,60}\b(?:world ?wide|from anywhere|any country|all countries|around the world|across the globe|international (?:founders|startups|applicants|submissions|audience)|global (?:audience|community|startups|founders)|no (?:country|geographic|location) restrictions?|open to (?:all|everyone|anyone))\b[^.;]{0,60}/i);
+    if (g) return { scope: "global", geographies: ["global"], evidence: `its page says: "${g[0].trim().slice(0, 160)}"` };
+  }
+  return { scope: "unknown", geographies: ["unknown"], evidence: q ? "its page quote says nothing about who may enter" : "no page quote on file" };
+}
