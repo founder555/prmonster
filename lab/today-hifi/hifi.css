@@ -1,0 +1,210 @@
+@font-face{font-family:"Geist";src:url(font/geist-latin-wght.woff2) format("woff2");font-weight:100 900;font-display:block}
+/* PRmonster hi-fi kit (lab, 2026-12-05). Light only. One 4pt grid: every size, gap and line height is a multiple of 4.
+   Type: Geist (Vercel, SIL Open Font License), weights 400 to 700 only, tabular figures on everywhere.
+   Colour: near monochrome. PRmonster red only on the primary action and on what the customer must act on. No shadows: hairlines and one surface tone. */
+:root{
+  /* colour */
+  --red:#E8201B; --red-press:#C81A16;
+  --ink:#0B0B0C; --ink2:#55555C; --ink3:#6B6B73; --ink4:#B4B4BA;
+  --bg:#F6F6F7; --surface:#FFFFFF; --tone:#F3F3F4; --line:#E3E3E6; --line2:#D6D6DA; --green:#16A34A;
+  /* type scale: weight size/line */
+  --t-title:700 28px/36px "Geist",system-ui,sans-serif;     /* large title */
+  --t-h2:600 20px/28px "Geist",system-ui,sans-serif;        /* sheet title */
+  --t-body:400 16px/24px "Geist",system-ui,sans-serif;      /* reading text */
+  --t-row:500 16px/20px "Geist",system-ui,sans-serif;       /* row titles */
+  --t-detail:400 14px/20px "Geist",system-ui,sans-serif;    /* detail lines */
+  --t-label:600 13px/16px "Geist",system-ui,sans-serif;     /* section headers, field labels */
+  --t-foot:400 13px/20px "Geist",system-ui,sans-serif;      /* footnotes */
+  --t-btn:600 16px/20px "Geist",system-ui,sans-serif;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+}
+.lab{--sat:48px;--sab:32px} /* lab only: iPhone safe areas on the 4pt grid, so the drawn status bar and home indicator sit right */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg);scrollbar-width:none;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
+body{font:var(--t-body);color:var(--ink);letter-spacing:0;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;min-height:100vh;-webkit-user-select:none;user-select:none;touch-action:manipulation;text-rendering:optimizeLegibility}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;letter-spacing:inherit}
+a{color:inherit;text-decoration:none}
+img{display:block}
+.ic{display:block;flex:none;width:20px;height:20px}
+.ic svg{display:block;width:100%;height:100%}
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* drawn status bar (lab only; the real one is the phone's) */
+.sb{position:fixed;inset:0 0 auto 0;height:var(--sat);z-index:60;display:none;align-items:center;justify-content:space-between;padding:4px 28px 0 44px;font:600 17px/20px "Geist",system-ui;letter-spacing:-.2px;pointer-events:none;color:var(--ink)}
+.lab .sb{display:flex}
+.sb .sys{display:flex;gap:6px;align-items:center}
+.home-ind{display:none;position:fixed;left:50%;bottom:8px;width:136px;height:5px;border-radius:3px;background:var(--ink);transform:translateX(-50%);z-index:80;pointer-events:none}
+.lab .home-ind{display:block}
+
+/* nav bar */
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;padding:var(--sat) 8px 0 16px;height:calc(var(--sat) + 44px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;transition:background .2s,box-shadow .2s}
+.nav.collapsed{background:rgba(246,246,247,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:inset 0 -.5px 0 var(--line2)}
+.nav .wm{height:16px;width:auto;justify-self:start}
+.nav .it{font:600 16px/20px "Geist";opacity:0;transition:opacity .2s;white-space:nowrap}
+.nav.collapsed .it{opacity:1}
+.nav .r{justify-self:end;display:flex}
+.ws{display:flex;align-items:center;gap:8px;height:44px;padding:0 8px;font:500 15px/20px "Geist";white-space:nowrap}
+.ws img{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 .5px var(--line2)}
+.ws .ic{width:12px;height:12px;color:var(--ink3);margin-left:-2px}
+.back{display:flex;align-items:center;gap:4px;height:44px;margin-left:-8px;padding:0 8px;font:500 16px/20px "Geist";color:var(--ink)}
+.back .ic{width:20px;height:20px}
+
+/* scroll area and large title */
+.scroll{padding-top:calc(var(--sat) + 44px);padding-bottom:calc(52px + var(--sab) + 32px)}
+.scroll.notabs{padding-bottom:calc(168px + var(--sab))}
+.lt{padding:0 16px}
+.lt h1{font:var(--t-title);letter-spacing:-.7px}
+.lt .sub{font:400 15px/20px "Geist";color:var(--ink2);margin-top:4px}
+
+/* pull to refresh: the system style activity indicator */
+.ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;transition:height .25s;color:var(--ink3)}
+.ptr.on{height:48px}
+.spinner{width:20px;height:20px;animation:sp 1s steps(8) infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* status line on Today */
+.stat{margin:16px 16px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px;padding:0 16px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--line2)}
+.stat .on{display:flex;align-items:center;gap:8px;font:500 15px/20px "Geist";white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.stat .nx{font:400 14px/20px "Geist";color:var(--ink2);white-space:nowrap}
+.stat .nx b{font-weight:500;color:var(--ink)}
+.hint{margin:8px 32px 0;font:var(--t-foot);color:var(--ink3);display:flex;align-items:center;gap:4px}
+.hint .ic{width:14px;height:14px}
+
+/* section headers, footnotes */
+.sh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:24px 32px 8px;min-height:20px;font:var(--t-label);color:var(--ink2);letter-spacing:0}
+.sh .meta{font:400 13px/16px "Geist";color:var(--ink3)}
+.sh .ac{font:600 14px/20px "Geist";color:var(--red);height:44px;margin:-12px -8px -12px 0;padding:0 8px;display:flex;align-items:center}
+.sf{margin:8px 32px 0;font:var(--t-foot);color:var(--ink3);text-wrap:pretty}
+.il{font:italic 400 12px/16px "Geist";color:var(--ink3);letter-spacing:0;margin-left:4px}
+
+/* grouped list: white surface, hairline edge, no shadow */
+.grp{margin:0 16px;background:var(--surface);border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 .5px var(--line2);position:relative}
+.grp>*{position:relative}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px;background:var(--surface)}
+.row.one{min-height:52px}
+.grp>*+*::before{content:"";position:absolute;top:0;right:0;left:var(--inset,68px);border-top:.5px solid var(--line2);z-index:2}
+.tx{flex:1;min-width:0}
+.tx .t{display:block;font:var(--t-row);letter-spacing:-.15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx .t.b{font-weight:600}
+.tx .d{display:block;font:var(--t-detail);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.tx .d+.d{margin-top:0}
+.tx .wr{white-space:normal}
+.dt{flex:none;font:400 14px/20px "Geist";color:var(--ink2);text-align:right;white-space:nowrap}
+.dt.act{color:var(--red);font-weight:600}
+.chev{width:14px;height:14px;color:var(--ink4);flex:none;margin-right:-4px}
+.tm{width:44px;flex:none;font:500 14px/20px "Geist";color:var(--ink2);align-self:flex-start}
+.lnk .t{font-weight:500}
+
+/* logo tiles: the place's own mark, never a letter */
+.logo{width:40px;height:40px;border-radius:10px;flex:none;position:relative;overflow:hidden;background:#fff;display:grid;place-items:center}
+.logo::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.logo img{width:100%;height:100%;object-fit:cover}
+.logo.mark img{width:28px;height:28px;object-fit:contain}
+.logo.mark.wide img{width:32px;height:auto}
+
+/* swipe actions */
+.sw{overflow:hidden}
+.sw .row{transition:transform .25s cubic-bezier(.2,.8,.2,1);position:relative;z-index:1}
+.act-l,.act-r{position:absolute;top:0;bottom:0;display:flex;align-items:center;color:#fff;padding:0 16px;z-index:0}
+.act-l{left:0;background:var(--red)}
+.act-r{right:0;background:var(--ink3);justify-content:flex-end}
+.act-l span,.act-r span{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 13px/16px "Geist";width:56px}
+.act-l .ic,.act-r .ic{width:20px;height:20px}
+.sw.peek-l .row{transform:translateX(88px)}
+.sw.peek-l .act-l{width:88px;justify-content:center;padding:0}
+.grp>.sw.peek-l+*::before,.grp>.sw.peek-l::before{left:calc(var(--inset,68px) + 88px)}
+
+/* the item open inline on Today */
+.open{padding:16px}
+.open .hd{display:flex;gap:12px;align-items:center}
+.fld{margin-top:12px}
+.lbl{font:var(--t-label);color:var(--ink2);letter-spacing:0}
+.fld .v{font:var(--t-body);margin-top:4px;text-wrap:balance}
+/* what only the customer can write: no tinted block; a red label and a real field */
+.gap{margin-top:12px;padding-top:12px;border-top:.5px solid var(--line2)}
+.gap .lbl{color:var(--red);display:flex;align-items:center;gap:4px}
+.gap .lbl .ic{width:16px;height:16px}
+.gap .q{font:var(--t-body);margin-top:4px}
+.inp{margin-top:8px;height:44px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--line2);padding:0 12px;display:flex;align-items:center;font:var(--t-body);color:var(--ink3)}
+.btns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+.btn{height:44px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:var(--t-btn);letter-spacing:-.1px;padding:0 16px;white-space:nowrap}
+.btn.lg{height:48px;border-radius:12px;width:100%}
+.btn.p{background:var(--red);color:#fff}
+.btn.s{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.t{color:var(--ink);font-weight:500;flex:1;height:44px}
+.btn.t.mute{color:var(--ink2)}
+.btn .ic{width:18px;height:18px}
+
+/* tab bar */
+.tabs{position:fixed;inset:auto 0 0 0;z-index:50;display:flex;padding:0 4px var(--sab);background:rgba(255,255,255,.97);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:inset 0 .5px 0 var(--line2)}
+.tabs a{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:500 11px/12px "Geist";color:var(--ink3);letter-spacing:0;white-space:nowrap;padding-top:4px}
+.tabs a .ic{width:24px;height:24px}
+.tabs a.on{color:var(--ink);font-weight:600}
+
+/* bottom sheet */
+.dim{position:fixed;inset:0;z-index:70;background:rgba(10,10,12,.32);opacity:0;pointer-events:none;transition:opacity .3s}
+.sheet{position:fixed;left:0;right:0;bottom:0;top:calc(var(--sat) + 12px);z-index:75;background:var(--surface);border-radius:16px 16px 0 0;transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.85,.25,1);display:flex;flex-direction:column}
+body.sheet-on .dim{opacity:1;pointer-events:auto}
+body.sheet-on .sheet{transform:none}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:8px auto 0;flex:none}
+.sheet .bd{flex:1;overflow-y:auto;scrollbar-width:none;padding:0 0 16px}
+.sheet .bd::-webkit-scrollbar{display:none}
+.shd{display:flex;gap:12px;align-items:flex-start;padding:16px 10px 0 16px}
+.shd .logo{width:48px;height:48px;border-radius:12px}
+.shd .h{font:var(--t-h2);letter-spacing:-.4px}
+.shd .k{font:var(--t-detail);color:var(--ink2);margin-top:4px;text-wrap:pretty}
+.x{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;align-self:flex-start;margin-top:-6px;flex:none}
+.x i{width:32px;height:32px;border-radius:50%;background:var(--tone);display:grid;place-items:center;color:var(--ink2)}
+.x .ic{width:14px;height:14px}
+.why{padding:12px 16px 0;font:400 15px/24px "Geist";color:var(--ink2);text-wrap:pretty}
+.sheet .sh{margin:20px 32px 8px}
+.mail{margin:0 16px;border-radius:12px;box-shadow:inset 0 0 0 .5px var(--line2)}
+.para{padding:12px 16px;font:var(--t-body);position:relative;text-wrap:pretty}
+.para+.para::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--line)}
+.para .lbl{display:block;margin-bottom:4px}
+.para.subj .v{display:block;font-weight:500;text-wrap:balance}
+.para.you .gap{margin-top:0;padding-top:0;border-top:0}
+.para .gap .lbl{display:flex;margin-bottom:0}
+.chk-note{display:flex;gap:8px;align-items:flex-start;margin:8px 32px 0;font:var(--t-foot);color:var(--ink3)}
+.chk-note .ic{width:16px;height:16px;margin-top:2px;color:var(--ink3)}
+.foot{flex:none;padding:12px 16px var(--sab);background:var(--surface);box-shadow:inset 0 .5px 0 var(--line2)}
+.foot .pair{display:flex;margin-top:4px}
+
+/* the screen behind an open sheet steps back, as on iOS */
+html.sheet-on{background:#000}
+html.sheet-on .sb{color:#fff;z-index:90}
+body.sheet-on .page{position:fixed;inset:0;overflow:hidden;background:var(--bg);transform-origin:50% 0;transform:translateY(calc(var(--sat) - 4px)) scale(.92);border-radius:12px}
+body.sheet-on .page .nav,body.sheet-on .page .tabs{position:absolute}
+
+/* segmented control: flat thumb with a hairline */
+.seg{margin:20px 16px 0;display:flex;background:var(--tone);border-radius:10px;padding:2px;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{flex:1;height:32px;border-radius:8px;font:500 14px/20px "Geist";color:var(--ink2)}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 0 0 .5px var(--line2)}
+
+/* step kit */
+.stephd{display:flex;gap:16px;align-items:center;padding:4px 16px 0}
+.stephd .logo{width:56px;height:56px;border-radius:14px}
+.stephd .logo.mark img{width:40px;height:40px}
+.stephd h1{font:700 22px/28px "Geist";letter-spacing:-.5px;text-wrap:balance}
+.prog{margin:16px 16px 0;display:flex;align-items:center;gap:12px;font:500 13px/16px "Geist";color:var(--ink2)}
+.bar{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:2px}
+.num{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--line2);font:600 13px/16px "Geist";color:var(--ink3);align-self:flex-start}
+.num.done{background:var(--ink);box-shadow:none;color:#fff}
+.num.done .ic{width:14px;height:14px}
+.num.cur{box-shadow:inset 0 0 0 1.5px var(--red);color:var(--red)}
+.steps .row{align-items:flex-start;min-height:64px}
+.steps .row .tx{padding-top:4px}
+.row.dn .t{color:var(--ink2)}
+.cp{display:block;margin-top:12px;border-radius:10px;background:var(--tone);padding:12px}
+.cph{display:flex;align-items:center;justify-content:space-between;height:20px}
+.cp .v{display:block;font:var(--t-body);margin-top:4px;text-wrap:balance}
+.copy{position:relative;height:28px;margin-right:-4px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 .5px var(--line2);font:600 13px/16px "Geist";color:var(--ink);display:flex;align-items:center;gap:4px;padding:0 10px 0 8px}
+.copy::after{content:"";position:absolute;inset:-8px 0}
+.copy .ic{width:16px;height:16px}
+.open-btn{margin-top:12px;width:100%}
+.toast{position:fixed;left:50%;bottom:calc(var(--sab) + 120px);transform:translate(-50%,20px);opacity:0;z-index:90;background:var(--ink);color:#fff;font:500 15px/20px "Geist";padding:12px 16px;border-radius:12px;transition:.25s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
