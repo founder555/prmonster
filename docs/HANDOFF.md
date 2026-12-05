@@ -11,8 +11,9 @@ This repo is public. No secret values are written here; secrets are named only b
 
 **What PRmonster is.** An autonomous AI PR firm with the line "Press coverage for everyone". A visitor types a name, a link or drops a file; a team of AI agents researches who they are, scores their public presence, finds the places where people like them get featured (listings, directories, showcases, podcasts, programs, awards, journalists) and writes a press brief. Paying customers (Starter $25/mo, Pro $100/mo) get the firm working for them: drafting pitches and submissions that the customer approves before anything goes out. No guaranteed coverage, ever.
 
-**Live now (2026-12-05 02:10 EET).**
-- Worker `prmonster` version `473acd6b-33ff-4ded-bb35-c6423ae51ed3`, code = `feat/app-build` `8304c61` (vision fix 6: no pitch-narrowing copy; Pro is more of everything and faster). Deployed from the branch, not main. Rollback: `npx wrangler rollback c6f3ba92-5f72-43f0-abdd-fd9e3f5479e2 --name prmonster` (code `aedcdbf`, vision fixes 1 to 5); one further back `76ab16fc`. Then `curl -X PUT https://prmonster.stauniverse.tech/api/inngest`.
+**Live now (2026-12-05 02:50 EET).**
+- Worker `prmonster` version `5460223b-3c95-431a-9bd2-2b6b405bb0fc`, code = `feat/app-build` `5d74dc6` (send desk + needs you, both held behind flags; Pro copy names rapid reaction and AI-citation tracking again). Deployed from the branch, not main. Rollback: `npx wrangler rollback 84cb08f8-0e0f-4800-a303-37af47974ec5 --name prmonster` (code `9516591`, Part 1 copy only), or to before today's work `npx wrangler rollback 473acd6b-33ff-4ded-bb35-c6423ae51ed3 --name prmonster` (code `8304c61`). Then `curl -X PUT https://prmonster.stauniverse.tech/api/inngest`.
+- Send desk (section "Send desk and Needs you" below): built and deployed in dry run. `SUBMISSIONS_LIVE=false`, `EMAIL_SEND_LIVE=false`, `NEEDS_YOU_ENABLED=false`. Nothing is emailed to anyone outside; turning any of them on needs Sam's explicit yes.
 - Plans: `src/lib/plan-caps.ts` is the only table plan copy may quote. Starter 3 drafts a day / 30 a month, 3 brief rewrites a day, 1 workspace, 1 desk run a day. Pro 5 / 80, 6 brief rewrites (counted under `brief_rewrites_per_day_pro`, capped in code, no migration), 5 workspaces, journalists, 2 desk runs a day (desk-daily 06:00 Europe/Nicosia with Pro first, desk-pro-afternoon 14:00 Pro only) and Inngest `priority.run` +300 s on match-plan and desk-dispatch. Drafts caps live in `plan_limits` (Sam S1); `test/pricing-copy.test.ts` fails if the seed, the constants and the copy drift apart.
 - Email redesign "The Front Page" live in every email (sign-in, paid sign-in, brief ready, fresh link, approval digest): `src/lib/email-layout.ts`, images `/a/email-masthead-v2.png` and `/a/email-monster-editor-v2.png` (v1 PNGs still served).
 - Approval digest through Novu (EU, workflow `approval-needed`, Prod _id `6b130615cdc355060c9b9e1b`, Dev _id `6b130491a1a77a6994bba642`), Resend fallback. Novu body = `lab/email/novu-approval-needed.html` (Liquid, single-quoted literals only; dateline comes from `payload.dateline`, the app fills it). Previous Prod body saved at `work/novu/novu-approval-needed.prod.before.json` in the project workspace. Flags: APPROVAL_DIGEST_ENABLED, NOVU_ENABLED true; SUBMISSIONS_LIVE false.
@@ -67,6 +68,28 @@ Sam, 2026-12-05 02:09 EET: "Why take them off when we are still building? We are
 | Placement Proof | Starter and Pro: homepage pricing, paywall, scan flow | ladder-features agent, `feat/ladder-features` | Every live placement is recorded with its live link, screenshot, date and label, and shown in Results (VISION #24) |
 
 Also before launch: email sending on the customer's behalf (send desk, follow-ups, "Send on my behalf") and the "needs you" notices are built but held behind `SUBMISSIONS_LIVE`, `EMAIL_SEND_LIVE` and `NEEDS_YOU_ENABLED` (all false). Turning them on needs Sam's explicit yes, and cold journalist email needs the lawyer's read (rule 31).
+
+---
+
+## Send desk and Needs you (2026-12-05)
+
+Sam, 02:09 EET: "can agents draft and send emails on their own? Give them the capability." 02:12: agents also tell the customer when only they can help. Built on proven tools only: Resend (sending, webhooks), Novu (needs-you email), Inngest (schedules), Supabase (state).
+
+**How sending works.** `src/lib/send-desk.ts`, Inngest `send-desk` (hourly at :20 UTC, and at once after a yes on an email item), `src/routes/send.ts`.
+- Email items only: podcast guest requests, talk proposals, article proposals, newsletter features, community posts, review requests, releases, data stories, rapid reactions, Expert Wire pieces, emails to editors, journalist emails, follow-ups (every `ITEM` whose Review family is "email"). Listings and applications stay with the Submission Desk.
+- Autonomy per workspace, on Review ("How your team sends emails"): **Ask me first** (default; the customer's yes on the exact words, then it sends on its own) or **Send on my behalf** (an item that passes the fact check `guard.passed`, has a fit reason, no open gaps, a real subject and body and no compliance warning goes without asking, inside the cap; journalist emails always wait for a yes until the lawyer's read). Stored as the newest `audit_log` row `action=workspace.autonomy` for the subject (who, when, the words shown). Autopilot writes the approval of the exact words (`approved_hash`) before the DB guard is asked.
+- Every email: one recipient (`place.contact_email` / `email` / `to`, else the single address in the place's notes; none or several = held), From `"<customer name> via PRmonster" <scan@stauniverse.tech>`, Reply-To the customer's own sign-in email, plain text first plus a plain HTML twin with no images and no tracking, `List-Unsubscribe` + `List-Unsubscribe-Post` one-click, and an opt-out line with a signed link (`/api/email/opt-out`, HMAC with `EMAIL_LINK_SECRET`, else the service role key). Resend idempotency key `send-<outreach id>-<body hash>`.
+- Never: to an address in `public.suppressions` (opt-out, hard bounce, complaint), twice to one address inside 30 days from any workspace (`recipient_cooldown_days`), past the plan's daily cap (`emails_per_day` 3 Starter / 5 Pro), in the recipient's quiet hours (20:00 to 08:00 and weekends) when their zone is known (`place.tz`), for a stopped workspace, or for an unpaid one.
+- Status lives in `outreach.provider_receipt.send` (jsonb): would_send, held (with the reason), queued, sent, delivered, bounced, complained, replied, opted_out, failed. Review shows "Out the door" with VISION wording; Today shows an "Out the door" line once anything is ready or sent.
+- Follow-ups: Inngest `send-follow-ups` (daily 07:30 UTC). After a real send (not a dry run) with no reply after `follow_up_after_days` (5), one polite follow-up in the customer's voice with no new claims, as its own outreach row (`origin=follow_up`, `operation_key=followup:<first id>`, so never two) and an approvals card of kind `follow_up` (Ask me first) or sent by autopilot. "They replied" on Review (`POST /api/app/outreach/:id/replied`) or a reply event stops the thread and withdraws the follow-up.
+- Replies and bounces: `POST /api/email/resend-webhook` verifies the svix signature (`RESEND_WEBHOOK_SECRET`) and records delivered, bounced (hard bounces suppress), complained (suppress), opened (recorded only; PRmonster never adds open tracking). Replies go to the customer through Reply-To; Resend inbound is not set up (no receiving domain), so replies are marked by the customer.
+- **Not done (needs Sam):** the Resend webhook itself. The vault key "Resend API key novu-prmonster" is send-only (`restricted_api_key`), so the webhook cannot be created by API. Create it in the Resend dashboard (endpoint `https://prmonster.stauniverse.tech/api/email/resend-webhook`, events email.delivered, email.bounced, email.complained) and put its signing secret in the Worker: `wrangler secret put RESEND_WEBHOOK_SECRET`. Until then the endpoint answers 401 to everything.
+
+**Flags.** Real email only when `SUBMISSIONS_LIVE` AND `EMAIL_SEND_LIVE` are "true" (both "false" in `wrangler.jsonc`). With either off the desk dry-runs: it builds the exact email, logs it, keeps a preview on the receipt and marks the item "would send" (once per version). The DB guard still refuses a live queue without consent (`consent_id`, purpose outreach_on_behalf) and an exact-version approval, so live sending also needs the customer consent record from onboarding.
+
+**Needs you.** `src/lib/needs-you.ts`, Inngest `needs-you` (hourly at :40 UTC, and at once for an urgent ask) and `ask-answered`. A typed ask (question, proof, manual_step, deadline, reply) lives in `public.asks` (**migration 34 prepared, NOT applied**; until applied every call answers `migration_pending` and Today/`/app/needs-you` show nothing). Producers today: approvals expiring within 48 hours (deadline, urgent) and submissions in `needs_input` (proof or a step); any desk can call `createAsk`. Answers at `/app/needs-you` (text, yes or no, Done, or a file through `sniffFile`/`putUpload`, 25 MB, private `uploads` bucket under `asks/`), then `prmonster/ask.answered` sends `brief.updated` so the team picks the work back up. Bundled: one email at the digest hour, `needs_you_per_day` (1 Starter / 2 Pro); urgent at once, up to `needs_you_urgent_per_day` (3). Email in the Front Page layout through Novu workflow **needs-you** (Production `_id 6b135d448fc886f989a74826`, one email step printing `payload.subject` and `payload.html`), Resend fallback. In-app Novu feed not added: the Today card and `/app/needs-you` are the in-app surface.
+
+**Dry runs (operator only, always and only to founder@stauniverse.tech):** `POST /api/ops/send-desk/dry-run {outreach_id}` and `POST /api/ops/needs-you/dry-run`, with `x-debug-token`. Tested 2026-12-05 02:40 EET: both arrived in founder@stauniverse.tech (verified through Gmail): "[Dry run] The Nicosia founder building a transport app" (From "Aloya CY via PRmonster", Reply-To set, List-Unsubscribe present) and "Your team needs you for three things" (Novu, Stop press edition). The operator key used (`hark-send-desk-dryrun-2026-12-05` in `ops_keys`) was deactivated after the test.
 
 ---
 
@@ -250,6 +273,7 @@ All in `supabase/migrations/`. No `schema_migrations` table exists; status comes
 | 29 | app_core | applied 11-28 11:23 |
 | 30 | submission_desk (edited: no duplicate mandates) | applied 11-28 ~11:40 |
 | 31 | pitch_desk (edited: no voice_lines; scan FK set null) | applied 11-28 ~11:40 (before 30) |
+| 34 | needs_you_asks (`public.asks`) | **prepared, not applied** (2026-12-05); the code is tolerant until it is |
 | 32 | autodrafts (match ids, approval_prefs/digests, draft caps, subject anchor backfill) | **not applied**; BEGIN/ROLLBACK checked on a PGlite copy (docs/plans/35) |
 
 Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The old Worker ignores the new tables, so a Worker rollback alone is safe.
@@ -269,6 +293,8 @@ Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The o
 | `PITCH_DESK_ENABLED` | true | Drafts for approval; never sends |
 | `SUBMISSION_DESK_ENABLED` | true | Plans, dry runs, approvals |
 | `SUBMISSIONS_LIVE` | **false** | Pressing submit at all. Keep false until Sam explicitly says otherwise |
+| `EMAIL_SEND_LIVE` | **false** | Send desk sends real email only when this AND `SUBMISSIONS_LIVE` are true; else dry run. Sam's explicit yes only |
+| `NEEDS_YOU_ENABLED` | **false** | "Needs you" emails (Novu needs-you). Also needs migration 34 applied |
 | `AUTODRAFT_SUBJECTS`, `AUTODRAFT_SUBMISSION_ROUTE`, `APPROVAL_DIGEST_ENABLED` | unset (off) | Phase 2 autodrafts and the approval digest (branch `feat/phase2-autodrafts`, not deployed; docs/plans/35) |
 | `PUBLIC_LAUNCH` | unset | When true, Turnstile becomes mandatory |
 | `REVERSE_IMAGE_ENABLED` | unset (off) | Needs provider + key |
@@ -379,6 +405,8 @@ Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in 
 
 | Live version | Rolls back to | Change |
 |---|---|---|
+| `5460223b` | `84cb08f8` | Send desk + needs you, flags off (12-05) |
+| `84cb08f8` | `473acd6b` | Pro copy names rapid reaction and AI-citation tracking; launch gate (12-05) |
 | `95401a96` | `72f38354` | App Brief + Review for owners (11-28) |
 | `72f38354` | `158e6112` | Brief embed fix (11-28) |
 | `158e6112` | `13a4c89d` | Go-live drafting-only (11-28) |
