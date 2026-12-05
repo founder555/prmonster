@@ -1,0 +1,24 @@
+"""blender -b monster.blend -P render_anim.py -- OUTDIR START END [res] [samples] [step]
+Renders frames START..END (every `step`) of the turn loop into OUTDIR/f####.png, skipping
+frames that already exist, in one process (persistent data: the fur BVH is built once).
+The sandbox resets often, so frames are pushed to a scratch branch as they land (farm.sh)."""
+import bpy, sys, os
+a = sys.argv[sys.argv.index('--') + 1:]
+outdir, s, e = a[0], int(a[1]), int(a[2])
+res = int(a[3]) if len(a) > 3 else 768
+spp = int(a[4]) if len(a) > 4 else 32
+step = int(a[5]) if len(a) > 5 else 1
+scn = bpy.context.scene
+scn.render.resolution_x = scn.render.resolution_y = res
+scn.cycles.samples = spp
+scn.render.use_persistent_data = True
+os.makedirs(outdir, exist_ok=True)
+for f in range(s, e + 1, step):
+    path = os.path.join(outdir, 'f%04d.png' % f)
+    if os.path.exists(path):
+        continue
+    scn.frame_set(f)
+    scn.render.filepath = path + '.tmp.png'
+    bpy.ops.render.render(write_still=True)
+    os.replace(path + '.tmp.png', path)
+    print('FRAME_DONE', f, flush=True)

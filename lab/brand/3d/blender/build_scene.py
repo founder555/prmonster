@@ -72,13 +72,16 @@ nt.links.new(info.outputs['Intercept'], icp.inputs['Value'])
 nt.links.new(icp.outputs[0], dark.inputs[0])
 nt.links.new(ramp.outputs[0], dark.inputs[6])
 dark.inputs[7].default_value = rgb(60, 8, 5)
-nt.links.new(dark.outputs[2], hb.inputs['Color'])
+fb = nt.nodes.new('ShaderNodeBsdfPrincipled')
+nt.links.new(dark.outputs[2], fb.inputs['Base Color'])
+fb.inputs['Roughness'].default_value = 0.45
+fb.inputs['Sheen Weight'].default_value = 0.5
 hb.inputs['Roughness'].default_value = 0.42
 hb.inputs['Radial Roughness'].default_value = 0.55
 hb.inputs['Coat'].default_value = 0.08
 hb.inputs['IOR'].default_value = 1.55
 hb.inputs['Random Roughness'].default_value = 0.25
-nt.links.new(hb.outputs[0], out.inputs[0])
+nt.links.new(fb.outputs[0], out.inputs[0])   # (hair BSDF kept unlinked as an option)
 
 m_rim, nt, out = mat_nodes('rim')            # velvety lip of the socket
 b = nt.nodes.new('ShaderNodeBsdfPrincipled')
@@ -285,13 +288,15 @@ fill = area('fill', (5.0, -4.5, 1.2), 520, 5.0, (0.95, 0.97, 1.0))
 fill.visible_glossy = False          # its big disc reflection greyed the pupil
 area('top', (0.5, 1.5, 6.0), 650, 3.0)
 area('rim_back', (-2.5, 4.0, 2.5), 420, 3.0)
-wall = area('wall', (0.0, -1.0, 3.2), 900, 6.0)   # lifts the backdrop wall
-wall.rotation_euler = (math.radians(-60), 0, 0)
-wall.visible_glossy = False
-glint = area('eye_glint', (2.2, -6.0, 2.6), 40, 0.35)
+wall = area('wall', (0.0, 2.0, 4.0), 900, 6.0)    # lifts the backdrop wall only
+wall.rotation_euler = (math.radians(50), 0, 0)
+wall_only = bpy.data.collections.new('wall_only'); wall_only.objects.link(bd)
+wall.light_linking.receiver_collection = wall_only
+# eye glint: small hot disc linked to the eye only, placed so its reflection lands
+# upper-right of the pupil like the render's highlight
+glint = area('eye_glint', (2.7, -4.7, 3.9), 900, 0.3)
 eye_only = bpy.data.collections.new('eye_only'); eye_only.objects.link(eye)
 glint.light_linking.receiver_collection = eye_only
-glint.light_linking.blocker_collection = None
 world = bpy.data.worlds.new('world'); scn.world = world
 world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = rgb(200, 196, 188)
