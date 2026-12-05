@@ -8,6 +8,9 @@
  *                         a draft without a card (older rows) keeps POST /api/pitches/:id/approve. Filled gaps go through
  *                         /api/pitches/:id/edit first (new words, new card). Nothing sends.
  *   GET /app/today        the app home (2026-12-04): what needs you, what your team did, next (src/lib/today-view.ts)
+ *   GET /app/results      Placement Proof (PROOF_ENABLED, docs/plans/37): what is live, with link, date, passage and
+ *                         screenshot; what is still being checked; AI answers trend and fixes on Pro (AI_CITATIONS_ENABLED).
+ *   GET /app/results/shot/:placement  the screenshot of a found page (owner only, private storage).
  *   GET /app              -> /app/today
  *   GET /app/w?k=&next=   switch workspace (2026-12-04): remembers the choice (cookie pm_ws) and opens next for it.
  *                         Today, Review and Brief are scoped to the selected workspace (src/lib/workspaces.ts).
@@ -27,6 +30,9 @@ import { switcherHtml, viewOnlyLine, WS_JS } from "../lib/workspace-html";
 import { personName } from "../lib/names";
 import { readAutonomy, sendLive } from "../lib/send-desk";
 import { sendPanel } from "../lib/send-html";
+import { loadResults } from "../lib/results-view";
+import { RESULTS_CSS, asResultsPage, resultsMain } from "../lib/results-html";
+import { getUpload } from "../lib/files";
 
 type Any = Record<string, any>;
 export interface AppUiDeps { db: (env: Env) => Pick<Db, "select">; user: (c: Context<{ Bindings: Env }>) => Promise<User | null> }
@@ -54,7 +60,7 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const cur = ws ? pickWorkspace(ws, c.req.query("w"), readCookie(c.req.header("cookie"))) : null;
     return { ws, cur };
   };
-  const NEXT = new Set(["/app/today", "/app/review", "/app/brief"]);
+  const NEXT = new Set(["/app/today", "/app/review", "/app/brief", "/app/results"]);
   r.get("/w", async (c) => {
     const u = await deps.user(c); if (!u) return signIn(c);
     const k = c.req.query("k") ?? ""; const next = NEXT.has(c.req.query("next") ?? "") ? c.req.query("next")! : "/app/today";
@@ -81,6 +87,35 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const head = sw ? todayHeader(v).replace('<span class="who">', () => sw + '<span class="who">') : todayHeader(v);
     const ro = ws ? viewOnlyLine(ws, cur) : "";
     return c.html(appTodayPage.replace("__APP_HEAD__", () => head).replace("__APP_JS__", () => TODAY_LOCAL).replace("__APP_MAIN__", () => ro + todayMain(v)), 200, PRIV);
+  });
+
+  // Results: Placement Proof (and AI answers on Pro). Same subject choice as Today.
+  r.get("/results", async (c) => {
+    if (c.env.PROOF_ENABLED !== "true") return c.notFound();
+    const u = await deps.user(c); if (!u) return signIn(c);
+    const db = deps.db(c.env);
+    const { ws, cur } = await wsFor(c, db, u.id);
+    const sid = cur ? cur.todaySubjectId : await pickSubject(db, u.id, null);
+    if (!sid || !(await userOwnsSubject(db, sid, u.id))) return c.redirect("/app/brief", 302);
+    const d = await loadResults(db as any, sid, { citations: c.env.AI_CITATIONS_ENABLED === "true", shareSecret: c.env.PROOF_SHARE_SECRET ?? null });
+    if (!d) return c.redirect("/app/brief", 302);
+    const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
+    const head = `<a class="lg" href="/app/today" aria-label="PRmonster"><img src="/a/prmonster-logo-transparent-onlight-1200.webp" width="1200" height="198" alt="PRmonster"></a>` +
+      (ws ? switcherHtml(ws, cur, "/app/results") : "") + `<span class="who">${d.site ? `<img class="fv" src="/api/fav?sz=64&amp;domain=${encodeURIComponent(d.site)}" width="20" height="20" alt="">` : ""}<b>${esc(d.name)}</b></span>`;
+    return c.html(asResultsPage(appTodayPage).replace("__APP_HEAD__", () => head).replace("__APP_JS__", () => RESULTS_CSS + (ws ? `<script>${WS_JS}</script>` : ""))
+      .replace("__APP_MAIN__", () => (ws ? viewOnlyLine(ws, cur) : "") + resultsMain(d.name, d.proof, d.cite, d.share)), 200, PRIV);
+  });
+  r.get("/results/shot/:id", async (c) => {
+    if (c.env.PROOF_ENABLED !== "true") return c.notFound();
+    const id = c.req.param("id"); const u = await deps.user(c); if (!u) return signIn(c);
+    if (!UUID.test(id)) return c.notFound();
+    const db = deps.db(c.env);
+    const [p] = await db.select<Any>("placements", `id=eq.${id}&select=id,subject_id`);
+    if (!p || !(await userOwnsSubject(db, p.subject_id, u.id))) return c.notFound();
+    const [e] = await db.select<Any>("subject_events", `subject_id=eq.${p.subject_id}&kind=eq.result&refs->>placement_id=eq.${id}&select=refs&limit=1`);
+    const path = String(e?.refs?.screenshot ?? ""); if (!/^proof\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png)$/.test(path)) return c.notFound();
+    const bytes = await getUpload(c.env, path).catch(() => null); if (!bytes) return c.notFound();
+    return new Response(bytes, { headers: { "content-type": path.endsWith(".png") ? "image/png" : "image/jpeg", ...PRIV } });
   });
 
   r.get("/brief", async (c) => {

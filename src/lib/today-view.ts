@@ -171,7 +171,7 @@ export function buildToday(r: TodayRows): TodayView {
   if (next.length < 2) for (const h of hb.slice(0, 2 - next.length)) if (h?.issue) next.push({ title: undash(h.issue), line: undash(h.fix ?? h.why ?? ""), dom: null });
 
   // ---- presence (v2), only what is measured for every customer
-  const live = r.placements.filter((p) => p.verification === "verified" || p.verification === "live");
+  const live = r.placements.filter((p) => p.verification === "supported" || p.verification === "verified" || p.verification === "live"); // Placement Proof writes supported
   const approved = r.outreach.filter((o) => o.state === "approved").length;
   const presence: PresenceItem[] = [
     { id: "links", title: "Earned links", status: r.outside.now ? n0(r.outside.now, "site", "sites") : "None yet", tone: r.outside.now ? "ok" : "bad",

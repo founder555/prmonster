@@ -51,6 +51,12 @@ export interface Env {
   // VPS browser (browserless Docker on Alibaba ECS behind Caddy, vps/): off unless RUNNER_ENABLED="true" (var) AND RUNNER_URL (var) AND RUNNER_TOKEN (secret).
   RUNNER_ENABLED?: string; RUNNER_URL?: string; RUNNER_TOKEN?: string;
   PROFILES_VPS_BROWSER?: string;        // social.ts Source "vps_browser" (after Cloudflare, before Daytona); needs the runner on too
+  // Ladder features (2026-12-05, feat/ladder-features). Each off unless its flag is "true". Docs: docs/plans/37-ladder-features.md.
+  PROOF_ENABLED?: string;               // Placement Proof: re-check each item that went out, save the live link + evidence, Results page
+  PROOF_SHARE_SECRET?: string;          // HMAC secret for public proof cards (/proof/:token); unset = sharing off
+  RAPID_REACTION_ENABLED?: string;      // Rapid Reaction desk (Pro): news in the customer's topics -> reaction drafts with a deadline
+  AI_CITATIONS_ENABLED?: string;        // AI-citation tracking (Pro): weekly checks of AI answers for the customer's key queries; needs migration 35
+  AI_CITATIONS_PAGES?: string;          // optional allowlist of public AI answer page templates ("name|https://.../?q={q}"), default none (ToS)
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

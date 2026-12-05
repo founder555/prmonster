@@ -14,6 +14,7 @@ import { accountPage, callbackPage, paidPage, uiCss, uiJs, scanJs } from "./page
 
 import { submissions } from "./routes/submissions";
 import { emailRoutes, needsYouUi, sendApp, sendOps } from "./routes/send";
+import { proofRoutes } from "./routes/proof";
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
   await next();
@@ -49,6 +50,7 @@ app.route("/api", api);
 app.get("/app/paid", (c) => c.html(paidPage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" }));
 app.route("/app", needsYouUi);
 app.route("/app", appUi);
+app.route("/proof", proofRoutes); // public proof cards (PROOF_ENABLED + PROOF_SHARE_SECRET), docs/plans/37
 app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
 const textAsset = (body: string, type: string) => () => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=300, must-revalidate" } });
