@@ -8,6 +8,7 @@ import {
 import { planPool, runMatchPlan, topUpPool } from "../src/lib/autodraft.ts";
 import { placeScope } from "../src/lib/place-fit.ts";
 import type { PageRead } from "../src/agents/firm/verify.ts";
+import { bankScanRoutes } from "../src/agents/desk.ts";
 
 const page = (url: string, text: string, extra: Partial<PageRead> = {}): PageRead => ({ url, final_url: url, status: 200, error: null, title: extra.title ?? "Home", text, links: [], via: "fetch", shell: false, blocked: null, parked: null, ...extra });
 const LONG = "We publish news and features every day. Send us your story tips and press releases through our newsroom page and our editors read every one. ".repeat(4);
@@ -102,7 +103,7 @@ const LONG = "We publish news and features every day. Send us your story tips an
   const g = scopeFor(base, { title: "x", text: `${LONG} We feature founders from anywhere in the world, open to all.` });
   assert.deepEqual(g.geographies, ["global"]); assert.ok(g.quote && /open to all|anywhere/.test(g.quote), "the quote is kept as evidence");
   // a row the matcher reads back has the same scope
-  const row = growthRow(toCandidate({ url: "https://talkshow.example/guests", name: "Talk Show Ghana", category: "podcast", place_type: "guest_podcast", via: "exa", from: null, regionHint: hint, query: "q", mission: "coverage:podcast" })!,
+  const row = growthRow(toCandidate({ url: "https://talkshow.example/guests", name: "Talk Show", category: "podcast", place_type: "guest_podcast", via: "exa", from: null, regionHint: hint, query: "q", mission: "coverage:podcast" })!,
     judgePage(page("https://talkshow.example/guests", `${LONG} Apply to be a guest on the show about agriculture.`, { title: "Talk Show Ghana" })), { discoveredBy: "coverage:podcast", topics: ["agriculture", "fashion"] });
   assert.equal(placeScope(row).scope, "regional"); assert.deepEqual(row.geographies, ["GH"]);
   assert.equal(row.counted, false); assert.equal(row.freshness_state, "seed_unverified"); assert.equal(row.discovered_by, "coverage:podcast");
@@ -171,23 +172,41 @@ assert.equal(routeCategory("About us", "https://x.example/about"), null, "not a 
   const exa: any = { search: async (key: string, s: any) => { searches.push({ key, ...s }); return [{ url: "https://ghanaeventsawards.example/enter", title: "Ghana Events Awards: enter" }, { url: "https://known.example", title: "Known" }, { url: "https://dead.example", title: "Dead" }]; } };
   const fetcher = async (u: string) => u.includes("dead") ? page(u, "", { status: 503 }) : page(u, `${LONG} Event ushering and protocol firms in Ghana can enter. Ghana's events industry awards.`, { title: "Ghana Events Awards" });
   const wd = async () => ({ results: { bindings: [{ item: { value: "http://www.wikidata.org/entity/Q77" }, itemLabel: { value: "Accra Daily" }, site: { value: "https://accradaily.example" } }] } });
-  const day = new Date(Date.UTC(2026, 11, 6)); // award day in the rotation
+  const day = new Date(Date.UTC(2026, 11, 6)); // contributed-article day; Wikidata reads incubators and accelerators
   const t = await topUpPool(db as any, SID, { exa, fetcher, wikidata: wd as any, now: day });
   assert.equal(t.thin, true); assert.equal(searches.length, 1); assert.equal(searches[0].key, `topup:${SID}:2026-12-06`, "one search a subject a day (the key dedupes)");
-  assert.equal(t.new, 2, "the award and the Wikidata outlet"); assert.equal(t.dup, 1); assert.equal(t.rejected, 1);
+  assert.equal(t.new, 2, "the Exa find and the Wikidata accelerator"); assert.equal(t.dup, 1); assert.equal(t.rejected, 1);
   const added = db.T.destinations.filter((d) => t.ids.includes(d.id));
   assert.ok(added.every((d) => d.discovered_scan === SCAN && d.counted === false && d.geographies[0] === "GH"), "linked to the subject's scan, unverified, scoped to Ghana with evidence");
   assert.ok(added.some((d) => /found for a event ushering subject in Ghana/.test(d.fit_notes)));
   // the Place Verifier passed them (simulated): they join the plan's pool, ahead of the brief's own list
   for (const d of added) Object.assign(d, { verify_status: "verified" });
   const pool = (await planPool(db as any, SID, t.ids))!;
-  assert.deepEqual(pool.seeds.filter((s) => s.destination_id).map((s) => s.destination_id).sort(), [...t.ids].sort(), "verified top-up finds that fit the subject become seeds");
+  const byName = (n: RegExp) => added.find((d) => n.test(d.name))!.id;
+  assert.deepEqual(pool.seeds.filter((s) => s.destination_id).map((s) => s.destination_id), [byName(/Ghana Events/)],
+    "a verified top-up find that fits becomes a seed; the accelerator (for startups) does not fit an ushering agency, the fit gate still holds");
+  assert.equal((await planPool(db as any, SID, []))!.seeds.length, 0, "without the top-up ids the pool stays as the brief left it");
   const plan = await runMatchPlan(db as any, SID, { exa: null, llm: null, extraBankIds: t.ids });
-  assert.equal(plan.existing, 0); assert.equal((plan as any).deferred, 2, "shared places still wait for the per-subject judge (no model here = not queued)");
+  assert.equal(plan.existing, 0); assert.equal((plan as any).deferred, 1, "shared places still wait for the per-subject judge (no model here = not queued)");
   // a pool that is not thin is left alone
   for (let i = 0; i < GROWTH_CAPS.topupThin; i++) db.T.briefs[0].content.firm.places.team.push({ id: `33333333-3333-4333-8333-00000000000${i}`, name: `T${i}`, url: `https://t${i}.example`, category: "podcast" });
   const again = await topUpPool(db as any, SID, { exa, fetcher, now: day });
   assert.equal(again.thin, false); assert.equal(searches.length, 1, "no search when the pool is full");
+}
+
+// ---- free press scan: routes saved to the bank, linked to the scan and to their opportunity rows
+{
+  const SCAN = "44444444-4444-4444-8444-444444444444";
+  const db = bankDb({ destinations: [{ id: "dk", place_key: "known-pod.example/guests", domain: "known-pod.example", category: "podcast" }],
+    opportunities: [{ id: "o1", url: "https://newpod.example/be-a-guest", name: "Be a guest on New Pod" }, { id: "o2", url: "https://known-pod.example/guests", name: "Known Pod podcast guests" },
+      { id: "o3", url: "https://about.example/team", name: "Our team" }, { id: "o4", url: "https://deadpod.example/podcast", name: "Dead podcast" }] });
+  const fetcher = async (u: string) => u.includes("deadpod") ? page(u, "", { status: 404 }) : page(u, `${LONG} Apply to be a guest on our podcast.`);
+  const r = await bankScanRoutes(db as any, { scanId: SCAN, themes: [] }, db.T.opportunities as any, fetcher);
+  assert.deepEqual([r.added, r.rejected, r.linked], [1, 1, 2]);
+  const fresh = db.T.destinations.find((d) => d.place_key === "newpod.example/be-a-guest")!;
+  assert.equal(fresh.discovered_scan, SCAN); assert.equal(fresh.discovered_by, "free_scan:opportunity"); assert.equal(fresh.category, "podcast"); assert.deepEqual(fresh.geographies, ["unknown"], "no evidence = unknown, never global");
+  assert.equal(db.T.opportunities.find((o) => o.id === "o1")!.destination_id, fresh.id); assert.equal(db.T.opportunities.find((o) => o.id === "o2")!.destination_id, "dk");
+  assert.equal(db.T.opportunities.find((o) => o.id === "o3")!.destination_id, undefined, "not a place kind = not banked");
 }
 
 console.log("bank-growth: ok");
