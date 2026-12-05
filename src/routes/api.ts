@@ -507,6 +507,12 @@ api.post("/ops/harvest", async (c) => {
   if (!(await debugOk(c))) return c.json({ error: "not_found" }, 404, PRIVATE);
   const cells = Number(c.req.query("cells") ?? 2); const count = Number(c.req.query("count") ?? 100);
   const ids = (c.req.query("cell_ids") ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]+:[a-z_]+$/.test(x));
+  if (c.req.query("mode") === "grow") {
+    // Bank growth now (place-missions: coverage rotation on Exa + Wikidata), same caps as the 6-hourly run.
+    const exa = Math.max(0, Math.min(3, Number(c.req.query("exa") ?? 3) || 0)); const wikidata = Math.max(0, Math.min(4, Number(c.req.query("wikidata") ?? 2) || 0));
+    await inngest.send({ name: "prmonster/places.missions", data: { exa, wikidata } });
+    return c.json({ ok: true, mode: "grow", exa, wikidata }, 202, PRIVATE);
+  }
   if (c.req.query("mode") === "agent") {
     // Agent batch: one place_harvester task per cell (Exa search + contents through the exa:harvest pool), beside the Websets path.
     const db = new Db(c.env); const n = Math.max(1, Math.min(4, cells || 1));
