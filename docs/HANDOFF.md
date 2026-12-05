@@ -56,6 +56,18 @@ Migrations: run the SQL through the Supabase Management API (or `supabase db pus
 
 Not in this repo (live in Hark's project workspace, ask Sam for copies if needed): screenshots, the PDF dossiers, the full-size brand kit (1024 px icons, social and web sets), the in-progress `app1` concepts, and anything with secrets. Plans, the infra log snapshot and the lab source are now in `docs/plans/` and `lab/`.
 
+## Launch gate (must be built before public launch)
+
+Sam, 2026-12-05 02:09 EET: "Why take them off when we are still building? We are not done yet right?" The site is not launched and Stripe is in test mode, so plan copy names features that are part of the product being built. Every feature below is named in customer copy and does **not** run in production yet. Public launch (`PUBLIC_LAUNCH=true`, Stripe live mode) is blocked until each one runs in production, or its words come out of the copy. `test/pricing-copy.test.ts` fails if this section or one of these rows goes missing.
+
+| Feature named in copy | Where it is named | Owner / branch | Done when |
+|---|---|---|---|
+| Rapid reaction | Pro: homepage pricing, paywall, `/account`, scan upgrade sheet | ladder-features agent, `feat/ladder-features` | The Release-Day / Rapid Reaction desk turns a release or breaking story into the customer's reaction within hours and puts it in Review (VISION #12) |
+| AI-citation tracking | Pro: homepage pricing, paywall, `/account`, scan upgrade sheet | ladder-features agent, `feat/ladder-features` | AI answers about the customer are checked on a schedule and citations are logged and shown; measured, never promised (VISION #19) |
+| Placement Proof | Starter and Pro: homepage pricing, paywall, scan flow | ladder-features agent, `feat/ladder-features` | Every live placement is recorded with its live link, screenshot, date and label, and shown in Results (VISION #24) |
+
+Also before launch: email sending on the customer's behalf (send desk, follow-ups, "Send on my behalf") and the "needs you" notices are built but held behind `SUBMISSIONS_LIVE`, `EMAIL_SEND_LIVE` and `NEEDS_YOU_ENABLED` (all false). Turning them on needs Sam's explicit yes, and cold journalist email needs the lawyer's read (rule 31).
+
 ---
 
 ## 1. Vision and positioning

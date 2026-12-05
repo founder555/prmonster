@@ -34,7 +34,7 @@ html = html.replace("    </style>", LEAVE, 1)
 html = html.replace('<p class="x-plan__price">$99 <small>/ month</small></p>\n                <p class="x-body">One story a month, placed and tracked.</p>',
   '<p class="x-plan__price">$25 <small>/ month</small></p>\n                <p class="x-body">Listings, applications, articles, podcasts and stories drafted in your words, up to 3 a day, ready to approve, plus profile upgrades and Placement Proof.</p>')
 html = html.replace('<p class="x-plan__price">$199 <small>/ month</small></p>\n                <p class="x-body">Up to three stories a month, plus syndication to partner outlets.</p>',
-  '<p class="x-plan__price">$100 <small>/ month</small></p>\n                <p class="x-body">Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, emails to journalists, and up to 5 workspaces.</p>')
+  '<p class="x-plan__price">$100 <small>/ month</small></p>\n                <p class="x-body">Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, emails to journalists, and up to 5 workspaces.</p>')
 assert "$99" not in html and "$199" not in html, "pricing not replaced"
 # Vision fix 6 (Sam 2026-12-05): the Shape step names the whole ladder, not pitches (copy only, no redesign).
 html = html.replace("We turn your work into stories, articles and pitches, in your words.", "We turn your work into listings, applications, articles and stories, in your words.")
