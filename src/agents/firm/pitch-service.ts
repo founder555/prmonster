@@ -71,10 +71,17 @@ export async function otherDrafts(db: Db, o: Any): Promise<OtherDraft[]> {
   } catch { return []; }
 }
 export function writerInputFrom(content: Any, voice: VoiceLine[], place: Place, scanId: string | null, today: string) {
-  const pack: Source[] = sourcePack(content, voice);
+  // A rapid reaction answers one news story: the story itself is a source the writer may cite (its own words, its link).
+  const pack: Source[] = [...sourcePack(content, voice), ...newsSources(place)];
   const name = String(typeof content?.subject === "string" ? content.subject : content?.subject?.name ?? "the customer");
   const company = content?.strategy?.customer_type === "company_founder" || content?.firm?.profile?.entity_kind === "company";
   return { place, subject: { name, lead: leadFrom(content), voice: company ? "we" as const : "I" as const }, pack, scanId, today };
+}
+/** The news story a rapid reaction answers (place.story, written by lib/rapid-reaction.ts), as a citable source. */
+export function newsSources(place: Place & { story?: Any }): Source[] {
+  const st = place?.story; if (!st?.url) return [];
+  const text = String(st.highlight || st.title || "").replace(/\s+/g, " ").trim(); if (!text) return [];
+  return [{ ref: "N1", id: `news:${String(st.url).slice(0, 200)}`, kind: "evidence", text, quote: text.slice(0, 600), url: String(st.url), label: String(st.outlet || st.title || "News story").slice(0, 80) }];
 }
 /** The person behind the subject, as a source names them ("Samuel Adu-Berekorang leads Aloya CY ..."). */
 export function leadFrom(content: Any): string | null {
@@ -91,7 +98,9 @@ export function leadFrom(content: Any): string | null {
 
 export async function draftCard(db: Db, o: Any, send?: Send | null) {
   return requestItemApproval(db, send, { subjectId: o.subject_id, kind: "outreach", refId: o.id, payloadHash: o.body_hash, matchId: o.match_id ?? null,
-    routeKind: routeKindOf(o.place?.channel_type), title: o.place?.name ?? null, type: o.place_type, item: itemOfRow(o), desk: "pitch" });
+    routeKind: routeKindOf(o.place?.channel_type), title: o.place?.name ?? null, type: o.place_type, item: itemOfRow(o), desk: o.place?.desk === "rapid_reaction" ? "rapid_reaction" : "pitch",
+    // A rapid reaction has a news deadline: its card expires then (the approval expiry timer reads expires_at).
+    expiresAt: typeof o.place?.deadline === "string" ? o.place.deadline : null });
 }
 /** Saves a writer result on the row: awaiting_approval with the draft, or failed with the reason. */
 export async function saveDraft(db: Db, id: string, r: WriterResult, send?: Send | null) {

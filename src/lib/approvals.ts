@@ -115,7 +115,7 @@ export const preparedLine = (item: ItemType, name: string) => `Your team prepare
  * Never throws: a missing card is caught by the next dispatch, a lost draft is not.
  */
 export async function requestItemApproval(db: ItemDb, send: Send | null | undefined, it: { subjectId: string; kind: "outreach" | "submission"; refId: string;
-  payloadHash: string; matchId?: string | null; routeKind?: string | null; title?: string | null; type?: string | null; item?: ItemType | null; desk: "pitch" | "submission"; expiresAt?: string | null }) {
+  payloadHash: string; matchId?: string | null; routeKind?: string | null; title?: string | null; type?: string | null; item?: ItemType | null; desk: "pitch" | "submission" | "rapid_reaction"; expiresAt?: string | null }) {
   try {
     // The item type rides on the card as its label in approvals.summary ("Listing · Crunchbase"), so the digest and Today
     // name it without reading the item row (no migration: summary is an existing customer-safe text column).
