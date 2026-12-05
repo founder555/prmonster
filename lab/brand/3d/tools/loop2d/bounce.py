@@ -27,12 +27,23 @@ def h_of(u):
     s = (u - U0)/(U1 - U0); return HOP*(1 - abs(2*s - 1)**2.3)   # flatter than a parabola: a little hang
 def gaze_of(u):  # tiny glance up around the top of the hop
     g = ss((u - 0.33)/0.07)*(1 - ss((u - 0.50)/0.08)); return G0 + np.array([0.0, -22.0])*g
-BLINK = None   # optional: function u -> lid closure 0..1 (set by lid.py when the lid is good enough)
+# blink on landing: lids from lid.py (sphere-shell lids skinned with the body fur), 15-sample motion blur
+import lid as LID
+BT, TC, TH, TO = 0.655*T, 0.10, 0.04, 0.14
+def blink_t(t):
+    d = t - BT
+    if d < 0 or d > TC + TH + TO: return 0.0
+    if d < TC: return float(ss(d/TC))
+    if d < TC + TH: return 1.0
+    return float(1 - ss((d - TC - TH)/TO))
+USE_BLINK = os.environ.get('BOUNCE_BLINK', '1') == '1'
 
 def frame(i):
     u = (i % N)/N; sy = sy_of(u); h = h_of(u); sx = 1/np.sqrt(sy)
     e = R0.eye_layer(gaze_of(u))
-    if BLINK is not None and BLINK(u) > 0: e = BLINK_APPLY(e, BLINK(u))
+    t = u*T
+    if USE_BLINK and max(blink_t(t + dt) for dt in (-0.012, 0, 0.012)) > 0:
+        e = np.mean([LID.lid_apply(e, blink_t(t + dt)) for dt in np.linspace(-0.014, 0.014, 15)], 0)
     rgb = CUT[..., :3]*(1 - R0.eyeblend) + e*R0.eyeblend
     src = np.dstack([rgb*CA, CA[..., 0]])
     ys = FOOT - (FOOT_OUT - h - yy)/(K*sy)

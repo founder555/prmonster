@@ -61,3 +61,5 @@ the blink render); the two motion-blurred blink frames are soft; the iris rim ke
 upper-right edge as it moves; the h264 loop point differs by about one frame of encoder noise.
 
 v1 (procedural Three.js capture) is kept as `raw/loading-v1.mp4/.webm/.gif`; `tools/capture.py` rebuilds it.
+
+Bounce loop: `cd tools/loop2d && python3 prep.py && python3 bounce.py 0 72` (BOUNCE_BLINK=0 to skip the landing blink), then `sh tools/loop2d/encode.sh` from lab/brand/3d/.
