@@ -1,6 +1,6 @@
 """blender -b monster.blend -P render_anim.py -- OUTDIR START END [res] [samples] [step]
 Renders frames START..END (every `step`) of the turn loop into OUTDIR/f####.png, skipping
-frames that already exist, in one process (persistent data: the fur BVH is built once).
+frames that already exist, in one process (persistent data off: it segfaults with curves in this build).
 The sandbox resets often, so frames are pushed to a scratch branch as they land (farm.sh)."""
 import bpy, sys, os
 a = sys.argv[sys.argv.index('--') + 1:]
@@ -11,7 +11,8 @@ step = int(a[5]) if len(a) > 5 else 1
 scn = bpy.context.scene
 scn.render.resolution_x = scn.render.resolution_y = res
 scn.cycles.samples = spp
-scn.render.use_persistent_data = True
+bpy.data.objects['cam'].data.lens = 54          # wider than the stills: room for the hops
+scn.render.use_persistent_data = False   # True segfaults on frame 2 with curves (Debian 4.3.2)
 os.makedirs(outdir, exist_ok=True)
 # interleaved order (every 4th frame, then the 2nds, then the rest): if time runs out, a
 # full-length loop at a lower frame rate already exists

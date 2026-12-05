@@ -337,7 +337,7 @@ scn.view_settings.view_transform = 'Standard'
 scn.view_settings.look = 'None'
 scn.view_settings.exposure = -0.75
 r.image_settings.file_format = 'PNG'
-r.use_persistent_data = True
+r.use_persistent_data = False
 
 # ---------------------------------------------------------------- animation
 def key(ob, path, frame, value):
@@ -347,7 +347,7 @@ def sq_key(f, s): key(squash, 'scale', f, (1 / math.sqrt(s), 1 / math.sqrt(s), s
 def spin_key(f, deg): key(spin, 'rotation_euler', f, (0, 0, math.radians(deg)))
 
 # hop 1 (f1-45): anticipation, launch stretch, apex, land squash, recover
-for f, z in ((1, 0), (9, 0), (14, 0.02), (24, 0.48), (34, 0.02), (36, 0)):
+for f, z in ((1, 0), (9, 0), (14, 0.02), (24, 0.38), (34, 0.02), (36, 0)):
     hop_key(f, z)
 for f, s in ((1, 1.0), (9, 0.86), (13, 1.12), (20, 1.03), (24, 1.0), (32, 1.06), (36, 0.84),
              (41, 1.04), (45, 0.99)):
