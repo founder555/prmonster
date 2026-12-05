@@ -1,8 +1,9 @@
 /** Phase 2 autodrafts: caps, dedupe, route order, Pro-only journalists, allowlist, cards written by the desks, digest. */
 import assert from "node:assert/strict";
-import { allowlisted, pickForToday, routeFor, runDispatch, runMatchPlan, seedsFromBrief, briefRewriteAllowed, proSubjects, proFirst, type QueueMatch } from "../src/lib/autodraft.ts";
+import { allowlisted, pickForToday, refitQueued, routeFor, runDispatch, runMatchPlan, seedsFromBrief, briefRewriteAllowed, proSubjects, proFirst, type QueueMatch } from "../src/lib/autodraft.ts";
 import { PLAN_CAPS } from "../src/lib/plan-caps.ts";
-import { requestItemApproval, closeItemCard } from "../src/lib/approvals.ts";
+import { requestItemApproval, closeItemCard, decideApproval } from "../src/lib/approvals.ts";
+import { founderGuard } from "../src/agents/firm/brief.ts";
 import { digestEmail, localParts, runDigest, type ApprovalNotifier } from "../src/lib/approval-notify.ts";
 
 const SID = "11111111-1111-4111-8111-111111111111";
@@ -182,8 +183,50 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     db.T.destinations.push({ id: id(21), name: "Alchemy Dapp Store", official_url: "https://www.alchemy.com/dapps/submit", category: "listing_directory", verify_status: "verified", segments: ["startup_founder", "professional_expert", "fintech"], geographies: ["global"] });
     db.T.matches.push({ id: id(60), subject_id: SID, destination_id: id(21), opportunity_id: null, route_kind: "listing", difficulty: null, rank: 1, state: "queued" });
     const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
-    assert.equal(d.started.length, 0); assert.ok(d.skipped.some((x: any) => x.id === id(60) && x.why === "not_a_fit"));
+    assert.equal(d.skipped, "nothing_queued"); assert.deepEqual(d.not_a_fit, [id(60)], "the whole queue is re-checked before picking");
     assert.equal(db.T.matches.find((x: Row) => x.id === id(60)).state, "skipped"); assert.equal(db.T.outreach.length, 0, "nothing drafted"); }
+  // Kate (2026-12-05): Cyprus Startup Directory, tagged global, queued before the gate, against a Ghana subject, even with the
+  // v3 profile that wrongly said startup_founder: skipped at dispatch with a reason written for her, never drafted; a fitting
+  // Ghana place in the same queue still drafts.
+  { const { db } = world("starter"); const kate = { entity_kind: "person", segments: ["professional_expert", "startup_founder"], topics: ["sales", "financial services", "event management", "customer retention"], regions: ["Ghana"],
+      one_line: "Sales retention officer and founder of Glorious-Evince Executive Services based in Ghana." };
+    db.T.briefs[0].content = { ...bigBrief, firm: { ...bigBrief.firm, places: { team: [], bank: [{ id: id(23), name: "Ghana Events Awards", url: "https://gea.example", category: "award" }] }, profile: kate } } as any;
+    db.T.destinations.push({ id: id(22), name: "Cyprus Startup Directory", official_url: "https://cyprusstartups.example", category: "listing_directory", verify_status: "verified", segments: ["startup_founder", "professional_expert", "fintech"], geographies: ["global"] },
+      { id: id(23), name: "Ghana Events Awards", official_url: "https://gea.example", category: "award", verify_status: "verified", segments: ["local_service"], audience_topics: ["event management"], geographies: ["GH"] });
+    db.T.matches.push({ id: id(61), subject_id: SID, destination_id: id(22), opportunity_id: null, route_kind: "listing", difficulty: null, rank: 1, state: "queued" },
+      { id: id(62), subject_id: SID, destination_id: id(23), opportunity_id: null, route_kind: "other", difficulty: null, rank: 2, state: "queued" });
+    const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
+    const m = db.T.matches.find((x: Row) => x.id === id(61));
+    assert.equal(m.state, "skipped"); assert.equal(m.blocked_reason, "not_a_fit"); assert.match(m.reason, /CY/); assert.match(m.reason, /you are based in GH/);
+    assert.ok(d.skipped.some((x: any) => x.id === id(61) && x.why === "not_a_fit")); assert.ok(!db.T.outreach.some((o: Row) => o.match_id === id(61)), "never drafted");
+    assert.deepEqual(d.started.map((x: any) => x.match_id), [id(62)], "the Ghana place she fits still drafts");
+    // recompose sweep: the same gate over every waiting shared place, team finds untouched
+    db.T.matches.push({ id: id(63), subject_id: SID, destination_id: id(21), opportunity_id: null, route_kind: "listing", difficulty: null, rank: 3, state: "proposed" },
+      { id: id(64), subject_id: SID, destination_id: null, opportunity_id: id(9), route_kind: "other", difficulty: null, rank: 4, state: "queued" });
+    db.T.destinations.push({ id: id(21), name: "CSS Weekly", official_url: "https://css-weekly.com", category: "newsletter", verify_status: "verified", segments: ["creator", "education", "professional_expert"], geographies: ["global"] });
+    const r = await refitQueued(db, SID, kate);
+    assert.deepEqual(r.skipped.map((x) => x.name), ["CSS Weekly"]); assert.match(r.skipped[0].why, /developers and code/);
+    assert.equal(db.T.matches.find((x: Row) => x.id === id(64)).state, "queued", "the subject's own team finds are not re-gated");
+    assert.deepEqual(await refitQueued(db, SID, null), { checked: 0, kept: 0, skipped: [] }, "no profile = no change"); }
+  // A skipped card takes its match out of awaiting_approval
+  { const { db, send } = world("starter");
+    db.T.matches.push({ id: id(70), subject_id: SID, destination_id: id(20), opportunity_id: null, route_kind: "listing", state: "awaiting_approval" });
+    db.T.approvals.push({ id: id(71), subject_id: SID, kind: "outreach", ref_id: id(72), payload_hash: "h1", state: "pending", match_id: id(70) });
+    const r: any = await decideApproval(db, send, { approvalId: id(71), userId: "user-1", decision: "rejected", shownHash: "h1", via: "app", reason: "not for me" });
+    assert.equal(r.ok, true); const m = db.T.matches.find((x: Row) => x.id === id(70));
+    assert.equal(m.state, "skipped"); assert.equal(m.blocked_reason, "customer_rejected"); assert.match(m.reason, /not for me/);
+    db.T.matches.push({ id: id(73), subject_id: SID, destination_id: id(20), opportunity_id: null, route_kind: "listing", state: "awaiting_approval" });
+    db.T.approvals.push({ id: id(74), subject_id: SID, kind: "outreach", ref_id: id(75), payload_hash: "h2", state: "pending", match_id: id(73) });
+    db.T.outreach.push({ id: id(75), body_hash: "h2" });
+    await decideApproval(db, send, { approvalId: id(74), userId: "user-1", decision: "approved", shownHash: "h2", via: "app" });
+    assert.equal(db.T.matches.find((x: Row) => x.id === id(73)).state, "awaiting_approval", "approving leaves the match to the send path"); }
+  // the classifier keeps startup_founder only with startup evidence (Kate's v3)
+  { const ev = "Kate Adu-Frimpong is the Convenor and Founder of Glorious - Evince Executive Services (GEES), an event support and ushering agency for corporate and social events.";
+    assert.deepEqual(founderGuard({ segments: ["professional_expert", "startup_founder"], one_line: "Sales retention officer and founder of Glorious-Evince Executive Services based in Ghana." }, ev), ["professional_expert", "local_service"]);
+    assert.deepEqual(founderGuard({ segments: ["startup_founder", "fintech"] }, "Founder of a fintech startup that raised $2M seed round."), ["startup_founder", "fintech"]);
+    assert.deepEqual(founderGuard({ segments: ["startup_founder", "mobile_app"] }, "Founder of Aloya."), ["startup_founder", "mobile_app"], "a product segment is evidence enough");
+    assert.deepEqual(founderGuard({ segments: ["startup_founder"] }, "Founder of a family bakery."), ["local_service"]);
+    assert.deepEqual(founderGuard({ segments: ["startup_founder"] }, "Founder."), ["professional_expert"]); }
   { const { db } = world("starter"); (db.T.briefs[0].content as any) = { strategy: {}, firm: { places: { team: [{ id: id(9), name: "Forum", url: "https://forum.example", category: "community" }], bank: [] } } };
     await runMatchPlan(db, SID); const d: any = await runDispatch(db, async () => null, ENV, SID, NOW);
     // 2026-12-05 (Sam, vision fix 3): only real journalist emails are Pro only; a community post stays on Starter.
