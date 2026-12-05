@@ -220,4 +220,5 @@ Dates: hand-written entries are EET (UTC+02:00); entries generated from git use 
 - `0b33b9d` S1 foundation: Supabase schema+RLS+ledger+purge, role/desk framework, Inngest free-scan pipeline, StaRouter/Exa clients, scan API
 - `c27d787` P0: first live deploy to Cloudflare Workers (prmonster.samueladu1970.workers.dev)
 - `ee14a7e` P0: Cloudflare Workers skeleton (Hono + static assets), plan docs
+- 2026-12-05: lab/today-hifi: Today status row now carries the real PRmonster mascot (layers cut from lab/brand/icon/prmonster-monster-512.png by monster.py), 52px, blinking, glancing and breathing in a 6 s CSS loop, still under prefers-reduced-motion; clip.py renders shots/monster-status.mp4 and .gif (Sam: "Put the monster there, let it blink and move").
 - 2026-12-05: lab/today-hifi: removed green status dot from Today (Samuel didn't like it).

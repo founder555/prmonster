@@ -16,6 +16,7 @@ async def main():
             pg = await ctx.new_page(); await pg.goto((D / f).as_uri(), wait_until='networkidle')
             await pg.evaluate('document.fonts.ready'); await pg.wait_for_timeout(300)
             if js: await pg.evaluate(js); await pg.wait_for_timeout(800)
+            await pg.evaluate("document.getAnimations().forEach(a=>{a.pause();a.currentTime=0})")  # still frame: mascot at rest, eye open
             sw, iw, clipped = await pg.evaluate(CHECK)
             fonts = await pg.evaluate("[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)")
             await pg.screenshot(path=str(OUT / f'{n}.png'))

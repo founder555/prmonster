@@ -58,6 +58,9 @@ def nav(title, left=None):
 
 
 IL = '<span class="il">illustrative</span>'
+# the real mascot in layers (monster.py): body, eyeball, iris that looks around, fur eyelid that blinks
+MON = ('<span class="mon" aria-hidden="true"><img class="body" src="img/monster-body.png" alt="">'
+       '<span class="eye"><img class="sclera" src="img/monster-sclera.png" alt=""><img class="iris" src="img/monster-iris.png" alt=""><span class="lid"></span></span></span>')
 SPIN = '<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">' + ''.join(
     f'<rect x="11" y="2" width="2" height="6" rx="1" fill="currentColor" opacity="{0.25 + 0.75 * i / 7:.2f}" transform="rotate({i * 45} 12 12)"/>' for i in range(8)) + '</svg>'
 
@@ -65,7 +68,7 @@ SPIN = '<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">' + ''.join(
 today = nav('Today') + f'''<main class="scroll" id="scroll">
 <div class="ptr" id="ptr">{SPIN}</div>
 <div class="lt"><h1 id="lt">Today</h1><p class="sub">Saturday 5 December</p></div>
-<div class="stat"><span class="on">Your team is on</span><span class="nx">Next run <b>tomorrow 06:00</b></span></div>
+<div class="stat" role="status">{MON}<span class="tx"><span class="on">Your team is on</span><span class="nx">Next run <b>tomorrow 06:00</b></span></span></div>
 <p class="hint">{ic("regular-arrow-down")}Pull down to refresh. Updated 06:20.</p>
 
 <div class="sh"><span>Top story{IL}</span></div>
