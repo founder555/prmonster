@@ -26,6 +26,7 @@ import type { Llm } from "./llm";
 import { gatherEvidence, judgeBatch, openFrom, type JudgeSubject, type Judged, type PlaceEvidence } from "../agents/firm/evidence";
 import type { fetchPage, Renderer } from "../agents/firm/verify";
 import { placeFit, type FitProfile } from "./place-fit";
+import { GROWTH_CAPS, WD_KINDS, checkAndBank, exaCandidates, splitKnown, topupQuery, wikidataCandidates, type Candidate, type GrowthDb, type PageFetch, type WdKind } from "./bank-growth";
 export interface DecideSubject { name: string; url?: string | null; one_line?: string | null }
 
 type Any = Record<string, any>;
@@ -153,18 +154,32 @@ export async function checkOpen(deps: OpenDeps, subject: DecideSubject, seeds: M
   return { closed, stat, detail };
 }
 
-export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<OpenDeps> = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {
-  const live = await liveBrief(db, subjectId); if (!live) return { created: 0, existing: 0, skipped: "no_live_brief" };
-  const ids = (live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[];
+/**
+ * The subject's seeds and which are not yet matched (runMatchPlan's pool). extraBankIds: Place Bank rows the daily top-up just
+ * found and the Place Verifier passed for this subject; they join the brief's bank list (same fit gate, same judge).
+ */
+export async function planPool(db: AutoDb, subjectId: string, extraBankIds: string[] = []) {
+  const live = await liveBrief(db, subjectId); if (!live) return null;
+  const extra = extraBankIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  const ids = [...new Set([...(live.brief.content?.firm?.places?.bank ?? []).map((b: Any) => b?.id).filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x as string)) as string[], ...extra])];
   const dests = new Map<string, DestRow>();
   for (let i = 0; i < ids.length && i < 400; i += 100) {
     const rows = await db.select<DestRow>("destinations", `id=in.(${ids.slice(i, i + 100).join(",")})&select=${DEST_COLS}`);
     for (const r of rows) dests.set(r.id, r);
   }
-  const seeds = seedsFromBrief(live.brief.content, dests);
+  // Top-up finds go first in the bank list: they were found for this subject today (a long brief list would otherwise crowd them out).
+  const content = extra.length ? { ...live.brief.content, firm: { ...(live.brief.content?.firm ?? {}), places: { ...(live.brief.content?.firm?.places ?? {}),
+    bank: [...extra.filter((id) => dests.has(id)).map((id) => { const d = dests.get(id)!; return { id, url: d.official_url ?? null, name: d.name ?? null, category: d.category ?? null }; }), ...(live.brief.content?.firm?.places?.bank ?? [])] } } } : live.brief.content;
+  const seeds = seedsFromBrief(content, dests);
   const have = await db.select<Any>("matches", `subject_id=eq.${subjectId}&select=destination_id,opportunity_id&limit=1000`);
   const haveD = new Set(have.map((h) => h.destination_id).filter(Boolean)); const haveO = new Set(have.map((h) => h.opportunity_id).filter(Boolean));
   const fresh = seeds.filter((s) => !(s.destination_id && haveD.has(s.destination_id)) && !(s.opportunity_id && haveO.has(s.opportunity_id)));
+  return { live, dests, seeds, fresh, profile: (live.brief.content?.firm?.profile ?? null) as FitProfile | null };
+}
+
+export async function runMatchPlan(db: AutoDb, subjectId: string, opts: Partial<OpenDeps> & { extraBankIds?: string[] } = {}): Promise<{ created: number; existing: number; skipped?: string; open_checks?: OpenChecks }> {
+  const pool = await planPool(db, subjectId, opts.extraBankIds ?? []); if (!pool) return { created: 0, existing: 0, skipped: "no_live_brief" };
+  const { live, dests, seeds, fresh } = pool;
   const prof = live.brief.content?.firm?.profile ?? null;
   const subject: DecideSubject = { name: String(live.brief.content?.subject ?? ""), url: await subjectUrl(db, live.scanId), one_line: prof?.one_line ?? null };
   const { closed, stat } = await checkOpen({ exa: opts.exa ?? null, llm: opts.llm ?? null, renderer: opts.renderer, fetcher: opts.fetcher, profile: prof, now: opts.now }, subject, fresh, `mp:${subjectId}:${live.brief.id}`);
@@ -392,3 +407,36 @@ export async function proSubjects(db: Pick<AutoDb, "rpc">, ids: string[]): Promi
 
 /** Pro first, then everyone else, each keeping its order. */
 export const proFirst = (ids: string[], pro: Set<string>) => [...ids.filter((x) => pro.has(x)), ...ids.filter((x) => !pro.has(x))];
+
+/**
+ * Daily planning top-up (Sam, 2026-12-05 14:16): when a subject's fitting pool is thin (fewer than GROWTH_CAPS.topupThin
+ * unmatched seeds), a small discovery for its region and field: one Exa search (operation key topup:<subject>:<day>, so at
+ * most one a subject a day, inside the exa:free_scan pool) plus one free Wikidata page for its country. Each find's own page
+ * is read before it is saved (lib/bank-growth.ts checkAndBank: live, not parked, not spam, pay-to-play marked); scope needs
+ * evidence (its page names the subject's region, or Wikidata's country, or a global quote). Saved unverified; the caller has
+ * the Place Verifier read them and passes the verified ones to runMatchPlan as extraBankIds.
+ */
+export interface TopUpDeps { exa: Exa | null; fetcher: PageFetch; wikidata?: ((code: string, kind: WdKind) => Promise<any>) | null; now?: Date }
+export interface TopUp { thin: boolean; pool: number; skipped?: string; query?: string; kind?: string; candidates?: number; new: number; dup: number; rejected: number; ids: string[]; notes?: string[] }
+export async function topUpPool(db: AutoDb & GrowthDb, subjectId: string, deps: TopUpDeps): Promise<TopUp> {
+  const now = deps.now ?? new Date(); const day = now.toISOString().slice(0, 10);
+  const pool = await planPool(db, subjectId); if (!pool) return { thin: false, pool: 0, skipped: "no_live_brief", new: 0, dup: 0, rejected: 0, ids: [] };
+  if (pool.fresh.length >= GROWTH_CAPS.topupThin) return { thin: false, pool: pool.fresh.length, new: 0, dup: 0, rejected: 0, ids: [] };
+  const q = topupQuery(pool.profile, now);
+  if (!q) return { thin: true, pool: pool.fresh.length, skipped: "no_region_or_field", new: 0, dup: 0, rejected: 0, ids: [] };
+  const cands: Candidate[] = []; const notes: string[] = [];
+  const hint = q.region ? { label: q.region.label, codes: q.region.codes } : null;
+  if (deps.exa) {
+    try { const res = await deps.exa.search(`topup:${subjectId}:${day}`, { query: q.query, numResults: 15, cap: 25, type: "auto" });
+      cands.push(...exaCandidates(res, { category: q.kind.category, place_type: q.kind.place_type, regionHint: hint, topic: q.topic || null, query: q.query, mission: `topup:${q.kind.id}`, via: "topup" }).direct); }
+    catch (e) { notes.push(`exa: ${e instanceof BudgetDenied ? e.reason : String(e).slice(0, 80)}`); }
+  }
+  if (deps.wikidata && q.region && /^[A-Z]{2}$/.test(q.region.id)) {
+    const kind = WD_KINDS[Math.floor(now.getTime() / 864e5) % WD_KINDS.length];
+    try { cands.push(...wikidataCandidates(await deps.wikidata(q.region.id, kind), q.region.id, kind)); } catch (e) { notes.push(`wikidata: ${String(e).slice(0, 80)}`); }
+  }
+  const split = await splitKnown(db, cands);
+  const fitFor = `a ${q.topic || "subject"}${q.region ? ` subject in ${q.region.label}` : " subject"}`;
+  const banked = await checkAndBank(db, deps.fetcher, split.fresh, { discoveredBy: `topup:${q.kind.id}`, scanId: pool.live.scanId, fitFor, topics: (pool.profile?.topics ?? []).map(String), max: GROWTH_CAPS.topupChecks });
+  return { thin: true, pool: pool.fresh.length, query: q.query, kind: q.kind.id, candidates: cands.length, new: banked.added, dup: split.dup + banked.dup, rejected: banked.rejected, ids: banked.ids, ...(notes.length ? { notes } : {}) };
+}

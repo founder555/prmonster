@@ -4,6 +4,8 @@ import type { Llm, JsonRequest } from "../lib/llm";
 import { ROLES, assertOwns, assertTool, type Role, type RoleId } from "./roles";
 import { canonicalize } from "./sources";
 import { condenseEvidence } from "./condense";
+import { checkAndBank, routeCategory, splitKnown, toCandidate, type Candidate, type PageFetch } from "../lib/bank-growth";
+import { fetchPage } from "./firm/verify";
 
 export type DeskId = "identity" | "coverage" | "work_evidence" | "opportunity" | "comparable";
 export interface Subject { scanId: string; subjectId: string | null; inputKind: "url" | "name" | "work"; input: string; host?: string; name?: string; aliases: string[]; themes: string[]; anchor?: string; anchors?: string[];
@@ -47,7 +49,7 @@ export class DeskTools {
 
 export interface Desk { id: DeskId; role: RoleId; limits: Limits; run(subject: Subject, tools: DeskTools): Promise<DeskOutput> }
 
-export interface RunDeps { db: Db; exa: Exa | null; llm: Llm; attempt: number; traceId: string; /** a second run of the same desk on a scan (e.g. after the identity pick) */ runKey?: string }
+export interface RunDeps { db: Db; exa: Exa | null; llm: Llm; attempt: number; traceId: string; /** page reader for banking routes (tests inject one) */ fetcher?: PageFetch; /** a second run of the same desk on a scan (e.g. after the identity pick) */ runKey?: string }
 
 /** Runs a desk under its role, then persists only the records that role owns. Idempotent per (scan, desk). */
 export async function runDesk(desk: Desk, subject: Subject, deps: RunDeps): Promise<DeskOutput & { jobId: string }> {
@@ -70,12 +72,12 @@ export async function runDesk(desk: Desk, subject: Subject, deps: RunDeps): Prom
     }
   }
   out = { ...out, evidence: await condenseEvidence(out.evidence, subject, deps.llm) };
-  await persist(desk, role, subject, job.id, out, deps.db);
+  await persist(desk, role, subject, job.id, out, deps.db, deps);
   await deps.db.update("desk_jobs", `id=eq.${job.id}`, { state: out.state, output: { summary: out.summary, gaps: out.gaps, counts: { evidence: out.evidence.length } }, finished_at: new Date().toISOString() });
   return { ...out, jobId: job.id };
 }
 
-async function persist(desk: Desk, role: Role, subject: Subject, jobId: string, out: DeskOutput, db: Db) {
+async function persist(desk: Desk, role: Role, subject: Subject, jobId: string, out: DeskOutput, db: Db, deps: Pick<RunDeps, "fetcher"> = {}) {
   if (out.identities?.length && subject.subjectId) {
     assertOwns(role, "identities");
     await db.insert("identities", out.identities.map((i) => ({ subject_id: subject.subjectId, kind: i.kind, url: i.url ?? null, value: i.value ?? null,
@@ -103,8 +105,29 @@ async function persist(desk: Desk, role: Role, subject: Subject, jobId: string, 
   }
   if (out.opportunities?.length) {
     assertOwns(role, "opportunities");
-    await db.insert("opportunities", out.opportunities.map((o) => ({ scan_id: subject.scanId, kind: o.kind, name: o.name.slice(0, 300), url: o.url ?? null,
+    const saved = await db.insert<{ id: string; url: string | null; name: string | null }>("opportunities", out.opportunities.map((o) => ({ scan_id: subject.scanId, kind: o.kind, name: o.name.slice(0, 300), url: o.url ?? null,
       readiness: "research_candidate", eligibility: o.eligibility ?? null, contact_route: o.contactRoute ?? null, automation_status: "unknown" })));
+    // The free press scan's routes also grow the Place Bank (2026-12-05): best effort, never fails the scan.
+    try { await bankScanRoutes(db, subject, saved ?? [], deps.fetcher ?? fetchPage); } catch (e) { console.error("scan_routes_bank_failed", String(e).slice(0, 200)); }
   }
+}
+
+/**
+ * Free press scan routes into the Place Bank (lib/bank-growth.ts): each route's kind from its own title and address, already
+ * banked ones linked, new ones read live first (not dead, parked or spam; pay-to-play marked) and saved unverified with scope
+ * evidence and the scan as discovered_scan; every opportunity keeps its subject link through destination_id.
+ */
+export async function bankScanRoutes(db: Pick<Db, "select" | "insert" | "update">, subject: Pick<Subject, "scanId" | "themes">, opps: { id: string; url: string | null; name?: string | null }[], fetcher: PageFetch) {
+  const cands: (Candidate & { opp: string })[] = [];
+  for (const o of opps) { if (!o?.url) continue; const k = routeCategory(String(o.name ?? ""), o.url); if (!k) continue;
+    const c = toCandidate({ url: o.url, name: o.name ?? null, category: k.category, place_type: k.place_type, via: "scan", from: null, mission: `free_scan:${k.category}` }); if (c) cands.push({ ...c, opp: o.id }); }
+  if (!cands.length) return { added: 0, linked: 0, rejected: 0 };
+  const split = await splitKnown(db, cands);
+  const banked = await checkAndBank(db, fetcher, split.fresh, { discoveredBy: "free_scan:opportunity", scanId: subject.scanId, topics: subject.themes, max: 8 });
+  // Link each opportunity to its bank row (new or existing).
+  const known = new Map<string, string>();
+  for (const k of [...new Set(cands.map((c) => c.place_key))].slice(0, 20)) { const [r] = await db.select<{ id: string }>("destinations", `place_key=eq.${encodeURIComponent(k)}&select=id&limit=1`); if (r) known.set(k, r.id); }
+  let linked = 0; for (const c of cands) { const id = banked.byUrl[c.url] ?? known.get(c.place_key); if (id) { await db.update("opportunities", `id=eq.${c.opp}`, { destination_id: id }); linked++; } }
+  return { added: banked.added, linked, rejected: banked.rejected };
 }
 const safeDate = (d?: string | null) => { if (!d) return null; const t = Date.parse(d); return Number.isNaN(t) ? null : new Date(t).toISOString(); };

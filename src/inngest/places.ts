@@ -8,7 +8,11 @@ import { PLACE_COLS, meterDay, saveVerdicts, toPlaceIn, verifyAllowance } from "
 import { pickRenderer, verifyBatch, GATING } from "../agents/firm/verify";
 import { runnerOn } from "../lib/runner";
 import { SEED_SOURCES, mergeCandidates, parseSource, seedRow } from "../agents/firm/seedlists";
-import { MISSIONS, mineListicle, missionRow, searchMission, type MissionCandidate } from "../agents/firm/missions";
+import { mineListicle } from "../agents/firm/missions";
+import { fetchPage } from "../agents/firm/verify";
+import { BudgetDenied } from "../lib/budget";
+import { audit } from "../lib/db";
+import { EXA_SEARCH_USD, GROWTH_CAPS, ROTATION_ID, WD_KINDS, addTally, advance, advanceWikidata, checkAndBank, coverageMap, emptyTally, exaCandidates, excludeFor, focusFrom, pickCells, pickWikidata, splitKnown, toCandidate, wikidataCandidates, wikidataSparql, type BankRow, type Candidate, type CellPick, type Cursor, type Tally, type WdKind } from "../lib/bank-growth";
 
 /**
  * Place Bank at scale on Inngest (items 5 + 6, 2026-11-26):
@@ -19,7 +23,8 @@ import { MISSIONS, mineListicle, missionRow, searchMission, type MissionCandidat
  *                       browser pass (one browser for the run) for JavaScript pages the crawler could not read.
  *   place-verify-review daily: the Place Verifier desk (AgentKit) rules on up to 24 places the pipeline left needs_review.
  *   place-seed          weekly + on demand: open lists from GitHub -> unverified rows (not counted until verified).
- *   place-missions      every 6 h: Exa Search missions per category and region -> unverified rows.
+ *   place-missions      every 6 h: bank growth where thin (lib/bank-growth.ts): coverage rotation on Exa Search + Wikidata
+ *                       -> checked, unverified rows; new vs duplicate counts logged per run.
  * PLACE_VERIFY_ENABLED gates the verifier functions, HARVEST_MIX_ENABLED the seed and the missions; both default off.
  */
 export const PLACE_EVENTS = { verify: "prmonster/places.verify", verifyBatch: "prmonster/places.verify_batch", review: "prmonster/places.review", seed: "prmonster/places.seed", missions: "prmonster/places.missions" } as const;
@@ -147,41 +152,107 @@ export const placeSeed = inngest.createFunction(
   },
 );
 
-/** Every 6 h: Exa Search missions (category x region), the day's harvest dollars capped; results enter unverified. */
+/**
+ * Every 6 h: grow the bank where it is thin (lib/bank-growth.ts, Sam 2026-12-05 14:16). The coverage map of the bank (region x
+ * kind) and the active subjects' regions and fields pick the cells; each cell visit takes the next query from the rotation
+ * cursor (harvest_missions 'coverage:rotation'), with the kind's known domains excluded; Wikidata pages (free) add outlets,
+ * awards, programs and events per country. Each find's own page is read before insert (live, not parked, not spam;
+ * pay-to-play marked), scope carries evidence, rows enter unverified. Per run: GROWTH_CAPS.exaPerRun Exa searches inside the
+ * day's place_harvest_cents_daily and the exa:harvest pool, GROWTH_CAPS.wikidataPerRun Wikidata pages. New vs duplicate
+ * counts go to the cursor row's notes and audit_log (action bank.harvest). One failing cell never stops the run.
+ * Replaces the fixed-query missions, which re-found the same places and stalled on 27 Nov on a replayed operation key.
+ */
 export const placeMissions = inngest.createFunction(
-  { id: "place-missions", name: "Place Bank: harvest missions (Exa Search)", retries: 1, concurrency: [{ limit: 1 }], timeouts: { finish: "30m" }, triggers: [{ cron: "TZ=UTC 45 */6 * * *" }, { event: PLACE_EVENTS.missions }] },
+  { id: "place-missions", name: "Place Bank: grow where thin (coverage rotation)", retries: 1, concurrency: [{ limit: 1 }], timeouts: { finish: "30m" }, triggers: [{ cron: "TZ=UTC 45 */6 * * *" }, { event: PLACE_EVENTS.missions }] },
   async ({ event, step }) => {
     if (!on("HARVEST_MIX_ENABLED")) return { skipped: "HARVEST_MIX_ENABLED is off" };
-    const due = await step.run("plan", async () => {
-      const { db } = deps();
-      const k = await db.select<{ key: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=key"); if (k.length) return [];
-      await db.insert("harvest_missions", MISSIONS.map((m) => ({ id: m.id, category: m.category, place_type: m.place_type, for_entities: m.for_entities, quota: m.quota })), { upsertOn: "id", ignoreDuplicates: true });
-      const a = await verifyAllowance(db); if (a.harvest_usd < 0.01) return [];
-      const n = Math.max(1, Math.min(6, Number((event?.data as any)?.missions) || 4));
-      return db.select<any>("harvest_missions", `next_run_at=lte.${new Date().toISOString()}&select=id,found,quota,cursor,runs,cost_usd&order=next_run_at.asc&limit=${n * 3}`).then((r) => r.filter((m: any) => m.found < m.quota).slice(0, n));
+    const want = (event?.data as any) ?? {};
+    const plan = await step.run("plan", async () => {
+      const { db, exa } = deps();
+      const k = await db.select<{ key: string }>("kill_switches", "active=is.true&or=(scope.eq.global,and(scope.eq.provider,key.in.(harvest,exa)))&select=key");
+      if (k.length) return { killed: k.map((x) => x.key) as string[], cursor: {} as Cursor, exaPicks: [] as (CellPickX)[], wdPicks: [] as WdPickX[], focus: { regions: [] as string[], topics: [] as string[] }, bank: 0, harvest_usd_left_today: 0, rot: { runs: 0, found: 0, cost: 0 } };
+      // The rotation cursor lives in its own harvest_missions row (quota 0 and a far next_run_at keep it out of any mission list).
+      await db.insert("harvest_missions", { id: ROTATION_ID, category: "coverage", place_type: null, for_entities: [], quota: 0, next_run_at: "2099-01-01T00:00:00Z", notes: "bank growth rotation cursor" }, { upsertOn: "id", ignoreDuplicates: true });
+      const [rot] = await db.select<any>("harvest_missions", `id=eq.${encodeURIComponent(ROTATION_ID)}&select=cursor,runs,found,cost_usd`);
+      const rows = await db.selectAll<BankRow>("destinations", "select=category,channel_type,geographies,name,domain,official_url,times_matched", { max: 30_000 });
+      const cov = coverageMap(rows);
+      const subs = await db.select<{ active_scan_id: string }>("subjects", "active_scan_id=not.is.null&owner_user_id=not.is.null&select=active_scan_id&order=updated_at.desc&limit=25");
+      const profs = subs.length ? await db.select<any>("briefs", `scan_id=in.(${subs.map((x) => x.active_scan_id).join(",")})&select=scan_id,version,profile:content->firm->profile&order=version.desc`) : [];
+      const newest = new Map<string, any>(); for (const b of profs) if (!newest.has(b.scan_id)) newest.set(b.scan_id, b.profile);
+      const focus = focusFrom([...newest.values()]);
+      const a = await verifyAllowance(db);
+      const nExa = !exa ? 0 : Math.max(0, Math.min(Number(want.exa ?? GROWTH_CAPS.exaPerRun), GROWTH_CAPS.exaPerRun, Math.floor(a.harvest_usd / EXA_SEARCH_USD)));
+      const nWd = Math.max(0, Math.min(Number(want.wikidata ?? GROWTH_CAPS.wikidataPerRun), 4));
+      const cursor: Cursor = rot?.cursor ?? {};
+      const exaPicks: CellPickX[] = pickCells(cov, cursor, focus, nExa).map((p) => ({ ...p, exclude: excludeFor(rows, p.kind, p.region) }));
+      const wdPicks: WdPickX[] = pickWikidata(cov, cursor, focus, nWd);
+      return { killed: null, cursor, exaPicks, wdPicks, focus, bank: rows.length, harvest_usd_left_today: a.harvest_usd, rot: { runs: rot?.runs ?? 0, found: rot?.found ?? 0, cost: Number(rot?.cost_usd ?? 0) } };
     });
-    const out: Record<string, unknown> = {};
-    for (const row of due) {
-      const m = MISSIONS.find((x) => x.id === row.id); if (!m) continue;
-      out[m.id] = await step.run(`mission-${m.id}`, async () => {
-        const { db, exa } = deps(); if (!exa) return { error: "exa_not_configured" };
-        const r = await searchMission(exa, m, row.cursor ?? {}, `pm:${m.id}:${row.runs ?? 0}`);
-        const cands: MissionCandidate[] = [...r.direct]; for (const l of r.lists.slice(0, 2)) cands.push(...await mineListicle(m, l, r.region, 40));
-        const byKey = new Map(cands.map((c) => [c.place_key, c])); const keys = [...byKey.keys()];
-        const have = new Set<string>(); for (let k = 0; k < keys.length; k += 100) for (const e of await db.select<any>("destinations", `place_key=${inList(keys.slice(k, k + 100))}&select=place_key`)) have.add(e.place_key);
-        const doms = [...new Set(cands.map((c) => c.domain).filter(Boolean))] as string[]; const domCat = new Set<string>();
-        for (let k = 0; k < doms.length; k += 100) for (const e of await db.select<any>("destinations", `domain=${inList(doms.slice(k, k + 100))}&select=domain,category`)) domCat.add(`${e.domain}|${e.category}`);
-        const fresh = [...byKey.values()].filter((c) => !have.has(c.place_key) && !(c.domain && domCat.has(`${c.domain}|${c.category}`)));
-        const ins = fresh.length ? await db.insert<{ id: string }>("destinations", fresh.map(missionRow), { upsertOn: "place_key", ignoreDuplicates: true }) : [];
-        const cost = 0.005; await meterDay(db, { harvest_exa_usd: cost });
-        await db.update("harvest_missions", `id=eq.${m.id}`, { found: (row.found ?? 0) + ins.length, runs: (row.runs ?? 0) + 1, cursor: r.next, last_run_at: new Date().toISOString(), cost_usd: Number(row.cost_usd ?? 0) + cost,
-          next_run_at: new Date(Date.now() + (ins.length ? 6 : 72) * 3600_000).toISOString(), notes: `${r.query}: ${r.results} results, ${r.lists.length} lists, ${ins.length} new` });
-        return { query: r.query, results: r.results, lists: r.lists.length, added: ins.length };
+    if (plan.killed) return { skipped: `kill switch ${plan.killed.join(",")}` };
+    let cursor: Cursor = plan.cursor as Cursor; let total = emptyTally(); let spent = 0;
+    const cells: Record<string, unknown> = {};
+    for (const [i, p] of plan.exaPicks.entries()) {
+      const found = await step.run(`exa-${i}`, async () => {
+        const { db, exa } = deps(); if (!exa) return { error: "exa_not_configured", fresh: [] as Candidate[], dup: 0, results: 0, lists: 0, spent: 0 };
+        let res: { url: string; title?: string | null }[] = [];
+        try { res = await exa.search(`bg:${p.key}:${p.visit}`, { query: p.query, numResults: 25, cap: 25, type: "auto", ...(p.exclude.length ? { excludeDomains: p.exclude } : {}) }); }
+        catch (e) {
+          // A replayed key (an earlier attempt already asked this exact query) or a spent pool: no search this cell, the run goes on.
+          return { error: e instanceof BudgetDenied ? e.reason : String(e).slice(0, 160), fresh: [] as Candidate[], dup: 0, results: 0, lists: 0, spent: 0 };
+        }
+        await meterDay(db, { harvest_exa_usd: EXA_SEARCH_USD });
+        const hint = { label: p.region.label, codes: p.region.codes };
+        const ex = exaCandidates(res, { category: p.kind.category, place_type: p.kind.place_type, regionHint: hint, topic: p.topic || null, query: p.query, mission: `coverage:${p.kind.id}` });
+        const cands = [...ex.direct];
+        for (const l of ex.lists.slice(0, 1)) for (const m of await mineListicle({ id: `coverage:${p.kind.id}`, category: p.kind.category, place_type: p.kind.place_type, for_entities: [], quota: 0, queries: [] }, l, null, 30)) {
+          const c = toCandidate({ url: m.url, name: m.name, category: p.kind.category, place_type: p.kind.place_type, via: "listicle", from: l, regionHint: hint, topic: p.topic || null, query: p.query, mission: `coverage:${p.kind.id}` }); if (c) cands.push(c); }
+        const split = await splitKnown(db, cands);
+        return { error: null as string | null, fresh: split.fresh.slice(0, GROWTH_CAPS.checksPerCell), dup: split.dup, results: res.length, lists: ex.lists.length, spent: EXA_SEARCH_USD };
       });
+      spent += found.spent;
+      let t: Tally = { ...emptyTally(), dup: found.dup, candidates: found.dup };
+      for (let j = 0; j < found.fresh.length; j += GROWTH_CAPS.checksPerStep) {
+        const r = await step.run(`exa-${i}-check-${j}`, async () => { const { db } = deps();
+          const { byUrl: _b, ...x } = await checkAndBank(db, fetchPage, found.fresh.slice(j, j + GROWTH_CAPS.checksPerStep) as Candidate[], { discoveredBy: `coverage:${p.kind.id}`, topics: plan.focus.topics }); return x; });
+        t = addTally(t, r);
+      }
+      cells[p.key] = { query: p.query, results: found.results, lists: found.lists, error: found.error, new: t.added, dup: t.dup, rejected: t.rejected };
+      total = addTally(total, t);
+      // Move the cell on when its query was asked (now, or by an earlier attempt of this run); a spent pool leaves it for later.
+      if (!found.error || found.error === "duplicate_operation_key") cursor = advance(cursor, [p]);
     }
-    return out;
+    for (const [i, w] of plan.wdPicks.entries()) {
+      const found = await step.run(`wd-${i}`, async () => {
+        const { db } = deps(); const kind = WD_KINDS.find((x) => x.id === w.kind.id)!;
+        try {
+          const r = await fetch(`https://query.wikidata.org/sparql?query=${encodeURIComponent(wikidataSparql(w.code, kind, w.offset))}`, { headers: { accept: "application/sparql-results+json", "user-agent": "PRmonster-PlaceBank/1.0 (founder@stauniverse.tech)" } });
+          if (!r.ok) return { error: `wikidata_${r.status}` as string | null, rows: 0, fresh: [] as Candidate[], dup: 0 };
+          const json: any = await r.json(); const rows = (json?.results?.bindings ?? []).length;
+          const split = await splitKnown(db, wikidataCandidates(json, w.code, kind));
+          return { error: null as string | null, rows, fresh: split.fresh.slice(0, GROWTH_CAPS.checksPerCell * 2), dup: split.dup };
+        } catch (e) { return { error: String(e).slice(0, 160) as string | null, rows: 0, fresh: [] as Candidate[], dup: 0 }; }
+      });
+      let t: Tally = { ...emptyTally(), dup: found.dup, candidates: found.dup };
+      for (let j = 0; j < found.fresh.length; j += GROWTH_CAPS.checksPerStep) {
+        const r = await step.run(`wd-${i}-check-${j}`, async () => { const { db } = deps();
+          const { byUrl: _b, ...x } = await checkAndBank(db, fetchPage, found.fresh.slice(j, j + GROWTH_CAPS.checksPerStep) as Candidate[], { discoveredBy: `wikidata:${w.kind.id}`, topics: plan.focus.topics }); return x; });
+        t = addTally(t, r);
+      }
+      cells[w.key] = { offset: w.offset, rows: found.rows, error: found.error, new: t.added, dup: t.dup, rejected: t.rejected };
+      total = addTally(total, t);
+      if (!found.error) cursor = advanceWikidata(cursor, w.key, found.rows);
+    }
+    const summary = { new: total.added, dup: total.dup, rejected: total.rejected, reasons: total.reasons, exa_searches: plan.exaPicks.length, wikidata_pages: plan.wdPicks.length, spent_usd: Math.round(spent * 1000) / 1000, bank_before: plan.bank, cells };
+    await step.run("log", async () => { const { db } = deps();
+      const line = `${new Date().toISOString().slice(0, 16)}Z run ${plan.rot.runs + 1}: ${total.added} new, ${total.dup} already banked, ${total.rejected} rejected (${Object.entries(total.reasons).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${plan.exaPicks.length} Exa, ${plan.wdPicks.length} Wikidata`;
+      await db.update("harvest_missions", `id=eq.${encodeURIComponent(ROTATION_ID)}`, { cursor, runs: plan.rot.runs + 1, found: plan.rot.found + total.added, cost_usd: plan.rot.cost + spent, last_run_at: new Date().toISOString(), notes: line.slice(0, 1000) });
+      await audit(db, { actor: "role:place_harvest", action: "bank.harvest", entity: "harvest_missions", entity_id: ROTATION_ID, detail: { ...summary, new_ids: total.ids.slice(0, 200) } });
+    });
+    return summary;
   },
 );
+type CellPickX = CellPick & { exclude: string[] };
+type WdPickX = { key: string; code: string; kind: WdKind; offset: number };
 
 export const placeFunctions = [placeVerify, placeVerifyBatch, placeVerifyReview, placeSeed, placeMissions];
 export { GATING };
