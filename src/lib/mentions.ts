@@ -9,6 +9,7 @@
  */
 import { findMention, hostOf, onDomain, relOf, type SubjectMark } from "./proof";
 import type { PageRead } from "../agents/firm/verify";
+import { BudgetDenied } from "./budget";
 
 type Any = Record<string, any>;
 export interface MentionsDb {
@@ -55,16 +56,33 @@ export function pickCandidates(lists: Candidate[][], s: SubjectMark, known: Set<
 async function getJson(f: MentionsDeps["fetch"], url: string): Promise<Any> {
   try { const r = await f(url, { headers: { accept: "application/json", "user-agent": "PRmonster mentions sweep (+https://prmonster.stauniverse.tech)" } }); return r.ok ? await r.json() : {}; } catch { return {}; }
 }
-export async function gatherCandidates(deps: MentionsDeps, s: SubjectMark, opKey: string): Promise<{ lists: Candidate[][]; exa: number }> {
+/** ISO week label (e.g. 2026-W50, Monday-based, UTC). The Exa operation key carries it, so the budget guard refuses a
+ * second Exa search for one subject inside the same week (duplicate_operation_key), whatever reruns or retries happen. */
+export function isoWeek(d: Date): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear(); const w = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+  return `${y}-W${String(w).padStart(2, "0")}`;
+}
+export const mentionsOpKey = (sid: string, now: Date) => `mentions:${sid}:${isoWeek(now)}`;
+/** A refusal that means the pool (or the shared cap, or a kill switch) has no room: stop Exa for the rest of the run. */
+export const poolStop = (reason: string | null | undefined) => !!reason && (/^cap_exceeded/.test(reason) || reason === "kill_switch" || reason === "unknown_pool");
+
+export async function gatherCandidates(deps: MentionsDeps, s: SubjectMark, opKey: string): Promise<{ lists: Candidate[][]; exa: number; exaDenied?: string }> {
   const q = phrase(s.name);
   const [g, h] = await Promise.all([
     getJson(deps.fetch, `${GDELT}?query=${encodeURIComponent(q)}&mode=artlist&format=json&maxrecords=50&timespan=3months&sort=datedesc`),
     getJson(deps.fetch, `${HN}?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=20`),
   ]);
-  const lists = [gdeltCandidates(g), hnCandidates(h)]; let exa = 0;
-  if (deps.exa) { exa = 1; const hits = await deps.exa(`${opKey}:exa`, q).catch(() => [] as { url: string; title?: string | null }[]);
-    lists.push(hits.filter((x) => httpish(x.url)).map((x) => ({ url: x.url, title: x.title ?? null, via: "exa" as const }))); }
-  return { lists, exa };
+  const lists = [gdeltCandidates(g), hnCandidates(h)]; let exa = 0; let exaDenied: string | undefined;
+  if (deps.exa) {
+    // One Exa search at most; counted only when the guard let it through. A refusal (pool low, already searched this week)
+    // costs nothing and the sweep goes on with GDELT and HN alone.
+    const hits = await deps.exa(`${opKey}:exa`, q).then((h) => { exa = 1; return h; })
+      .catch((e) => { exaDenied = e instanceof BudgetDenied ? e.reason : "exa_error"; return [] as { url: string; title?: string | null }[]; });
+    lists.push(hits.filter((x) => httpish(x.url)).map((x) => ({ url: x.url, title: x.title ?? null, via: "exa" as const })));
+  }
+  return { lists, exa, ...(exaDenied ? { exaDenied } : {}) };
 }
 
 export interface MentionRow { subject_id: string; url: string; host: string; title: string | null; found_via: Via; match: "link" | "name"; link_rel: string; snippet: string | null; first_seen_at: string; last_seen_at: string; live: boolean }
@@ -83,17 +101,17 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
   return { subject_id: s.id, url: at, host: hostOf(at), title: c.title ?? (p.title || null), found_via: c.via, match: m.match, link_rel: rel, snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
 }
 
-export interface SweepResult { subject_id: string; candidates: number; read: number; found: number; exa: number; skipped?: string }
+export interface SweepResult { subject_id: string; candidates: number; read: number; found: number; exa: number; exa_denied?: string; skipped?: string }
 /** One subject's sweep: candidates, live reads, upsert on (subject_id, url). first_seen_at is kept for pages already known. */
 export async function sweepSubject(db: MentionsDb, deps: MentionsDeps, s: SubjectMark, o: { now?: Date; dryRun?: boolean; opKey?: string } = {}): Promise<SweepResult & { rows: MentionRow[] }> {
   const now = o.now ?? new Date();
   if (!s.name || s.name.trim().length < 3) return { subject_id: s.id, candidates: 0, read: 0, found: 0, exa: 0, skipped: "no_name", rows: [] };
   const known = await db.select<Any>("web_mentions", `subject_id=eq.${s.id}&select=url,first_seen_at&limit=2000`).catch(() => [] as Any[]);
   const knownUrls = new Set(known.map((k) => String(k.url)));
-  const { lists, exa } = await gatherCandidates(deps, s, o.opKey ?? `mentions:${s.id}:${now.toISOString().slice(0, 10)}`);
+  const { lists, exa, exaDenied } = await gatherCandidates(deps, s, o.opKey ?? mentionsOpKey(s.id, now));
   const cands = pickCandidates(lists, s, knownUrls);
   const rows: MentionRow[] = []; let read = 0;
   for (const c of cands) { read++; const r = await readCandidate(deps, c, s, now); if (r && !knownUrls.has(r.url) && !rows.some((x) => x.url === r.url)) rows.push(r); }
   if (rows.length && !o.dryRun) await db.insert("web_mentions", rows, { upsertOn: "subject_id,url", ignoreDuplicates: true });
-  return { subject_id: s.id, candidates: cands.length, read, found: rows.length, exa, rows };
+  return { subject_id: s.id, candidates: cands.length, read, found: rows.length, exa, ...(exaDenied ? { exa_denied: exaDenied } : {}), rows };
 }

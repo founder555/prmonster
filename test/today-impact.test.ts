@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildImpact, buildLadder, median, nextMonthly, nextWeekly, snapshotMetrics, type ImpactRows } from "../src/lib/impact-view.ts";
 import { authorityRows, cruxFold, domainOf, oprConfig, oprLookup, parseBulk, runAuthority } from "../src/lib/authority.ts";
-import { gdeltCandidates, hnCandidates, pickCandidates, readCandidate, sweepSubject } from "../src/lib/mentions.ts";
+import { gdeltCandidates, hnCandidates, pickCandidates, readCandidate, sweepSubject, isoWeek, mentionsOpKey, poolStop } from "../src/lib/mentions.ts";
+import { BudgetDenied } from "../src/lib/budget.ts";
 import { buildToday } from "../src/lib/today-view.ts";
 import { todayNativePage } from "../src/lib/today-native.ts";
 import { todayCss, todayJs } from "../src/pages/today.gen.ts";
@@ -205,13 +206,28 @@ const page = (url: string, text: string, links: { href: string; text: string }[]
   const s = await sweepSubject(db as any, sweepDeps, mark, { now: NOW });
   assert.deepEqual([s.candidates, s.read, s.found, s.exa], [2, 2, 1, 0], "no Exa when none is given (Exa spend needs Sam)"); assert.equal(written.length, 1); assert.equal(written[0].url, "https://blog.example/named");
 }
+// one Exa search per subject per week: the op key carries the ISO week, so the guard refuses a second one that week
+assert.equal(isoWeek(new Date("2026-12-07T03:30:00Z")), "2026-W50"); assert.equal(isoWeek(new Date("2026-12-13T21:00:00Z")), "2026-W50");
+assert.equal(isoWeek(new Date("2026-12-14T00:00:00Z")), "2026-W51"); assert.equal(isoWeek(new Date("2027-01-01T00:00:00Z")), "2026-W53");
+assert.equal(mentionsOpKey("s1", new Date("2026-12-07T00:00:00Z")), mentionsOpKey("s1", new Date("2026-12-11T00:00:00Z")), "same week, same key");
+{
+  const keys: string[] = []; const db = { select: async () => [], insert: async () => [] };
+  const fetchNo = async () => new Response(JSON.stringify({}));
+  const ok = await sweepSubject(db as any, { read: async (u: string) => page(u, "x"), fetch: fetchNo, exa: async (k: string) => { keys.push(k); return [{ url: "https://blog.example/x" }]; } }, mark, { now: new Date("2026-12-07T03:30:00Z") });
+  assert.equal(ok.exa, 1); assert.deepEqual(keys, [`mentions:${SID}:2026-W50:exa`]);
+  // pool low: the guard refuses, nothing spent, the sweep still finishes on GDELT and HN, and the run knows to stop Exa
+  const low = await sweepSubject(db as any, { read: async (u: string) => page(u, "x"), fetch: fetchNo, exa: async () => { throw new BudgetDenied("cap_exceeded:exa:ladder"); } }, mark, { now: NOW });
+  assert.equal(low.exa, 0); assert.equal(low.exa_denied, "cap_exceeded:exa:ladder"); assert.ok(poolStop(low.exa_denied));
+  const dup = await sweepSubject(db as any, { read: async (u: string) => page(u, "x"), fetch: fetchNo, exa: async () => { throw new BudgetDenied("duplicate_operation_key"); } }, mark, { now: NOW });
+  assert.equal(dup.exa, 0); assert.ok(!poolStop(dup.exa_denied), "already searched this week: no spend, other subjects go on");
+}
 
-// ---------- 6. only AUTHORITY_ENABLED is on; every other flag stays off; plan caps untouched ----------
+// ---------- 6. flags: SUBMISSIONS_LIVE and EMAIL_SEND_LIVE stay off (they send outward in a customer's name); the rest are on; plan caps untouched ----------
 {
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(w, /"AUTHORITY_ENABLED":\s*"true"/, "AUTHORITY_ENABLED is on (Sam's yes 2026-12-06 22:29 EET), the only impact flag on");
-  for (const f of ["MENTIONS_ENABLED", "SUBMISSIONS_LIVE", "EMAIL_SEND_LIVE", "NEEDS_YOU_ENABLED"]) assert.match(w, new RegExp(`"${f}":\\s*"false"`), `${f} stays false`);
-  for (const f of ["PROOF_ENABLED", "RAPID_REACTION_ENABLED", "AI_CITATIONS_ENABLED"]) assert.ok(!new RegExp(`"${f}":\\s*"true"`).test(w), `${f} is not on`);
+  // Sam's yeses 2026-12-06: AUTHORITY 22:29, MENTIONS 23:10, PROOF / AI_CITATIONS / NEEDS_YOU / RAPID_REACTION 23:14 EET
+  for (const f of ["AUTHORITY_ENABLED", "MENTIONS_ENABLED", "PROOF_ENABLED", "AI_CITATIONS_ENABLED", "NEEDS_YOU_ENABLED", "RAPID_REACTION_ENABLED"]) assert.match(w, new RegExp(`"${f}":\\s*"true"`), `${f} is on`);
+  for (const f of ["SUBMISSIONS_LIVE", "EMAIL_SEND_LIVE"]) assert.match(w, new RegExp(`"${f}":\\s*"false"`), `${f} stays false`);
   const caps = readFileSync(new URL("../src/lib/plan-caps.ts", import.meta.url), "utf8");
   assert.match(caps, /ai_citation_queries: 0, ai_citation_runs_per_week: 0 },/, "Starter AI checks stay 0 until Sam decides");
 }

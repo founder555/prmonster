@@ -21,7 +21,7 @@ import { htmlText, pickRenderer } from "../agents/firm/verify";
 import { liveRead } from "../agents/firm/evidence";
 import { subjectMarks, hostOf } from "../lib/proof";
 import { missingDomains, runAuthority, runCrux } from "../lib/authority";
-import { sweepSubject } from "../lib/mentions";
+import { sweepSubject, poolStop } from "../lib/mentions";
 import { buildImpact, loadImpact, snapshotMetrics } from "../lib/impact-view";
 import { ladderSubjects, LADDER_POOL } from "./ladder";
 
@@ -48,16 +48,16 @@ export const impactMentions = inngest.createFunction(
   async ({ step }) => {
     const env = getRuntimeEnv(); if (!on(env.MENTIONS_ENABLED)) return { skipped: "off" };
     const ids = await step.run("subjects", () => ladderSubjects(env));
-    const res: unknown[] = [];
-    for (const sid of ids) res.push(await step.run(`sweep-${sid}`, async () => {
+    const res: Any[] = []; let exaStop: string | null = null; // the pool said no: the rest of the run goes on without Exa
+    for (const sid of ids) { const r0: Any = await step.run(`sweep-${sid}`, async () => {
       const db = new Db(env); const marks = await subjectMarks(db as never, [sid]); const s = marks.get(sid); if (!s) return { subject_id: sid, skipped: "no_subject" };
-      const exa = env.EXA_API_KEY ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, LADDER_POOL), env.EXA_BASE_URL || undefined) : null;
+      const exa = env.EXA_API_KEY && !exaStop ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, LADDER_POOL), env.EXA_BASE_URL || undefined) : null;
       const renderer = pickRenderer(env as any, 30_000);
       const r = await sweepSubject(db as never, { fetch, read: (u) => liveRead(u, { renderer }), render: (u) => renderer.render(u), htmlText,
         exa: exa ? async (k, q) => (await exa.search(k, { query: q, numResults: 10, cap: 10, type: "fast" })).map((x) => ({ url: x.url, title: x.title ?? null })) : null }, s);
-      return { subject_id: sid, candidates: r.candidates, read: r.read, found: r.found, exa: r.exa };
-    }));
-    return { subjects: ids.length, res };
+      return { subject_id: sid, candidates: r.candidates, read: r.read, found: r.found, exa: r.exa, ...(r.exa_denied ? { exa_denied: r.exa_denied } : {}) };
+    }); res.push(r0); if (!exaStop && poolStop(r0?.exa_denied)) exaStop = String(r0.exa_denied); }
+    return { subjects: ids.length, exa_stopped: exaStop, res };
   });
 
 /** Today's snapshot rows for the subjects (baseline once, weekly on Mondays). Pure apart from the reads. */

@@ -20,8 +20,8 @@
     // Send desk (Sam 2026-12-05 02:09 "Give them the capability"): real emails only when EMAIL_SEND_LIVE AND SUBMISSIONS_LIVE are
     // "true". Both stay "false" until Sam's explicit yes; meanwhile the desk dry-runs (builds, logs, marks "would send").
     "EMAIL_SEND_LIVE": "false",
-    // "Needs you" emails (Novu workflow needs-you). Off until Sam's yes and migration 34 (public.asks) is applied.
-    "NEEDS_YOU_ENABLED": "false",
+    // "Needs you" emails to the customer themselves (Novu workflow needs-you, migration 34 applied). On (Sam 2026-12-06 23:14 EET).
+    "NEEDS_YOU_ENABLED": "true",
     // Phase 2 autodrafts for every paying subject (Sam 2026-12-04 04:22 "Switch on for all"; was set in the dashboard on 60e68e7c).
     "AUTODRAFT_SUBJECTS": "*",
     // VPS browser (browserless on Alibaba ECS, vps/README.md; Sam 2026-12-04 04:24). RUNNER_TOKEN is a secret.
@@ -30,8 +30,13 @@
     "EXA_DECISIONS": "on", "EXA_DECISIONS_FIT_MAX": "0",
     // Approval digest at 09:00 local through Novu workflow approval-needed, Resend fallback (Sam 2026-12-04 20:23 "yes ship it live"). NOVU_SECRET_KEY is a secret.
     "APPROVAL_DIGEST_ENABLED": "true", "NOVU_ENABLED": "true",
-    // Impact on Today (2026-12-06): AUTHORITY_ENABLED on (Sam 22:29 EET), mentions off. Authority needs the Open PageRank key on the VPS relay; mentions spend Exa.
-    "AUTHORITY_ENABLED": "true", "MENTIONS_ENABLED": "false", "OPENPAGERANK_RELAY": "true" },
+    // Impact on Today (2026-12-06): AUTHORITY_ENABLED on (Sam 22:29 EET); MENTIONS_ENABLED on (Sam 23:10 EET: weekly sweep, GDELT + HN + one
+    // Exa search per subject a week from exa:ladder). Authority needs the Open PageRank key on the VPS relay.
+    "AUTHORITY_ENABLED": "true", "MENTIONS_ENABLED": "true", "OPENPAGERANK_RELAY": "true",
+    // Launch-gate ladder features on (Sam 2026-12-06 23:14 EET): Placement Proof (Results tab, proof-check), AI-citation tracking (Pro),
+    // Rapid Reaction (Pro, drafts for approval only). None of them sends anything outward: anything that would leave in a customer's
+    // name still goes through the send desk, which stays behind SUBMISSIONS_LIVE and EMAIL_SEND_LIVE (both "false").
+    "PROOF_ENABLED": "true", "AI_CITATIONS_ENABLED": "true", "RAPID_REACTION_ENABLED": "true" },
   // Keep any other dashboard-set vars on deploy.
   "keep_vars": true,
   "ratelimits": [{ "name": "SCAN_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
