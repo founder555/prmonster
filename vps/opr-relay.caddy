@@ -1,0 +1,23 @@
+# Open PageRank relay (2026-12-06). Sam's free Open PageRank key is locked to this box's IP (47.237.114.45) and Cloudflare
+# Workers have no fixed egress IP, so the Worker calls https://<RUNNER_HOST>/opr/v1/domains/bulk with the same Basic auth as
+# the browser, and Caddy adds the key upstream. The key never leaves the box (systemd EnvironmentFile, root only).
+# NOT APPLIED. To apply (vps/README.md "Open PageRank relay"): paste this block inside the ${RUNNER_HOST} site, above the
+# final `handle { respond "not found" 404 }`, put OPR_KEY in /etc/caddy/opr.env, then caddy validate and systemctl reload caddy.
+	@opr {
+		path /opr/v1/domains/bulk /opr/v1/usage /opr/v1/health
+	}
+	handle @opr {
+		basic_auth {
+			prm ${HASH}
+		}
+		uri strip_prefix /opr
+		uri query -token
+		reverse_proxy https://openpagerank.keywordseverywhere.com {
+			header_up Host openpagerank.keywordseverywhere.com
+			header_up Authorization "Bearer {env.OPR_KEY}"
+			header_down -Server
+			transport http {
+				response_header_timeout 60s
+			}
+		}
+	}

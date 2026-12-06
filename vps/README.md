@@ -33,3 +33,18 @@ RUNNER_AUTH_BCRYPT_B64=<base64 bcrypt of RUNNER_TOKEN> RUNNER_HOST=47-237-114-45
 ```
 Rotate the token: new token into the Worker secret and the vault, its bcrypt hash into the Caddyfile, `systemctl reload caddy`.
 Update browserless: change the pinned tag, `docker compose pull && docker compose up -d`.
+
+## Open PageRank relay (prepared 2026-12-06, not applied)
+
+Today's site authority (`src/lib/authority.ts`, Inngest `impact-authority`) reads Open PageRank. Sam's free key is locked to this
+box's IP, so the Worker cannot call the API directly. `vps/opr-relay.caddy` is a Caddy block that forwards
+`/opr/v1/domains/bulk`, `/opr/v1/usage` and `/opr/v1/health` to openpagerank.keywordseverywhere.com behind the same Basic auth
+as the browser (user `prm`, password RUNNER_TOKEN) and adds `Authorization: Bearer $OPR_KEY` upstream.
+
+Steps (each needs Sam's yes, nothing here was run):
+1. On the box: `install -m 600 /dev/null /etc/caddy/opr.env && echo "OPR_KEY=<key from the vault>" > /etc/caddy/opr.env`, then
+   `systemctl edit caddy` with `[Service]` `EnvironmentFile=/etc/caddy/opr.env`.
+2. Paste the block from `vps/opr-relay.caddy` into `/etc/caddy/Caddyfile` (inside the site, above the final 404 handle; `${HASH}`
+   is the existing bcrypt hash line), `caddy validate --config /etc/caddy/Caddyfile`, `systemctl daemon-reload && systemctl reload caddy`.
+3. Check: `curl -u prm:$RUNNER_TOKEN https://47-237-114-45.sslip.io/opr/v1/usage` answers the plan and usage.
+4. Worker: set `OPENPAGERANK_RELAY` "true" and `AUTHORITY_ENABLED` "true" in wrangler.jsonc, deploy. Without both the job is a no-op.
