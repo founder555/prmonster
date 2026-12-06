@@ -29,7 +29,9 @@
     // Exa as evidence for Place Bank freshness and the match-plan open check (Sam 2026-12-04 14:45 "go ahead"). Fit evidence path stays opt-in: 0 places.
     "EXA_DECISIONS": "on", "EXA_DECISIONS_FIT_MAX": "0",
     // Approval digest at 09:00 local through Novu workflow approval-needed, Resend fallback (Sam 2026-12-04 20:23 "yes ship it live"). NOVU_SECRET_KEY is a secret.
-    "APPROVAL_DIGEST_ENABLED": "true", "NOVU_ENABLED": "true" },
+    "APPROVAL_DIGEST_ENABLED": "true", "NOVU_ENABLED": "true",
+    // Impact on Today (2026-12-06): jobs built, off. Authority needs the Open PageRank key on the VPS relay; mentions spend Exa.
+    "AUTHORITY_ENABLED": "false", "MENTIONS_ENABLED": "false" },
   // Keep any other dashboard-set vars on deploy.
   "keep_vars": true,
   "ratelimits": [{ "name": "SCAN_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],

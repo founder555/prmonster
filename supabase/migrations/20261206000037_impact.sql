@@ -1,5 +1,5 @@
--- 37. Impact on Today (lab concept 2026-12-06, lab/today-impact/README.md). PREPARED, NOT APPLIED. Move to supabase/migrations
--- and apply only on Sam's explicit yes: BEGIN/ROLLBACK dry run first, then its own transaction (HANDOFF "Run, test, deploy").
+-- 37. Impact on Today (lab/today-impact/README.md, built 2026-12-06). Sam's yes to apply: 2026-12-06 19:58 EET.
+-- BEGIN/ROLLBACK dry run first, then its own transaction (HANDOFF "Run, test, deploy").
 -- Additive only: three new tables, nothing existing changes.
 --   web_mentions      pages outside the customer's own site that name or link to them, each read live before it counts
 --   domain_authority  public authority readings per domain (Open PageRank, Common Crawl ranks) and the CrUX popularity bucket

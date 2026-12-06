@@ -57,6 +57,11 @@ export interface Env {
   RAPID_REACTION_ENABLED?: string;      // Rapid Reaction desk (Pro): news in the customer's topics -> reaction drafts with a deadline
   AI_CITATIONS_ENABLED?: string;        // AI-citation tracking (Pro): weekly checks of AI answers for the customer's key queries; needs migration 35
   AI_CITATIONS_PAGES?: string;          // optional allowlist of public AI answer page templates ("name|https://.../?q={q}"), default none (ToS)
+  // Impact on Today (2026-12-06, lab/today-impact README tasks 2 to 5; migration 37). Each off unless "true".
+  AUTHORITY_ENABLED?: string;           // Open PageRank site authority (monthly, day 2) and CrUX popularity buckets
+  OPENPAGERANK_API_KEY?: string;        // direct key (secret); Sam's key is locked to the VPS IP, so the relay is the usual way
+  OPENPAGERANK_RELAY?: string;          // "true": call Open PageRank through the VPS Caddy route /opr/* (vps/README.md), key kept on the box
+  MENTIONS_ENABLED?: string;            // weekly mentions sweep (GDELT, HN, 1 Exa search from exa:ladder), every page read live
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.
