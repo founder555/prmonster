@@ -3,7 +3,7 @@
  *
  * Open PageRank (openpagerank.keywordseverywhere.com, run by Keywords Everywhere): a 0 to 10 score per registered domain
  * built from Common Crawl's open link graph, with a monthly history back to 2018. `POST /v1/domains/bulk`, up to 100 domains
- * a call, key in the `API-OPR` header, free plan 30,000 domains a month (resets the 1st, 00:00 UTC) and 60 requests a minute. Sam's free key is locked to the VPS IP
+ * a call, key as `Authorization: Bearer` (the API's only scheme, its /v1/openapi.json; the API-OPR header is refused), free plan 30,000 domains a month (resets the 1st, 00:00 UTC) and 60 requests a minute. Sam's free key is locked to the VPS IP
  * (47.237.114.45), and Workers have no fixed egress IP, so the call goes through a small relay route on the VPS Caddy
  * (`/opr/*`, same Basic auth as the browser, the key is added upstream on the box and never leaves it; vps/README.md
  * "Open PageRank relay"). A direct key (OPENPAGERANK_API_KEY) also works for a host whose IP the key allows.
@@ -38,7 +38,7 @@ export function oprConfig(env: AuthorityEnv | null | undefined): OprConfig | nul
   if (!env || env.AUTHORITY_ENABLED !== "true") return null;
   if (env.OPENPAGERANK_RELAY === "true" && env.RUNNER_ENABLED === "true" && env.RUNNER_URL && env.RUNNER_TOKEN)
     return { url: `${env.RUNNER_URL.replace(/\/+$/, "")}/opr/v1/domains/bulk`, headers: { authorization: `Basic ${btoa(`prm:${env.RUNNER_TOKEN}`)}` }, via: "relay" };
-  if (env.OPENPAGERANK_API_KEY) return { url: OPR_BULK, headers: { "api-opr": env.OPENPAGERANK_API_KEY }, via: "direct" }; // the API takes the key in the API-OPR header
+  if (env.OPENPAGERANK_API_KEY) return { url: OPR_BULK, headers: { authorization: `Bearer ${env.OPENPAGERANK_API_KEY}` }, via: "direct" }; // bearerAuth per /v1/openapi.json
   return null;
 }
 

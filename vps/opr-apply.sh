@@ -5,16 +5,18 @@
 # Caddyfile (backup kept at /etc/caddy/Caddyfile.bak-pre-opr). Caddy is restarted, not reloaded, because {env.OPR_KEY}
 # is read from the process environment and a reload keeps the old one. Browserless is not touched.
 set -euo pipefail
-: "${OPR_KEY:?OPR_KEY missing}"
+: "${OPR_KEY:=}"
+[ -n "$OPR_KEY" ] || [ -s /etc/caddy/opr.env ] || { echo "OPR_KEY missing and no /etc/caddy/opr.env"; exit 1; }
 REPO_REF="${REPO_REF:-feat/app-build}"
 CF=/etc/caddy/Caddyfile
 
-(umask 077; printf 'OPR_KEY=%s\n' "$OPR_KEY" > /etc/caddy/opr.env)
+[ -z "$OPR_KEY" ] || (umask 077; printf 'OPR_KEY=%s\n' "$OPR_KEY" > /etc/caddy/opr.env)
 chown root:root /etc/caddy/opr.env; chmod 600 /etc/caddy/opr.env
 mkdir -p /etc/systemd/system/caddy.service.d
 printf '[Service]\nEnvironmentFile=/etc/caddy/opr.env\n' > /etc/systemd/system/caddy.service.d/opr.conf
 
-[ -f /etc/caddy/Caddyfile.bak-pre-opr ] || cp -a "$CF" /etc/caddy/Caddyfile.bak-pre-opr
+# Always rebuild from the pre-relay backup, so a re-run replaces the block instead of adding a second one.
+if [ -f /etc/caddy/Caddyfile.bak-pre-opr ]; then cp -a /etc/caddy/Caddyfile.bak-pre-opr "$CF"; else cp -a "$CF" /etc/caddy/Caddyfile.bak-pre-opr; fi
 if ! grep -q 'handle @opr' "$CF"; then
   curl -fsSL "https://raw.githubusercontent.com/founder555/prmonster/${REPO_REF}/vps/opr-relay.caddy" -o /root/opr-relay.caddy
   python3 - "$CF" /root/opr-relay.caddy <<'PY'

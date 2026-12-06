@@ -39,7 +39,7 @@ Update browserless: change the pinned tag, `docker compose pull && docker compos
 Today's site authority (`src/lib/authority.ts`, Inngest `impact-authority`) reads Open PageRank. Sam's free key is locked to this
 box's IP, so the Worker cannot call the API directly. `vps/opr-relay.caddy` is a Caddy block that forwards
 `/opr/v1/domains/bulk`, `/opr/v1/usage` and `/opr/v1/health` to openpagerank.keywordseverywhere.com behind the same Basic auth
-as the browser (user `prm`, password RUNNER_TOKEN) and sends the key upstream in the `API-OPR` header (the Basic auth header is dropped). Key: vault secret 7b843ada (Open PageRank, free tier 30,000 domains a month, 60 a minute).
+as the browser (user `prm`, password RUNNER_TOKEN) and replaces the Basic auth with the key as `Authorization: Bearer` upstream (the API refuses an API-OPR header). Key: vault secret 7b843ada (Open PageRank, free tier 30,000 domains a month, 60 a minute).
 
 Apply (Sam's yes 2026-12-06 22:03 EET): `vps/opr-apply.sh`, run as root through Alibaba Cloud Assistant with the key passed
 as a command parameter: `curl -fsSL https://raw.githubusercontent.com/founder555/prmonster/<commit>/vps/opr-apply.sh -o /root/opr-apply.sh && OPR_KEY='{{oprkey}}' REPO_REF=<commit> bash /root/opr-apply.sh`.

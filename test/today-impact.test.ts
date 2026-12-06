@@ -161,7 +161,7 @@ assert.equal(oprConfig({}), null); assert.equal(oprConfig({ AUTHORITY_ENABLED: "
 assert.equal(oprConfig({ AUTHORITY_ENABLED: "true" }), null, "flag on, no key and no relay: no-op");
 const relay = oprConfig({ AUTHORITY_ENABLED: "true", OPENPAGERANK_RELAY: "true", RUNNER_ENABLED: "true", RUNNER_URL: "https://vps.example/", RUNNER_TOKEN: "t" })!;
 assert.equal(relay.url, "https://vps.example/opr/v1/domains/bulk"); assert.equal(relay.via, "relay"); assert.ok(relay.headers.authorization.startsWith("Basic "));
-assert.equal(oprConfig({ AUTHORITY_ENABLED: "true", OPENPAGERANK_API_KEY: "k" })!.headers["api-opr"], "k", "direct: key in the API-OPR header");
+assert.equal(oprConfig({ AUTHORITY_ENABLED: "true", OPENPAGERANK_API_KEY: "k" })!.headers["authorization"], "Bearer k", "direct: key as a Bearer token");
 assert.deepEqual(["https://www.Foo.com/x", "bar.io", "nope", ""].map(domainOf), ["foo.com", "bar.io", "", ""]);
 const bulk = parseBulk({ as_of: "2026-11-01", results: [{ domain: "a.com", found: true, open_page_rank: 4.567, rank: 10, referring_domains: 5, history: [{ date: "2026-10-01", open_page_rank: 4.2, estimated: false }, { date: "bad", open_page_rank: 1 }] },
   { domain: "b.com", found: false, open_page_rank: null }, { domain: "", found: true, open_page_rank: 3 }] });
