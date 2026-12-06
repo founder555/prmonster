@@ -1,0 +1,113 @@
+/* Today with impact (lab, 2026-12-06). Extends the native kit (../today-native/native.css). Light only, system font first. */
+:root{--green:#1F7A45;--ink4:#C7C7CC;--chart:#111}
+
+/* status row with the mascot */
+.stat{padding:8px 14px 8px 10px}
+.stat .on{gap:10px}
+.mon{--m:34px;position:relative;flex:none;width:var(--m);height:var(--m)}
+.mon img{position:absolute;display:block;max-width:none}
+.mon .body{inset:0;width:100%;height:100%}
+.mon .eye{position:absolute;left:33.594%;top:30.664%;width:32.8125%;height:32.8125%;clip-path:circle(48.8% at 50% 50%);overflow:hidden}
+.mon .sclera{inset:0;width:100%;height:100%}
+.mon .iris{left:42.857%;top:25%;width:47.619%;height:47.619%}
+.stat .tt{display:flex;flex-direction:column;line-height:19px}
+.stat .tt b{font-weight:600;font-size:15px}
+.stat .tt span{font-size:13px;color:var(--ink2);line-height:17px}
+
+/* lab marker for sample or shifted data (never shipped) */
+.labnote{margin:10px 16px 0;padding:8px 12px;border-radius:10px;background:#FFF8E5;color:#5C4300;font-size:12px;line-height:16px}
+.labnote b{font-weight:600}
+.nb{font-style:italic;color:#8A6A00;font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;white-space:nowrap}
+
+/* headline: the one focal row */
+.hl{padding:14px 16px 16px;display:block}
+.hl .k{font-size:13px;line-height:18px;color:var(--ink2);display:flex;align-items:center;gap:8px}
+.hl .k .tile{width:24px;height:24px;border-radius:6px}
+.hl .k .tile img{width:16px;height:16px}
+.hl h2{font-size:22px;line-height:27px;font-weight:700;letter-spacing:-.45px;margin-top:8px}
+.hl p{font-size:15px;line-height:20px;color:var(--ink2);margin-top:4px}
+.hl .q{margin-top:10px;font-size:15px;line-height:21px;color:var(--ink);padding-left:12px;box-shadow:inset 2px 0 0 var(--ink4)}
+.hl .lk{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:15px;font-weight:600;color:var(--red);min-height:44px;margin-bottom:-10px}
+.hl .lk svg{width:15px;height:15px;stroke-width:2.2}
+
+/* impact: the climb chart */
+.climb{padding:14px 16px 12px}
+.climb .ttl{font-size:17px;line-height:22px;font-weight:600}
+.climb .sub{font-size:15px;line-height:20px;color:var(--ink2);margin-top:2px}
+.climb svg{width:100%;height:auto;margin-top:10px;overflow:visible;display:block}
+.climb svg text{font:500 11px var(--font);fill:var(--ink3);stroke:none;letter-spacing:0}
+.climb svg text.ms,.climb svg text.b{fill:var(--ink);font-weight:600}
+.climb .leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px;line-height:16px;color:var(--ink2)}
+.climb .leg i{display:inline-block;width:14px;height:0;border-top:2px solid var(--chart);vertical-align:middle;margin-right:5px}
+.climb .leg i.d{border-top:1.5px dashed var(--ink3)}
+
+/* metric rows: label and one line on the left; value, change and trend on the right */
+.mrow{align-items:center;padding-top:11px;padding-bottom:11px}
+.mrow .tx .t{font-size:15px;line-height:20px;color:var(--ink2);white-space:normal}
+.mrow .tx .v{display:flex;align-items:baseline;gap:6px;font-size:24px;line-height:29px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mrow .tx .v small{font-size:15px;font-weight:500;color:var(--ink2);letter-spacing:-.2px}
+.mrow .tx .v.pending{font-size:17px;line-height:24px;font-weight:600;color:var(--ink2);letter-spacing:-.2px;white-space:normal}
+.mrow .tx .d{white-space:normal;font-size:13px;line-height:18px;margin-top:1px}
+.mrow .rt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;align-self:center;min-width:72px}
+.chg{font-size:13px;line-height:16px;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chg.warn{color:#A34F00}
+.spark{width:72px;height:26px;display:block;overflow:visible}
+.base{font-size:12px;line-height:16px;color:var(--ink3);text-align:right;white-space:nowrap}
+
+/* the ladder: one row per rung; filled dot live, ring in flight */
+.rung{min-height:52px}
+.rung .tx .t{font-size:15px;line-height:20px}
+.rung .tx .d{font-size:13px;line-height:18px;white-space:normal}
+.dots{display:flex;gap:4px;flex:none;align-items:center;width:84px;flex-wrap:wrap;justify-content:flex-end}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--chart)}
+.dots i.o{background:none;box-shadow:inset 0 0 0 1.5px var(--ink2)}
+.dots i.z{width:22px;height:2px;border-radius:1px;background:var(--ink4)}
+.rung .n{flex:none;width:44px;text-align:right;font-size:12px;line-height:15px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.rung .n b{display:block;color:var(--ink);font-weight:600;font-size:15px;line-height:20px}
+
+/* since yesterday: what the team did and what it earned */
+.feed .ico{width:22px;height:22px;flex:none;border-radius:50%;display:grid;place-items:center;align-self:flex-start;margin-top:0}
+.feed .ico svg{width:12px;height:12px;stroke-width:2.6}
+.feed .ico.won{background:var(--green)}
+.feed .ico.won svg{stroke:#fff}
+.feed .ico.did{box-shadow:inset 0 0 0 1.5px var(--ink4);color:var(--ink3)}
+.feed .ico.did svg{stroke:var(--ink3)}
+.feed .tm{width:40px;font-size:13px;line-height:22px}
+.feed .row{align-items:flex-start;gap:10px}
+
+.tile.mono{background:#EFEFF4;box-shadow:none;font-size:14px;font-weight:700;color:var(--ink2)}
+.fv.mono{width:22px;height:22px;border-radius:6px;background:var(--red);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+
+/* ---------- desktop files set body.desk: left rail, two columns ---------- */
+.rail{display:none}
+body.desk{--sat:0px;--sab:0px;display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+body.desk .sb,body.desk .home-ind,body.desk .tabs,body.desk .nav,body.desk .hint{display:none}
+body.desk .rail{display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 12px;background:#F7F7F9;box-shadow:inset -.5px 0 0 var(--sep)}
+body.desk .rail .wm{height:17px;width:auto;margin:4px 10px 22px;align-self:flex-start}
+body.desk .rail .ws{margin:0 0 16px;padding:0 10px;border-radius:10px;background:var(--card);min-height:44px;justify-content:flex-start;width:100%}
+body.desk .rail .ws span:not(.fv){flex:1;text-align:left}
+body.desk .rail a.it{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:9px;font-size:15px;color:var(--ink)}
+body.desk .rail a.it svg{width:20px;height:20px;stroke-width:1.7;stroke:var(--ink2)}
+body.desk .rail a.it.on{background:rgba(232,32,27,.08);color:var(--red);font-weight:600}
+body.desk .rail a.it.on svg{stroke:var(--red)}
+body.desk .rail a.it .n{margin-left:auto;font-size:13px;color:var(--ink2);font-weight:500}
+body.desk .rail .sp{flex:1}
+body.desk .scroll{padding:30px 0 64px;max-width:1140px;width:100%;margin:0 auto}
+body.desk .lt{padding:0}
+body.desk .top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:0 32px}
+body.desk .top .stat{margin:0 0 4px;min-width:300px}
+body.desk .labnote{margin:14px 32px 0}
+body.desk .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 20px;padding:0 32px;align-items:start}
+body.desk .cols .sh,body.desk .cols .sf{margin-left:16px;margin-right:16px}
+body.desk .grp{margin:0}
+body.desk .col>.sh:first-child{margin-top:24px}
+body.desk .hl h2{font-size:24px;line-height:30px}
+body.desk.w14{grid-template-columns:248px minmax(0,1fr)}
+body.desk.w14 .cols{grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:0 24px}
+
+.rung .tx .t,.row .tx .d{white-space:normal}
+.lt .ov .nb{margin-left:6px}
+.scroll>.labnote{margin-top:28px}
+.hl h2{font-size:20px;line-height:25px;letter-spacing:-.4px;margin-top:6px}
+.hl .q{margin-top:8px}
+body.desk .scroll>.labnote{margin-top:14px}

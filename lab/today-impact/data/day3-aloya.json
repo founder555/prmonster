@@ -1,0 +1,76 @@
+{
+ "note": "Real Aloya CY records (brief v6, drafts of 27 and 28 Nov, approved TechIsland item, AI-citation dry run 5 Dec). Dates shifted: plan start Fri 4 Dec 2026.",
+ "subject": {
+  "display_name": "Aloya CY",
+  "primary_url": "https://aloya.cy",
+  "plan": "starter"
+ },
+ "plan_started": "2026-12-04",
+ "score": {
+  "total": 35,
+  "brief_version": 6,
+  "questions_open": 4
+ },
+ "approved": [
+  {
+   "place": "Cyprus Tech Ecosystem Map",
+   "dom": "thetechisland.org",
+   "item": "listing"
+  }
+ ],
+ "ready": [
+  {
+   "place": "software.gallery",
+   "dom": "software.gallery",
+   "item": "Showcase listing",
+   "gaps": 1,
+   "field": [
+    "Tagline",
+    "Every bus, bike and scooter in Cyprus in one app"
+   ],
+   "gap": "Your first comment: why you built it."
+  },
+  {
+   "place": "Made In Cyprus Podcast",
+   "dom": "podcasts.apple.com",
+   "item": "Guest request",
+   "gaps": 1
+  },
+  {
+   "place": "IDEA Innovation Center",
+   "dom": "ideacy.net",
+   "item": "Application",
+   "gaps": 4,
+   "closes": "12 Feb 2027"
+  },
+  {
+   "place": "PWA Directory",
+   "dom": "pwa.directory",
+   "item": "Listing",
+   "gaps": 0
+  }
+ ],
+ "plan_places": [
+  "Cyprus Startup Directory",
+  "Cyprus Mail",
+  "in-cyprus"
+ ],
+ "ai_dry_run": {
+  "date": "2026-12-05",
+  "questions": 3,
+  "engines": [
+   "exa_answer",
+   "model:balanced"
+  ],
+  "answers": 6,
+  "named": 3,
+  "cited": 3,
+  "misread": 1,
+  "misread_as": "Alloya, a US credit union",
+  "fix_hosts": [
+   "moovitapp.com",
+   "publictransport.com.cy",
+   "motionbuscard.org.cy"
+  ]
+ }
+}
