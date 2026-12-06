@@ -141,7 +141,8 @@ r = await ui.request(`/today?s=${SUBJ2}`, {}, env); assert.equal(r.status, 200);
 assert.ok(page.includes("Aloya CY") && !page.includes("Someone Else"));
 assert.ok(!page.includes("__APP_") && page.includes("Intl.DateTimeFormat"));
 // 2026-12-05 (plan 39 A3): the native Today: status with the mascot, Ready for you, the first item inline, tabs, system font
-for (const k of ['class="stat"', "/a/today-monster-body.png", "Your team is on", "Ready for you", 'class="open"', "data-approve", 'class="tabs"', `data-subject="${SUBJ}"`, "Swipe left to skip."])
+// 2026-12-06: the impact redesign (lab/today-impact): the first item is a pass, the section is "Ready for your approval"
+for (const k of ['class="stat', "/a/today-monster-body.png", "Your team is on", "Ready for your approval", 'class="pass open"', "data-approve", 'class="tabs"', `data-subject="${SUBJ}"`, "Swipe left to skip.", 'class="rail"'])
   assert.ok(page.includes(k), `native Today: ${k}`);
 assert.ok(!/Geist|"Inter"/.test(page), "system font, not Geist or Inter (HANDOFF rule 13)");
 assert.ok(!page.includes("prefers-color-scheme") && !page.includes("invert("), "light only");

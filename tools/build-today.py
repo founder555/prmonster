@@ -10,6 +10,9 @@ css = (W / 'today.css').read_text(); js = (W / 'today.js').read_text()
 for t in (css, js):
     assert '\u2013' not in t and '\u2014' not in t, 'no en or em dashes'
     assert 'Geist' not in t and '"Inter"' not in t, 'system font only (HANDOFF rule 13)'
+    # Sam's flat rules (2026-12-06): no shadows, ramps, glows, blur, pulses (test/today-impact.test.ts checks the page too)
+    import re
+    assert not re.search(r'shadow|gradient|backdrop|blur\(|glow|pulse|halo|grain', t, re.I), 'flat only'
 icons = {}
 for f in sorted((W / 'icons').glob('*.svg')):
     icons[f.stem] = f.read_text().strip().replace('<svg ', '<svg aria-hidden="true" ', 1)

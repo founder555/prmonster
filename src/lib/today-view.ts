@@ -37,7 +37,8 @@ export interface TodayRow { place: string; dom: string; gaps: number; type: stri
   field?: { label: string; text: string } | null;    // one line of the draft to show when the item opens inline
   gap?: { q: string; key: string; text: string; ph: string } | null; // the one line only the customer can write, and the part it sits in
   expires_at?: string | null }
-export interface FeedItem { at: string; text: string }
+/** kind "earned": a result (Placement Proof found the customer live, a link added); "did": what the team or the customer did. */
+export interface FeedItem { at: string; text: string; kind?: "earned" | "did" }
 export interface NextItem { title: string; line: string; dom: string | null }
 export interface PresenceItem { id: string; title: string; status: string; tone: "ok" | "mid" | "bad"; key: string; body: string; note: string | null }
 export interface TodayView {
@@ -169,7 +170,7 @@ export function buildToday(r: TodayRows): TodayView {
     }
     const msg = undash(String(e.message ?? "")).replace(/\s*\([^)]*\)(?=\.)/, "");
     const pr = preparedOf(msg); // older desk lines read in today's words
-    feed.push({ at: e.created_at, text: pr ? `Your team prepared ${ITEM[pr[0]].line} for ${pr[1]}. It is ready for your approval.` : msg });
+    feed.push({ at: e.created_at, text: pr ? `Your team prepared ${ITEM[pr[0]].line} for ${pr[1]}. It is ready for your approval.` : msg, kind: e.kind === "result" ? "earned" : "did" });
   }
   for (const a of decided.values()) if (a.decided_at)
     feed.push({ at: a.decided_at, text: `${a.state === "approved" ? "You approved" : "You skipped"} ${shortPlace(String(a.title ?? "an item"))}.` });

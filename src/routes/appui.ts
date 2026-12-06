@@ -24,6 +24,7 @@ import { Db } from "../lib/db";
 import { appBriefPage, appReviewPage, appTodayPage } from "../pages/app1.gen";
 import { buildToday, loadToday, pickSubject } from "../lib/today-view";
 import { todayNativePage } from "../lib/today-native";
+import { buildImpact, loadImpact } from "../lib/impact-view";
 import { userOwnsSubject } from "../lib/subject";
 import { host, inlineJson, reviewData } from "../lib/review-view";
 import { listWorkspaces, pickWorkspace, readCookie, setCookie, workspaceOfScan, workspaceOfSubject, type Workspace, type Workspaces } from "../lib/workspaces";
@@ -87,8 +88,14 @@ export function makeAppUi(deps: AppUiDeps = { db: (env) => new Db(env), user: cu
     const sw = ws ? switcherHtml(ws, cur, "/app/today") : "";
     const ro = ws ? viewOnlyLine(ws, cur).replace(/^<p[^>]*>|<\/p>$/g, "") : "";
     const autonomy = await readAutonomy(db as never, sid).catch(() => "ask_first" as const);
-    return c.html(todayNativePage(v, { now: new Date(), tier: ws?.tier ?? null, readOnly: !!cur?.readOnly, roLine: ro, switcher: sw, autonomy,
-      proof: c.env.PROOF_ENABLED === "true" }), 200, PRIV);
+    // What the team earned (lab/today-impact): read only, every table best effort; a row shows only when its job has data.
+    const now = new Date();
+    const flags = { proof: c.env.PROOF_ENABLED === "true", authority: c.env.AUTHORITY_ENABLED === "true", mentions: c.env.MENTIONS_ENABLED === "true", aiCitations: c.env.AI_CITATIONS_ENABLED === "true" };
+    const impact = await loadImpact(db as never, sid, { name: v.subject.name, site: v.subject.site, tz: v.tz, firstScanAt: rows.scans[0]?.created_at ?? null,
+      scores: rows.scores.map((x) => ({ total: Number(x.total), created_at: String(x.created_at) })), outsideFirst: rows.outside.first ?? rows.outside.now,
+      placements: rows.placements, planPlaces: rows.matchCount }, flags, now).then(buildImpact).catch(() => null);
+    return c.html(todayNativePage(v, { now, tier: ws?.tier ?? null, readOnly: !!cur?.readOnly, roLine: ro, switcher: sw, autonomy,
+      proof: flags.proof, impact }), 200, PRIV);
   });
 
   // Results: Placement Proof (and AI answers on Pro). Same subject choice as Today.

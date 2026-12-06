@@ -42,7 +42,8 @@ app.get("/api/fav", async (c) => {
   try {
     const r = await fetch(`https://www.google.com/s2/favicons?sz=${sz}&domain=${encodeURIComponent(d)}`, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) } as RequestInit);
     const type = r.headers.get("content-type") ?? "";
-    if (!type.startsWith("image/")) return out(BLANK_PNG, "image/png");
+    // No icon of its own (Google answers 404 with its stock globe): 404, so Today shows a neutral glyph, never a letter.
+    if (!r.ok || !type.startsWith("image/")) return new Response(BLANK_PNG, { status: 404, headers: { "content-type": "image/png", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
     return out(await r.arrayBuffer(), type);
   } catch { return out(BLANK_PNG, "image/png"); }
 });

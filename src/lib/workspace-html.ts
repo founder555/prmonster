@@ -9,7 +9,9 @@ import { TIER_NAME, WORKSPACE_LIMITS, type Workspace, type Workspaces } from "./
 const E = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const fav = (d: string) => `/api/fav?sz=64&amp;domain=${encodeURIComponent(d)}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const icon = (w: Workspace) => (w.site ? `<img class="fv" src="${fav(w.site)}" width="20" height="20" alt="">` : `<span class="fv ws-in" aria-hidden="true">${E((w.name.trim()[0] ?? "?").toUpperCase())}</span>`);
+// No letter avatars (Sam, 2026-12-06): a workspace without a site gets one neutral single-colour glyph.
+const GLYPH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V9.5M3.5 9.5l1.6-5h13.8l1.6 5zM10 20v-5h4v5"/></svg>';
+const icon = (w: Workspace) => (w.site ? `<img class="fv" src="${fav(w.site)}" width="20" height="20" alt="">` : `<span class="fv ws-in" aria-hidden="true">${GLYPH}</span>`);
 const TICK = '<svg class="ws-k" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6"/></svg>';
 const CHEV = '<svg class="ws-c" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>';
 
@@ -20,7 +22,7 @@ export const WS_CSS = `
 .ws-b b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-b:focus-visible,.ws-m a:focus-visible{outline:2px solid #E8201B;outline-offset:2px;border-radius:8px}
 .ws .fv{width:20px;height:20px;display:block;border-radius:4px;flex:none}
-.ws-in{background:#F5F3EF;color:#111;font-size:12px;font-weight:600;line-height:20px;text-align:center}
+.ws-in{background:#F1F0EE;display:grid;place-items:center}.ws-in svg{width:14px;height:14px;fill:none;stroke:#5E5D63;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ws-c{width:16px;height:16px;flex:none;fill:none;stroke:#6b6b6b;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .ws-m{position:absolute;z-index:60;top:calc(100% + 6px);right:0;width:320px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #e6e1d9;border-radius:14px;padding:8px;text-align:left}
 .ws-m[hidden]{display:none}
