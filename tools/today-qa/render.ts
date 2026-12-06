@@ -43,8 +43,12 @@ const vA = buildToday({ ...base, approvals, outreach, events, placements, asks: 
 const vB = buildToday({ ...base, subject: { ...base.subject, display_name: "Aloya CY", primary_url: "https://aloya.cy" }, approvals, outreach, events: events.slice(1, 2).concat(events.slice(3)), placements: [] } as any);
 const rowsB: ImpactRows = { ...rowsA, subject: { ...rowsA.subject, name: "Aloya CY", site: "aloya.cy", plan: "starter" }, planStart: "2026-12-04T04:14:00Z", placements: [], results: [], mentions: [], authority: [], ai: [], outsideFirst: 0,
   scores: [{ total: 22, created_at: "2026-11-25T13:00:00Z" }, { total: 35, created_at: "2026-11-26T21:21:00Z" }], flags: { ...flags, aiCitations: false } };
-const fix = (h: string) => h.replace(/\/a\/today-monster-([a-z]+)\.png/g, "img/monster-$1.png").replaceAll("/a/prmonster-logo-transparent-onlight-1200.webp", "img/wordmark.png")
+// "live" (third arg): asset and favicon URLs point at the live Worker, motion is settled (for the VPS browser /screenshot)
+const LIVE = process.argv[3] === "live"; const W = "https://prmonster.stauniverse.tech";
+const fixLive = (h: string) => h.replaceAll('src="/a/', `src="${W}/a/`).replaceAll('src="/api/fav', `src="${W}/api/fav`).replace('location.hash.indexOf("still") >= 0', "true");
+const fixLocal = (h: string) => h.replace(/\/a\/today-monster-([a-z]+)\.png/g, "img/monster-$1.png").replaceAll("/a/prmonster-logo-transparent-onlight-1200.webp", "img/wordmark.png")
   .replace(/\/api\/fav\?sz=64&amp;domain=([a-z0-9.-]+)/g, (_m, d) => `img/fav/${d}.png`);
+const fix = LIVE ? fixLive : fixLocal;
 writeFileSync(`${out}/month2.html`, fix(todayNativePage(vA, { now: NOW, tier: "pro", readOnly: false, proof: true, impact: buildImpact(rowsA) })));
 writeFileSync(`${out}/day3.html`, fix(todayNativePage(vB, { now: NOW, tier: "starter", readOnly: false, proof: false, impact: buildImpact(rowsB) })));
 console.log("wrote", out);
