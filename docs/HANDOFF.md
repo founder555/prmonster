@@ -11,6 +11,12 @@ This repo is public. No secret values are written here; secrets are named only b
 
 **What PRmonster is.** An autonomous AI PR firm with the line "Press coverage for everyone". A visitor types a name, a link or drops a file; a team of AI agents researches who they are, scores their public presence, finds the places where people like them get featured (listings, directories, showcases, podcasts, programs, awards, journalists) and writes a press brief. Paying customers (Starter $25/mo, Pro $100/mo) get the firm working for them: drafting pitches and submissions that the customer approves before anything goes out. No guaranteed coverage, ever.
 
+**Update 2026-12-06 22:3x EET:** Worker `prmonster` is `8ae3a09d-ff6c-40c2-a94d-878165c6caa4` at 100%, code `feat/app-build` af914ac (Open PageRank key sent as `Authorization: Bearer`; `OPENPAGERANK_RELAY` "true"; `AUTHORITY_ENABLED` and `MENTIONS_ENABLED` stay "false", so the impact jobs are still no-ops). Before it: `bf74a14d-a436-445b-9c43-0c5ceb2fdd48` (Today with impact, code 5fc2a07, deployed 21:23 EET), whose rollback is `71c35117-3a34-4f59-b324-299d63fd3de0` (native Today, code 21f0bd1). Rollback now: `npx wrangler rollback bf74a14d-a436-445b-9c43-0c5ceb2fdd48 --name prmonster` (or further `71c35117`), then `curl -X PUT https://prmonster.stauniverse.tech/api/inngest`. Checks after the deploy: Inngest PUT 200, /api/health ok (db, durable engine, llm, research), / 200, /account 200, /app/today and /app/review 302, /api/pitches/queue 401, /app/results 404.
+- **Migration 37 applied** to production 22:07 EET (Sam's yes 22:03), BEGIN/ROLLBACK dry run first (section 5).
+- **Open PageRank relay live** on the VPS (section "VPS relay" below and vps/README.md): `POST https://47-237-114-45.sslip.io/opr/v1/domains/bulk` with the browser's Basic auth; test 22:2x EET: google.com 9.99 (rank 2), wikipedia.org 9.63 (rank 37), stauniverse.tech not found; free tier 30,000 domains a month. Browserless unchanged and healthy after (health 200, /content 200, container up).
+- **Database access is separate from Vuneli.** The sandbox has two Supabase Management API bindings: the older `supabase` service (env `SUPABASE_ACCESS_TOKEN`, host api.supabase.com, the programmeradu account: Vuneli and other projects; it gets 403 on PRmonster) and `supabase-prmonster` (vault token a611f3f6 "hark-prmonster-dec6", founder@stauniverse.tech account, bound to host **api.supabase.io**, the same Management API on its second hostname, so the two never collide). PRmonster SQL goes to `https://api.supabase.io/v1/projects/okrcbidkmpkgjamhrbyd/database/query` with no Authorization header (the binding adds it). Use curl: Python urllib is refused by Cloudflare (error 1010). Never reconnect or rebind the `supabase` service: a past reconnect deleted its old token from the vault. The token a611f3f6 has its own expiry; when it lapses Sam mints a new Supabase access token on the PRmonster account and the `supabase-prmonster` service is reconnected to it (only that service).
+- **VPS ops route:** Alibaba Cloud Assistant in the ECS console (Singapore, instance `i-t4n5hro0vae36tg7uhva`), run as root through the Hark browser on the saved Alibaba login. A secret goes in as a Cloud Assistant command parameter (`{{name}}`, filled from the vault); note the console shows the substituted command in the task's result view, so pass a secret only once. Scripts live in `vps/` and are fetched from GitHub by commit.
+
 **Update 2026-12-05 20:3x EET:** Worker `prmonster` is `53a62d7c-6e72-4d5f-b6f0-88f63f6c9460`, code `feat/app-build` 2be8740 (place-fit: "founder" alone is not a startup; broad words not a shared focus). Rollback `c2e9701a`.
 
 **Live now (2026-12-05 03:10 EET).**
@@ -278,6 +284,7 @@ All in `supabase/migrations/`. No `schema_migrations` table exists; status comes
 | 31 | pitch_desk (edited: no voice_lines; scan FK set null) | applied 11-28 ~11:40 (before 30) |
 | 32 | autodrafts (match ids, approval_prefs/digests, draft caps, subject anchor backfill) | applied 12-01 15:22 EET (13:22 UTC; confirmed 12-05 from the DB: both match_id columns, the 4 indexes, approval_prefs + policy, approval_digests, 6 plan_limits caps, 22 `system:migration_32` audit rows). Apply was not logged at the time |
 | 34 | needs_you_asks (`public.asks`) | **applied 12-05 03:20 EET** (Sam's yes 03:17), BEGIN/ROLLBACK dry run first; RLS on, `asks_owner_read` (authenticated, owns_subject), SELECT to authenticated, ALL to service_role |
+| 37 | impact (`web_mentions`, `domain_authority`, `impact_snapshots`) | **applied 12-06 22:07 EET** (Sam's yes 22:03), BEGIN/ROLLBACK dry run first, through the `supabase-prmonster` binding. Verified: all three tables, RLS on and forced, policies `web_mentions_owner_read`, `impact_snapshots_owner_read`, `domain_authority_read`; service_role select/insert/update/delete; authenticated select only. Rollback SQL at the end of the file (not run) |
 | 35 | ladder_features (Exa sub-pool `exa:ladder` $25, `ai_citation_checks`) | **applied 12-05 03:20 EET** (Sam's yes 03:17), dry run first; `grant all ... to service_role` added to the file before apply (public's default ACL gave service_role no INSERT/SELECT, so the Worker could not have written rows); RLS forced, `ai_citation_checks_owner_read` |
 
 Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The old Worker ignores the new tables, so a Worker rollback alone is safe.
@@ -300,6 +307,8 @@ Rollback SQL for 26-29 and for 30/31 exists in Hark's workspace (not run). The o
 | `EMAIL_SEND_LIVE` | **false** | Send desk sends real email only when this AND `SUBMISSIONS_LIVE` are true; else dry run. Sam's explicit yes only |
 | `NEEDS_YOU_ENABLED` | **false** | "Needs you" emails (Novu needs-you). Migration 34 is applied (12-05), so only the flag gates it |
 | `AUTODRAFT_SUBJECTS`, `AUTODRAFT_SUBMISSION_ROUTE`, `APPROVAL_DIGEST_ENABLED` | unset (off) | Phase 2 autodrafts and the approval digest (branch `feat/phase2-autodrafts`, not deployed; docs/plans/35) |
+| `OPENPAGERANK_RELAY` | true | Site authority may reach Open PageRank through the VPS relay (12-06). Does nothing while `AUTHORITY_ENABLED` is false |
+| `AUTHORITY_ENABLED`, `MENTIONS_ENABLED` | **false** | Impact jobs (site authority, mentions sweep). Each needs Sam's own yes |
 | `PUBLIC_LAUNCH` | unset | When true, Turnstile becomes mandatory |
 | `REVERSE_IMAGE_ENABLED` | unset (off) | Needs provider + key |
 | `PROFILES_X/CRUNCHBASE/PRODUCTHUNT/SPOTIFY/GOOGLE_PLACES_ENABLED`, `PICTURE_DISCOGS_ENABLED` | unset (off) | Paid/keyed sources |
@@ -413,6 +422,9 @@ Everything in sections 6 and 7, on Worker `158e6112` (main `7845f39`). Desks in 
 
 | Live version | Rolls back to | Change |
 |---|---|---|
+| `8ae3a09d` | `bf74a14d` | Open PageRank Bearer auth, `OPENPAGERANK_RELAY` on, impact features off (12-06) |
+| `bf74a14d` | `71c35117` | Today with impact, flags off (12-06) |
+| `71c35117` | `53a62d7c` | Native Today (12-05) |
 | `5460223b` | `84cb08f8` | Send desk + needs you, flags off (12-05) |
 | `84cb08f8` | `473acd6b` | Pro copy names rapid reaction and AI-citation tracking; launch gate (12-05) |
 | `95401a96` | `72f38354` | App Brief + Review for owners (11-28) |
