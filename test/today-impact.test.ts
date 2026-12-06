@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildImpact, buildLadder, median, nextMonthly, nextWeekly, snapshotMetrics, type ImpactRows } from "../src/lib/impact-view.ts";
 import { authorityRows, cruxFold, domainOf, oprConfig, oprLookup, parseBulk, runAuthority } from "../src/lib/authority.ts";
-import { gdeltCandidates, hnCandidates, pickCandidates, readCandidate, sweepSubject, isoWeek, mentionsOpKey, poolStop } from "../src/lib/mentions.ts";
+import { gdeltCandidates, hnCandidates, pickCandidates, readCandidate, sweepSubject, isoWeek, mentionsOpKey, poolStop, weakName } from "../src/lib/mentions.ts";
 import { BudgetDenied } from "../src/lib/budget.ts";
 import { buildToday } from "../src/lib/today-view.ts";
 import { todayNativePage } from "../src/lib/today-native.ts";
@@ -205,6 +205,17 @@ const page = (url: string, text: string, links: { href: string; text: string }[]
   const sweepDeps = { ...deps, fetch: async (u: string) => new Response(JSON.stringify(u.includes("gdelt") ? { articles: [{ url: "https://blog.example/named" }, { url: "https://blog.example/other" }] } : { hits: [] })), exa: null };
   const s = await sweepSubject(db as any, sweepDeps, mark, { now: NOW });
   assert.deepEqual([s.candidates, s.read, s.found, s.exa], [2, 2, 1, 0], "no Exa when none is given (Exa spend needs Sam)"); assert.equal(written.length, 1); assert.equal(written[0].url, "https://blog.example/named");
+}
+// a common one-word name proves nothing by itself: only a link counts, and with no site the subject is skipped (no Exa)
+assert.ok(weakName("samuel") && weakName("Google") && !weakName("StaUniverse") && !weakName("KelpWrap") && !weakName("Kestrel Books"));
+{
+  const weak = { id: SID, name: "samuel", domains: [] as string[] }; let exaCalls = 0;
+  const sk = await sweepSubject({ select: async () => [], insert: async () => [] } as any, { fetch: async () => new Response("{}"), read: async (u: string) => page(u, "samuel"), exa: async () => { exaCalls++; return []; } }, weak, { now: NOW });
+  assert.equal(sk.skipped, "name_too_common"); assert.equal(exaCalls, 0, "no Exa for a subject we cannot tell apart");
+  const g1 = { id: SID, name: "Google", domains: ["google.com"] };
+  const rd = { fetch: async () => new Response("{}"), read: async (u: string) => u.includes("linked") ? page(u, "x", [{ href: "https://google.com/", text: "g" }]) : page(u, "I used Google today.") };
+  assert.equal(await readCandidate(rd, { url: "https://blog.example/named", title: null, via: "hn" }, g1, NOW), null, "name alone does not count for a one-word name");
+  assert.ok((await readCandidate(rd, { url: "https://blog.example/linked", title: null, via: "hn" }, g1, NOW))?.match === "link", "a link still counts");
 }
 // one Exa search per subject per week: the op key carries the ISO week, so the guard refuses a second one that week
 assert.equal(isoWeek(new Date("2026-12-07T03:30:00Z")), "2026-W50"); assert.equal(isoWeek(new Date("2026-12-13T21:00:00Z")), "2026-W50");

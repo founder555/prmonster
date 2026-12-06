@@ -85,6 +85,11 @@ export async function gatherCandidates(deps: MentionsDeps, s: SubjectMark, opKey
   return { lists, exa, ...(exaDenied ? { exaDenied } : {}) };
 }
 
+/** A one-word plain name ("samuel", "Google") is too common to prove a mention by itself: for these only a link to the
+ * customer's own site counts, and with no site there is nothing to look for (no reads, no Exa). "StaUniverse" and
+ * "KelpWrap" (inner capitals) and any name of two or more words still count by name. */
+export const weakName = (n: string) => { const t = String(n ?? "").trim(); return !/\s/.test(t) && /^[A-Za-z][a-z]+$/.test(t); };
+
 export interface MentionRow { subject_id: string; url: string; host: string; title: string | null; found_via: Via; match: "link" | "name"; link_rel: string; snippet: string | null; first_seen_at: string; last_seen_at: string; live: boolean }
 /** Reads one candidate live; a row only when the page itself shows the customer. */
 export async function readCandidate(deps: MentionsDeps, c: Candidate, s: SubjectMark, now = new Date()): Promise<MentionRow | null> {
@@ -96,6 +101,7 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
     if (r?.html) { html = r.html; at = r.final_url ?? at; const t = deps.htmlText(r.html, at); m = findMention({ url: c.url, final_url: at, text: t.text, links: t.links }, s, html) ?? m; }
   }
   if (!m || onDomain(at, s.domains)) return null;
+  if (m.match === "name" && weakName(s.name)) return null; // a common one-word name alone proves nothing
   const rel = m.match === "link" ? (m.link_rel || relOf(html, s.domains)) : "";
   const iso = now.toISOString();
   return { subject_id: s.id, url: at, host: hostOf(at), title: c.title ?? (p.title || null), found_via: c.via, match: m.match, link_rel: rel, snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
@@ -106,6 +112,7 @@ export interface SweepResult { subject_id: string; candidates: number; read: num
 export async function sweepSubject(db: MentionsDb, deps: MentionsDeps, s: SubjectMark, o: { now?: Date; dryRun?: boolean; opKey?: string } = {}): Promise<SweepResult & { rows: MentionRow[] }> {
   const now = o.now ?? new Date();
   if (!s.name || s.name.trim().length < 3) return { subject_id: s.id, candidates: 0, read: 0, found: 0, exa: 0, skipped: "no_name", rows: [] };
+  if (weakName(s.name) && !s.domains.length) return { subject_id: s.id, candidates: 0, read: 0, found: 0, exa: 0, skipped: "name_too_common", rows: [] };
   const known = await db.select<Any>("web_mentions", `subject_id=eq.${s.id}&select=url,first_seen_at&limit=2000`).catch(() => [] as Any[]);
   const knownUrls = new Set(known.map((k) => String(k.url)));
   const { lists, exa, exaDenied } = await gatherCandidates(deps, s, o.opKey ?? mentionsOpKey(s.id, now));
