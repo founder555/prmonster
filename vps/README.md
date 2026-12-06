@@ -34,17 +34,20 @@ RUNNER_AUTH_BCRYPT_B64=<base64 bcrypt of RUNNER_TOKEN> RUNNER_HOST=47-237-114-45
 Rotate the token: new token into the Worker secret and the vault, its bcrypt hash into the Caddyfile, `systemctl reload caddy`.
 Update browserless: change the pinned tag, `docker compose pull && docker compose up -d`.
 
-## Open PageRank relay (prepared 2026-12-06, not applied)
+## Open PageRank relay
 
 Today's site authority (`src/lib/authority.ts`, Inngest `impact-authority`) reads Open PageRank. Sam's free key is locked to this
 box's IP, so the Worker cannot call the API directly. `vps/opr-relay.caddy` is a Caddy block that forwards
 `/opr/v1/domains/bulk`, `/opr/v1/usage` and `/opr/v1/health` to openpagerank.keywordseverywhere.com behind the same Basic auth
 as the browser (user `prm`, password RUNNER_TOKEN) and sends the key upstream in the `API-OPR` header (the Basic auth header is dropped). Key: vault secret 7b843ada (Open PageRank, free tier 30,000 domains a month, 60 a minute).
 
-Steps (each needs Sam's yes, nothing here was run):
-1. On the box: `install -m 600 /dev/null /etc/caddy/opr.env && echo "OPR_KEY=<key from the vault>" > /etc/caddy/opr.env`, then
-   `systemctl edit caddy` with `[Service]` `EnvironmentFile=/etc/caddy/opr.env`.
-2. Paste the block from `vps/opr-relay.caddy` into `/etc/caddy/Caddyfile` (inside the site, above the final 404 handle; `${HASH}`
-   is the existing bcrypt hash line), `caddy validate --config /etc/caddy/Caddyfile`, `systemctl daemon-reload && systemctl reload caddy`.
-3. Check: `curl -u prm:$RUNNER_TOKEN https://47-237-114-45.sslip.io/opr/v1/usage` answers the plan and usage.
-4. Worker: set `OPENPAGERANK_RELAY` "true" and `AUTHORITY_ENABLED` "true" in wrangler.jsonc, deploy. Without both the job is a no-op.
+Apply (Sam's yes 2026-12-06 22:03 EET): `vps/opr-apply.sh`, run as root through Alibaba Cloud Assistant with the key passed
+as a command parameter: `curl -fsSL https://raw.githubusercontent.com/founder555/prmonster/<commit>/vps/opr-apply.sh -o /root/opr-apply.sh && OPR_KEY='{{oprkey}}' REPO_REF=<commit> bash /root/opr-apply.sh`.
+It writes `/etc/caddy/opr.env` (root 600), adds the drop-in `caddy.service.d/opr.conf` (`EnvironmentFile=/etc/caddy/opr.env`,
+next to the existing `prm.conf`), backs up the Caddyfile to `/etc/caddy/Caddyfile.bak-pre-opr`, inserts the block above the
+final 404 handle with the existing bcrypt line, validates (restores the backup on failure) and **restarts** Caddy: a reload
+keeps the old process environment, so `{env.OPR_KEY}` would stay empty. Browserless is not touched.
+
+Check: `curl -u prm:$RUNNER_TOKEN -X POST https://47-237-114-45.sslip.io/opr/v1/domains/bulk -H 'content-type: application/json' -d '{"domains":["google.com"]}'`.
+Worker: `OPENPAGERANK_RELAY` "true" lets the job reach the relay; `AUTHORITY_ENABLED` stays "false" until Sam's yes for the feature.
+Rollback: `cp /etc/caddy/Caddyfile.bak-pre-opr /etc/caddy/Caddyfile; rm /etc/systemd/system/caddy.service.d/opr.conf /etc/caddy/opr.env; systemctl daemon-reload; systemctl restart caddy`.
