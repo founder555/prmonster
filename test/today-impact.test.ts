@@ -206,10 +206,11 @@ const page = (url: string, text: string, links: { href: string; text: string }[]
   assert.deepEqual([s.candidates, s.read, s.found, s.exa], [2, 2, 1, 0], "no Exa when none is given (Exa spend needs Sam)"); assert.equal(written.length, 1); assert.equal(written[0].url, "https://blog.example/named");
 }
 
-// ---------- 6. flags stay off; plan caps untouched ----------
+// ---------- 6. only AUTHORITY_ENABLED is on; every other flag stays off; plan caps untouched ----------
 {
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  for (const f of ["AUTHORITY_ENABLED", "MENTIONS_ENABLED", "SUBMISSIONS_LIVE", "EMAIL_SEND_LIVE", "NEEDS_YOU_ENABLED"]) assert.match(w, new RegExp(`"${f}":\\s*"false"`), `${f} stays false`);
+  assert.match(w, /"AUTHORITY_ENABLED":\s*"true"/, "AUTHORITY_ENABLED is on (Sam's yes 2026-12-06 22:29 EET), the only impact flag on");
+  for (const f of ["MENTIONS_ENABLED", "SUBMISSIONS_LIVE", "EMAIL_SEND_LIVE", "NEEDS_YOU_ENABLED"]) assert.match(w, new RegExp(`"${f}":\\s*"false"`), `${f} stays false`);
   for (const f of ["PROOF_ENABLED", "RAPID_REACTION_ENABLED", "AI_CITATIONS_ENABLED"]) assert.ok(!new RegExp(`"${f}":\\s*"true"`).test(w), `${f} is not on`);
   const caps = readFileSync(new URL("../src/lib/plan-caps.ts", import.meta.url), "utf8");
   assert.match(caps, /ai_citation_queries: 0, ai_citation_runs_per_week: 0 },/, "Starter AI checks stay 0 until Sam decides");
