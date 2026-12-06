@@ -7,17 +7,40 @@ This folder is a hi-fi lab concept, not deployed. Nothing here touches productio
 | File | What |
 |---|---|
 | `build.py` | Writes the six HTML files and `data/*.json`. Every number on screen is computed from rows shaped like the real tables (and the three proposed ones), not typed in |
-| `impact.css` | Extends the native kit `../today-native/native.css` (plan 39 section 3a) |
+| `premium.css`, `premium.js` | The premium pass (6 Dec): hand-written CSS and vanilla JS, no UI kit and no framework. Replaces `impact.css` |
 | `today-month2.html`, `today-month2-desktop.html`, `today-month2-desktop-1440.html` | State a: month 2 with results. **Sample data** (invented customer Kestrel Books, Pro), labelled on screen |
 | `today-day3.html`, `today-day3-desktop.html`, `today-day3-desktop-1440.html` | State b: day 3, nothing live yet. **Aloya CY's real records**, dates shifted so the plan "started" Fri 4 Dec |
 | `data/month2-sample.json`, `data/day3-aloya.json` | The rows each state is built from |
 | `migrations/20261206000037_impact.sql` | Proposed migration 37 (web_mentions, domain_authority, impact_snapshots). **Prepared, not applied.** Lives here, not in `supabase/migrations`, so nothing can push it by accident |
-| `shot.py`, `shots/` | Playwright screenshots at real size: phone 390x844 @3x (`*-phone.png` first screen, `*-phone-full.png` whole scroll), desktop 1280x800 and 1440x900 @2x (`*-1280.png`, `*-1440.png`, plus `-full`) |
+| `shot.py`, `shots/` | Playwright screenshots at real size: phone 390x844 @3x (`*-phone.png` first screen after the motion settles, `*-phone-full.png` whole scroll), desktop 1280x800 and 1440x900 @2x (`*-1280.png`, `*-1440.png`, plus `-full`). Full-page shots open with `#still` (final state). `shots/m2-phone-motion.mp4`: 12 s of the phone month-2 view (count-ups, chart draw, scrub, rings, pass swipe) |
 
 ```
-python3 build.py && python3 shot.py      # needs: pip install playwright && python3 -m playwright install chromium
+python3 build.py && python3 shot.py && python3 shot.py video   # needs: pip install playwright && python3 -m playwright install chromium; ffmpeg
 ```
-Rendered with Inter as the stand-in for SF Pro (Linux). Checked: no horizontal overflow and no ellipsized text at 390, 1280 and 1440 (shot.py reports it).
+Rendered with Inter as the stand-in for SF Pro (Linux). Checked by shot.py at 390, 1280 and 1440: no horizontal overflow, no clipped single-line value, nothing spilling out of its card.
+
+## 0. Premium pass (6 Dec): same screen, real craft
+
+Sam on the first draft: structure approved, look "too basic and generic"; he asked for premium elements, cards and components, with no generic vibe-coding kit. Same content, same rows, same honesty rules; every component is hand-built in `build.py` (SVG computed from the rows), `premium.css` and `premium.js`. No shadcn, no Tailwind, no chart library.
+
+| Component | What it is | Why |
+|---|---|---|
+| Impact hero card | Red mesh gradient (four radial layers on Monster Red), soft-light grain, layered warm shadows; a count-up to "16 places feature you now" and a "+14 since your first scan" glass pill | One focal number, the way Fitness and Stocks lead with one figure; the brand red is earned here because this is the result |
+| Climb chart | Hand-built SVG: monotone cubic curve (never overshoots a real value), gradient area, blurred glow under the line, dashed first-scan baseline, two milestone pins (First listing, First article), pulsing end point; drag to scrub any week ("Week of 2 Nov, 9 places") | Robinhood-style chart that tells the compounding story in one look; the scrub makes every week readable without a table |
+| Bento metric tiles | 2x2 plus one wide tile: icon chip in its own colour (links blue, mentions teal, AI violet, authority amber), big tabular number with "from N", green delta pill, coloured sparkline with gradient fill, favicon stack of real places (+N), arrow affordance that opens the proof | Stripe and Linear density: number, change and trend at a glance, detail one tap away |
+| AI answers ring | Segmented ring, one arc per answer of the newest run: cited, named, misread (red), not yet | Fitness-ring geometry for a share of answers; a misread shows as the one red arc to fix |
+| Authority gauge | 270 degree gauge 0 to 10, amber gradient, a tick where it stood at the first scan | Shows a slow-moving score against its own starting point, not against a made-up target |
+| Where you were featured | A beeswarm: each place that featured you placed by its Open PageRank on a 0 to 10 line, median marked, the highest ringed in red | Shows the spread of quality, not only the median |
+| Top story clipping | Warm paper card with grain, red top rule, outlet masthead, a custom SVG quote mark, Live chip, "Open the live page" and "Checked on the page"; day 3: a three-step track (Approved, Goes out next run, Checked on the page) | Reads like a press clipping, because that is what it is |
+| Approval pass | Wallet-style pass: header with kicker, perforation with punched notches, field rows, the red "Only you can write this" block with a live caret, the next two items as stacked strips behind it, drag left to skip, right approves only when nothing is missing | Makes the one thing to do feel like a ticket in your hand |
+| Since yesterday | Timeline rail; earned lines get a green node with a small spark burst and an "Earned" card, team work stays a quiet ring; the mascot (look-up pose) heads the summary "2 wins since yesterday" | Work turning into results, readable down the rail |
+| The ladder | Vertical progress track with a custom icon per rung (one 24 px, 1.75 stroke set drawn for this screen), filled red nodes for live, red rings for on its way, a glowing "Next up" rung, track segments filled where the rung is climbed | Shows PRmonster is the whole ladder, easy wins first |
+| Coming up | Calendar tiles (weekday strip and day number) | Dates scan faster as a tile than as text |
+| Day 3 | The approved bounce loop (`lab/brand/3d/bounce.webm`, alpha) cheers in the hero; "Day 3" count-up; baseline chips; the 12 proof check days as a drawn track; rows with no reading yet sit in a "Waiting for a first reading" card with the date first, never a zero | Honest and still alive |
+| Chrome | Frosted nav that collapses the large title, frosted tab bar, desktop rail with the active item as a raised white pill and red count badges | Native iOS feel, light only |
+| Motion | Count-ups (ease out expo), chart draw-in, ring and gauge fill, cards rising in on scroll, press scale on every card, pulsing live dots; `#still` and `prefers-reduced-motion` show the final state | Motion explains change; it never blocks reading |
+
+Favicons are sandbox copies in `img/fav/` (fetched once from Google's favicon service, never hotlinked); invented sample places and a place whose favicon is only a globe get a tinted monogram. The plan 39 section 3a kit (no shadows, no tiles, no score rings) is deliberately departed from here at Sam's request; the rest of 3a holds (system font, 44 px targets, translucent bars, one red for what you can act on and for results, light only).
 
 ## 1. What changed on the screen, and why
 
@@ -37,7 +60,7 @@ The order of attention is now two-directional: **what the team did, what it earn
 5. **The ladder** (new): one row per rung in route order, easy wins first and journalists last: listings, showcases, awards and programs, podcasts and talks, articles and posts, data stories, Expert Wire, profile and Wikidata fixes, journalists. Filled dot live, ring on its way. It shows that PRmonster is the whole ladder, not pitching (HANDOFF rule 0).
 6. **Early state (day 3)** is honest and still alive: "Your starting line is saved. Day 3. Nothing is live yet, and that is normal." The real values that exist go in as the baseline (score 35, AI answers 3 of 6, 0 live with 1 approved and 4 ready). Rows with no reading yet say when the first one comes ("First count Mon 7 Dec"), never a zero that looks like a result. The timeline shows the 12 days your team checks each place after an item goes out (`lib/proof.ts` PROOF_OFFSETS, Starter watch 60 days), so the wait has a shape.
 
-Rules kept: light only, system font stack, grouped inset lists (the one container plan 39 allows), no tiles, pills, badges, score rings or gradients; a sparkline sits inside a row, it is not a stat board. No em or en dashes (build.py asserts it). No "Founder" headline. Mascot in the status row as on the live Today. Plan numbers only from `plan-caps.ts` (Pro: 8 AI questions a week, runs 06:00 and 14:00; Starter: one run at 06:00, no AI checks, no journalist emails, so Aloya's ladder says "Journalists: on Pro").
+Rules kept: light only, system font stack, no em or en dashes (build.py asserts it), no "Founder" headline (asserted), mascot in the status row as on the live Today, plan numbers only from `plan-caps.ts` (Pro: 8 AI questions a week, runs 06:00 and 14:00; Starter: one run at 06:00, no AI checks, no journalist emails, 60 day proof watch, so Aloya's ladder says "Journalists: on Pro"). The no tiles, pills, rings or gradients rule of the first draft is lifted on purpose by the premium pass (section 0).
 
 What we borrowed, and what we left (from product knowledge of these tools, not re-checked today):
 - Ahrefs and Semrush: authority and referring domains as a line over time, with "since" comparisons. Taken: every number has its first-scan value and a trend. Left: their own proprietary scores and "backlink" language.
