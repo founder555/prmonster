@@ -17,7 +17,20 @@ This folder is a hi-fi lab concept, not deployed. Nothing here touches productio
 ```
 python3 build.py && python3 shot.py && python3 shot.py video   # needs: pip install playwright && python3 -m playwright install chromium; ffmpeg
 ```
-Rendered with Inter as the stand-in for SF Pro (Linux). Checked by shot.py at 390, 1280 and 1440: no horizontal overflow, no clipped single-line value, nothing spilling out of its card.
+Rendered with the system font stack (Linux falls back to its system sans). Checked by shot.py at 390, 1280 and 1440: no horizontal overflow, no clipped single-line value, nothing spilling out of its card.
+
+## 0a. Flat pass (6 Dec, evening): Sam's look rules
+
+Sam: "I hate when you raise cards up or add shadows under them. Keep everything flat. I also hate pulse dots. Adding a different colour at the top edges of cards screams vibe coded. Never use letter avatars as placeholders for any user or company. I hate gradients too. Don't mix colours." Same content, layout, components, copy and motion (count-ups, chart draw-in, ring and gauge fill, scrub, pass swipe); only the look changed:
+
+- Flat: no box-shadow, drop-shadow, glow, blur, frosted bar or paper grain anywhere. Cards are flat white on the canvas; the pass and its strips use a hairline. Press feedback is an opacity change, nothing scales or lifts; cards fade in on scroll, they do not rise.
+- No pulses: the chart end point, Live and plan chips, the Next up rung, the caret, the swipe hint and the loading shimmer are all static; the spark burst is gone. The bounce loop's baked contact shadow is cut in this lab's copy (alpha cleared on its pure black shadow pixels, video and poster).
+- No coloured top-edge strips or single-edge accent borders (the red rule on Top story, the tinted tops of tiles, the left rule on earned cards, the red band on calendar tiles).
+- No letter avatars: real favicons from `img/fav/` and `img/`; anything without one (the invented Kestrel Books, invented places) gets one neutral single-colour glyph (shop for the customer, building for a place).
+- No gradients: one flat red hero, a flat light tint under the chart line, flat buttons, rings, gauge and rail. Palette: red for actions and earned results, ink, greys, white, and green only on up pills. Tiles share one icon chip treatment; sparklines are all red; the AI ring is red (cites), ink (names), grey (misread), light grey (not yet).
+- build.py now asserts no gradient, shadow, monogram, halo, burst or grain class in the output, next to the dash and "Founder" asserts.
+
+The tables below describe the premium pass; where they mention gradients, grain, shadows, glow, pulses, monograms or frosted bars, 0a wins.
 
 ## 0. Premium pass (6 Dec): same screen, real craft
 
@@ -40,7 +53,7 @@ Sam on the first draft: structure approved, look "too basic and generic"; he ask
 | Chrome | Frosted nav that collapses the large title, frosted tab bar, desktop rail with the active item as a raised white pill and red count badges | Native iOS feel, light only |
 | Motion | Count-ups (ease out expo), chart draw-in, ring and gauge fill, cards rising in on scroll, press scale on every card, pulsing live dots; `#still` and `prefers-reduced-motion` show the final state | Motion explains change; it never blocks reading |
 
-Favicons are sandbox copies in `img/fav/` (fetched once from Google's favicon service, never hotlinked); invented sample places and a place whose favicon is only a globe get a tinted monogram. The plan 39 section 3a kit (no shadows, no tiles, no score rings) is deliberately departed from here at Sam's request; the rest of 3a holds (system font, 44 px targets, translucent bars, one red for what you can act on and for results, light only).
+Favicons are sandbox copies in `img/fav/` (fetched once from Google's favicon service, never hotlinked); anything without a real favicon gets one neutral glyph, never a letter (flat pass). The plan 39 section 3a kit (no shadows, no tiles, no score rings) is deliberately departed from here at Sam's request; the rest of 3a holds (system font, 44 px targets, translucent bars, one red for what you can act on and for results, light only).
 
 ## 1. What changed on the screen, and why
 

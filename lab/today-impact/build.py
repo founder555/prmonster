@@ -1,5 +1,7 @@
 """python3 build.py -> data/*.json, today-month2*.html and today-day3*.html (phone; desktop with rail and two columns).
 Premium pass (2026-12-06): same rows, same copy, new hand-built components (premium.css, premium.js, no UI kit).
+Flat pass (2026-12-06, Sam's feedback): no shadows or raised cards, no gradients, no pulse dots, no coloured top-edge strips,
+no letter avatars (real favicons, else one neutral glyph), one red for actions and earned results, ink and greys, green only on up pills.
 
 Today with impact (lab, 2026-12-06). Two directions on one screen: what your team did, what it earned, what is next,
 what only you can do. Every number on screen is computed below from rows shaped like the real tables
@@ -40,11 +42,6 @@ SB = ('<div class="sb" aria-hidden="true"><span>9:41</span><span class="ic">'
 IMG = {p.stem for p in (D / 'img').glob('*.png')}
 
 def E(s): return str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-def tile(dom, name=''):
-    if dom in IMG: return f'<span class="tile"><img src="img/{dom}.png" alt=""></span>'
-    return f'<span class="tile mono">{E((name or dom)[:1].upper())}</span>'
-def ws_icon(dom, name):
-    return f'<img class="fv" src="img/{dom}.png" alt="">' if dom in IMG else f'<span class="fv mono">{E(name[:1])}</span>'
 def day(s): return dt.date.fromisoformat(s[:10])
 def dfmt(d): return f'{d.day} {d.strftime("%b")}'
 
@@ -148,19 +145,17 @@ B = dict(note='Real Aloya CY records (brief v6, drafts of 27 and 28 Nov, approve
 
 # ---------------------------------------------------------------- premium kit (redesign 2026-12-06: same content, premium craft)
 FAV = {p.stem for p in (D / 'img' / 'fav').glob('*.png')}
-NOFAV = {'ideacy.net'}  # its favicon is a generic globe: a monogram reads better
 def favsrc(dom):
-    if dom in NOFAV: return None
     if dom in FAV: return f'img/fav/{dom}.png'
     if dom in IMG and dom not in ('wordmark',): return f'img/{dom}.png'
     return None
-TINTS = [('#EFE9E1', '#6B5A45'), ('#E6ECF5', '#3D5577'), ('#ECE7F6', '#5A4A86'), ('#E3F0EA', '#2F6A4F'), ('#F3E5E2', '#8A3A30')]
-def mono(name, cls):
-    bg, fg = TINTS[sum(map(ord, name)) % len(TINTS)]
-    return f'<span class="{cls} mono" style="--mb:{bg};--mf:{fg}">{E(name[:1].upper())}</span>'
+OWN = {'kestrelbooks.app'}  # the invented sample customer: a plain shop glyph
+def generic(dom, cls):
+    # no real favicon copy: one neutral single-colour glyph from the icon set, never a letter
+    return f'<span class="{cls} gen" aria-hidden="true">{ic("store" if dom in OWN else "building")}</span>'
 def fav(dom, name='', cls='fvb'):
     s = favsrc(dom)
-    return f'<span class="{cls}"><img src="{s}" alt=""></span>' if s else mono(name or dom, cls)
+    return f'<span class="{cls}"><img src="{s}" alt=""></span>' if s else generic(dom, cls)
 def stack(doms, total, n=4):
     pick = []
     for d in doms:
@@ -196,6 +191,8 @@ IC = dict(
   repeat='<path d="M17 4.5l2.5 2.5L17 9.5"/><path d="M19.5 7H9a4.5 4.5 0 0 0-4.5 4.5M7 19.5L4.5 17 7 14.5"/><path d="M4.5 17H15a4.5 4.5 0 0 0 4.5-4.5"/>',
   down='<path d="M7 10l5 5 5-5"/>', pull='<path d="M12 5v13M6.5 12.5L12 18l5.5-5.5"/>',
   skip='<path d="M14.5 6l-6 6 6 6"/>',
+  store='<path d="M4.5 9.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V9.5M3.5 9.5l1.6-5h13.8l1.6 5zM10 20v-5h4v5"/>',
+  building='<path d="M5 20.5V5a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 15 5v15.5M15 9.5h3a1.5 1.5 0 0 1 1.5 1.5v9.5M3.5 20.5h17M8.5 7.5h3M8.5 11h3M8.5 14.5h3"/>',
 )
 def ic(name, cls='ic'): return f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{IC[name]}</svg>'
 
@@ -221,42 +218,38 @@ def smooth(pts):
 def spark(vals, color, w=76, h=30):
     lo, hi = min(vals), max(vals); rng = (hi - lo) or 1
     pts = [(i * w / (len(vals) - 1), h - 5 - (v - lo) / rng * (h - 10)) for i, v in enumerate(vals)]
-    d = smooth(pts); g = uid('sg'); x, y = pts[-1]
-    return (f'<svg class="spark" viewBox="0 0 {w} {h}" aria-hidden="true" data-anim><defs><linearGradient id="{g}" x1="0" y1="0" x2="0" y2="1">'
-            f'<stop offset="0" stop-color="{color}" stop-opacity=".26"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>'
-            f'<path class="sa" d="{d} L{w},{h} L0,{h} Z" fill="url(#{g})"/><path class="sl" d="{d}" pathLength="1" stroke="{color}"/>'
-            f'<circle class="se" cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{color}" fill-opacity=".18"/><circle class="se" cx="{x:.1f}" cy="{y:.1f}" r="2.6" fill="{color}"/></svg>')
+    d = smooth(pts); x, y = pts[-1]
+    return (f'<svg class="spark" viewBox="0 0 {w} {h}" aria-hidden="true" data-anim>'
+            f'<path class="sl" d="{d}" pathLength="1" stroke="{color}"/><circle class="se" cx="{x:.1f}" cy="{y:.1f}" r="2.6" fill="{color}"/></svg>')
 
 def hero_chart(m, W):
     """Places that feature you, week by week (white on the red card), first-scan baseline dashed, two milestone pins,
-    a glowing end point and a scrub cursor (premium.js) that reads each week's value."""
+    a static end point with its value and a scrub cursor (premium.js) that reads each week's value."""
     H = 172; L, R, T, B = 6, 34, 48, 24
     vals = m['series']; n = len(vals) - 1; hi = max(vals) * 1.06; base = m['base']
     X = lambda i: L + i * (W - L - R) / n
     Y = lambda v: T + (H - T - B) * (1 - v / hi)
     pts = [(X(i), Y(v)) for i, v in enumerate(vals)]
-    line = smooth(pts); g = uid('hg'); f = uid('gl')
+    line = smooth(pts)
     wk = [dt.date.fromisoformat(x) for x in m['series_weeks']]
     tips = [[round(x, 1), round(y, 1), ('First scan, ' + dfmt(wk[0])) if i == 0 else ('Today' if i == n else 'Week of ' + dfmt(wk[i])), vals[i]] for i, (x, y) in enumerate(pts)]
     s = [f'<div class="chart" data-pts=\'{json.dumps(tips)}\' data-w="{W}" data-h="{H}">',
-         f'<svg class="hc" viewBox="0 0 {W} {H}" role="img" aria-label="Places that feature you, week by week, from {base} to {vals[-1]}" data-anim>',
-         f'<defs><linearGradient id="{g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".46"/><stop offset=".7" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-         f'<filter id="{f}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs>']
+         f'<svg class="hc" viewBox="0 0 {W} {H}" role="img" aria-label="Places that feature you, week by week, from {base} to {vals[-1]}" data-anim>']
     for k in (1, 2, 3):
         yy = T + (H - T - B) * k / 4
         s.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="grid"/>')
     s.append(f'<line x1="{L}" x2="{W - R}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" class="axis"/>')
     s.append(f'<line x1="{L}" x2="{W - R}" y1="{Y(base):.1f}" y2="{Y(base):.1f}" class="basel"/>')
     s.append(f'<text x="{W - R + 8:.1f}" y="{Y(base) + 4:.1f}" class="bv">{base}</text>')
-    s.append(f'<path class="ha" d="{line} L{X(n):.1f},{Y(0):.1f} L{X(0):.1f},{Y(0):.1f} Z" fill="url(#{g})"/>')
-    s.append(f'<path class="hglow" d="{line}" filter="url(#{f})"/><path class="hl" d="{line}" pathLength="1"/>')
+    s.append(f'<path class="ha" d="{line} L{X(n):.1f},{Y(0):.1f} L{X(0):.1f},{Y(0):.1f} Z" fill="#fff" fill-opacity=".12"/>')
+    s.append(f'<path class="hl" d="{line}" pathLength="1"/>')
     for i, label in m['marks']:
-        x, y = pts[i]; pw = len(label) * 6.1 + 20; px = min(max(x - pw / 2, L), W - R - pw)
+        x, y = pts[i]; pw = len(label) * 6.1 + 16; px = min(max(x - pw / 2, L), W - R - pw)
         s.append(f'<g class="pin" style="--d:{.5 + i * .09:.2f}s"><line x1="{x:.1f}" x2="{x:.1f}" y1="28" y2="{y - 7:.1f}" class="pinl"/>'
-                 f'<rect x="{px:.1f}" y="6" width="{pw:.1f}" height="22" rx="11" class="pinb"/><circle cx="{px + 11:.1f}" cy="17" r="3" class="pind"/>'
-                 f'<text x="{px + 18:.1f}" y="21" class="pint">{E(label)}</text><circle cx="{x:.1f}" cy="{y:.1f}" r="4" class="pinp"/></g>')
+                 f'<rect x="{px:.1f}" y="6" width="{pw:.1f}" height="22" rx="11" class="pinb"/>'
+                 f'<text x="{px + 8:.1f}" y="21" class="pint">{E(label)}</text><circle cx="{x:.1f}" cy="{y:.1f}" r="4" class="pinp"/></g>')
     x, y = pts[-1]
-    s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" class="halo"/><circle cx="{x:.1f}" cy="{y:.1f}" r="5" class="endp"/>'
+    s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" class="endp"/>'
              f'<text x="{x + 10:.1f}" y="{y + 5:.1f}" class="ev">{vals[-1]}</text>')
     s.append(f'<text x="{L}" y="{H - 4}" class="xl">{E(m["weeks"][0])}</text><text x="{W - R}" y="{H - 4}" class="xl" text-anchor="end">{E(m["weeks"][-1])}</text>')
     s.append(f'<g class="cur"><line x1="0" x2="0" y1="{T - 6}" y2="{Y(0):.1f}"/><circle cx="0" cy="0" r="5.5"/></g>')
@@ -289,16 +282,15 @@ def seg_ring(segs, size=100, sw=10):
         out.append(f'<path class="sg {cls}" style="--i:{i}" d="M{x0:.2f},{y0:.2f} A{r},{r} 0 0 1 {x1:.2f},{y1:.2f}" stroke-width="{sw}"/>')
     return ''.join(out) + '</svg>'
 
-def gauge(value, maxv, base, grad, size=100, sw=10):
+def gauge(value, maxv, base, color, size=100, sw=10):
     """270 degree gauge (0 to max), with a tick where the value stood at the first scan."""
     import math
     r = (size - sw) / 2; c = size / 2
     P = lambda a, rr=r: (c + rr * math.cos(math.radians(a)), c + rr * math.sin(math.radians(a)))
     (x0, y0), (x1, y1) = P(135), P(45)
-    d = f'M{x0:.2f},{y0:.2f} A{r},{r} 0 1 1 {x1:.2f},{y1:.2f}'; g = uid('gg')
-    s = (f'<svg class="gauge" viewBox="0 0 {size} {size}" aria-hidden="true" data-anim><defs><linearGradient id="{g}" x1="0" y1="1" x2="1" y2="0">'
-         f'<stop offset="0" stop-color="{grad[0]}"/><stop offset="1" stop-color="{grad[1]}"/></linearGradient></defs>'
-         f'<path d="{d}" class="gt" stroke-width="{sw}"/><path d="{d}" class="gv" pathLength="100" stroke="url(#{g})" stroke-width="{sw}" style="--p:{value / maxv * 100:.1f}"/>')
+    d = f'M{x0:.2f},{y0:.2f} A{r},{r} 0 1 1 {x1:.2f},{y1:.2f}'
+    s = (f'<svg class="gauge" viewBox="0 0 {size} {size}" aria-hidden="true" data-anim>'
+         f'<path d="{d}" class="gt" stroke-width="{sw}"/><path d="{d}" class="gv" pathLength="100" stroke="{color}" stroke-width="{sw}" style="--p:{value / maxv * 100:.1f}"/>')
     if base is not None:
         a = 135 + 270 * base / maxv; (bx0, by0), (bx1, by1) = P(a, r - sw / 2 - 3), P(a, r + sw / 2 + 3)
         s += f'<line x1="{bx0:.2f}" y1="{by0:.2f}" x2="{bx1:.2f}" y2="{by1:.2f}" class="gb"/>'
@@ -310,7 +302,7 @@ def num(v, dec=0):
 def pill(txt, cls=''): return f'<span class="pill {cls}">{E(txt)}</span>'
 
 def mtile(accent, icon, label, value_html, detail='', delta='', delta_cls='up', viz='', foot='', cls='', aria=''):
-    return (f'<a class="mt press {cls}" href="#" style="--ac:var(--{accent});--acs:var(--{accent}-soft)" aria-label="{E(aria or label)}, open the proof">'
+    return (f'<a class="mt press {cls}" href="#" aria-label="{E(aria or label)}, open the proof">'
             f'<span class="mh"><span class="mi">{ic(icon)}</span><span class="ml">{E(label)}</span>{ic("arrow", "go")}</span>'
             f'<span class="mv">{value_html}</span>'
             + (f'<span class="mr">{pill(delta, delta_cls) if delta else ""}{viz}</span>' if (delta or viz) else '')
@@ -318,7 +310,7 @@ def mtile(accent, icon, label, value_html, detail='', delta='', delta_cls='up', 
 
 def ring_tile(accent, icon, label, ring_svg, center, unit, legend, detail, delta='', delta_cls='up', cls=''):
     lg = ''.join(f'<span><i class="{k}"></i>{E(t)}</span>' for k, t in legend)
-    return (f'<a class="mt ringt press {cls}" href="#" style="--ac:var(--{accent});--acs:var(--{accent}-soft)" aria-label="{E(label)}, open the proof">'
+    return (f'<a class="mt ringt press {cls}" href="#" aria-label="{E(label)}, open the proof">'
             f'<span class="mh"><span class="mi">{ic(icon)}</span><span class="ml">{E(label)}</span>{ic("arrow", "go")}</span>'
             f'<span class="rw"><span class="rg">{ring_svg}<span class="rc"><b>{center}</b><small>{E(unit)}</small></span></span>'
             f'<span class="lgd">{lg}{pill(delta, delta_cls) if delta else ""}</span></span>'
@@ -354,7 +346,7 @@ MON = ('<span class="mon" aria-hidden="true"><img class="body" src="img/monster-
        '<img class="iris" src="img/monster-iris.png" alt=""></span></span>')
 def status(nx, plan):
     return (f'<div class="stat" role="status">{MON}<span class="tt"><b>Your team is on</b><span>Next run {E(nx)}</span></span>'
-            f'<span class="planchip"><i></i>{E(plan)}</span></div>')
+            f'<span class="planchip">{E(plan)}</span></div>')
 def sh(title, meta='', count=''):
     return (f'<div class="sh"><h3>{E(title)}{f"<span class=cnt>{E(count)}</span>" if count else ""}</h3>{f"<span class=meta>{E(meta)}</span>" if meta else ""}</div>')
 
@@ -376,14 +368,13 @@ def only_card(icon, title, detail, chip):
     return (f'<a class="only press" href="#"><span class="oi">{ic(icon)}</span><span class="tx"><b>{E(title)}</b><span>{E(detail)}</span>{pill(chip, "red soft")}</span>'
             f'{ic("chev", "chev")}</a>')
 
-SPARKS = ''.join(f'<i style="--a:{a}deg"></i>' for a in (-64, -32, 0, 32, 64))
 def feed(rows):
     won = sum(1 for r in rows if r[1] == 'won'); did = len(rows) - won
     h = (f'<div class="feedsum"><img class="mlook" src="img/monster-lookup.png" alt="">'
          f'<span class="tx"><b>{won} {"win" if won == 1 else "wins"} since yesterday</b><span>And {did} things your team did</span></span></div><div class="feed">')
     for tm, kind, t, d in rows:
-        node = (f'<span class="node won">{ic("check")}<span class="burst" aria-hidden="true">{SPARKS}</span></span>' if kind == 'won'
-                else '<span class="node did"><i></i></span>')
+        node = (f'<span class="node won">{ic("check")}</span>' if kind == 'won'
+                else '<span class="node did"></span>')
         h += (f'<div class="ev {kind}"><span class="tm">{E(tm)}</span>{node}<div class="evc">'
               + ('<span class="earned">Earned</span>' if kind == 'won' else '') + f'<p class="t">{E(t)}</p>{f"<p class=d>{E(d)}</p>" if d else ""}</div></div>')
     return h + '</div>'
@@ -425,20 +416,20 @@ def assemble(title, dom, name, review_n, nx, plan, lab, mark, left, right, phone
     return page(title, body)
 
 # ---------------------------------------------------------------- screen a (month 2, sample)
-LINK_C, MENT_C = '#2F6BFF', '#0E9F9A'
+LINK_C = MENT_C = '#E8201B'  # one flat red for every sparkline
 def screen_a(desk=False, w14=False):
     m = model_a(A); W = 438 if desk else 318
     lab = ('<p class="labnote"><b>Sample data.</b> Kestrel Books is an invented Pro customer in month 2. Every number is computed by build.py from rows shaped like '
            'placements, ai_citation_checks and scores, plus the proposed web_mentions, domain_authority and impact_snapshots tables.</p>')
     top = sh('Top story') + (
-        '<article class="clip press"><div class="paper" aria-hidden="true"></div>'
+        '<article class="clip press">'
         f'<div class="mast">{fav("thefintechtimes.com", "The Fintech Times", "fvb lg")}<span class="tx"><span class="outlet">The Fintech Times</span>'
-        '<span class="when">Quoted · Found 06:10</span></span><span class="livechip"><i></i>Live</span></div>'
+        '<span class="when">Quoted · Found 06:10</span></span><span class="livechip">Live</span></div>'
         '<h2>You are quoted in The Fintech Times</h2><p class="lede">An editor used your answer on late invoices. The article links to your site.</p>'
         '<blockquote><svg class="qm" viewBox="0 0 32 24" aria-hidden="true"><path d="M1 24V14.5C1 6.6 5.4 1.7 12.6 0l1.6 3.2C10 4.7 8 7.6 7.8 11H13v13zM18.5 24V14.5C18.5 6.6 22.9 1.7 30.1 0l1.6 3.2c-4.2 1.5-6.2 4.4-6.4 7.8h5.2v13z"/></svg><p>Most freelancers do not need more software. They need to get paid on time.</p></blockquote>'
         f'<div class="cta"><a class="btn-live" href="#">Open the live page{ic("ext")}</a><span class="proofnote">{ic("check")}Checked on the page</span></div></article>')
     hero = (sh('Your impact', f'Since {m["base_date"]}') +
-            '<section class="hero" aria-label="Your impact"><div class="grain" aria-hidden="true"></div>'
+            '<section class="hero" aria-label="Your impact">'
             f'<div class="hh"><span class="hk">Places that feature you</span>{pill("+" + str(m["live_now"] - m["base"]) + " since your first scan", "glass")}</div>'
             f'<p class="big">{num(m["live_now"])}<span>places feature you now</span></p>'
             f'<p class="hs">You started with {m["base"]} on {m["base_date"]}. Week {m["week_n"]} with your team.</p>'
@@ -457,7 +448,7 @@ def screen_a(desk=False, w14=False):
     t_ai = ring_tile('ai', 'ai', 'AI answers that name you', seg_ring(segs), f'{num(m["named"][-1])}<i>of {m["asked"]}</i>', 'answers',
                      [('cit', f'{m["cited"]} cite your site'), ('nam', f'{segs.count("nam")} name you'), ('non', f'{segs.count("non")} not yet')],
                      'Exa web answers and a Gemini model, every Monday.', f'+{m["named"][-1] - m["named"][0]}')
-    t_auth = ring_tile('auth', 'authority', 'Your site authority', gauge(m['own'][-1], 10, m['own_base'], ('#FFB21E', '#FF6A00')),
+    t_auth = ring_tile('auth', 'authority', 'Your site authority', gauge(m['own'][-1], 10, m['own_base'], '#E8201B'),
                        num(m['own'][-1], 1), 'of 10', [('gb', f'{m["own_base"]} at your first scan')],
                        'Open PageRank, from Common Crawl links.', f'+{m["own"][-1] - m["own_base"]:.1f}')
     t_feat = mtile('feat', 'featured', 'Where you were featured', f'{num(m["med"], 1)}<small>median authority</small>',
@@ -500,7 +491,7 @@ def screen_b(desk=False, w14=False):
         '<ol class="steps" aria-label="Where this item is"><li class="done"><i>' + ic('check') + '</i>Approved</li><li class="now"><i></i>Goes out next run</li><li><i></i>Checked on the page</li></ol></article>')
     segs = ['cit'] * ai_['cited'] + ['mis'] * ai_['misread'] + ['non'] * (ai_['answers'] - ai_['named'] - ai_['misread'])
     hero = (sh('Your impact', 'Since Fri 4 Dec') +
-            '<section class="hero d3" aria-label="Your impact"><div class="grain" aria-hidden="true"></div>'
+            '<section class="hero d3" aria-label="Your impact">'
             '<video class="bounce" src="img/bounce.webm" poster="img/bounce-poster.png" autoplay loop muted playsinline aria-hidden="true"></video>'
             '<div class="hh"><span class="hk">Your starting line is saved</span></div>'
             f'<p class="big">Day {num(3)}</p><p class="hs">Nothing is live yet, and that is normal. From here every number shows its change.</p>'
@@ -513,9 +504,9 @@ def screen_b(desk=False, w14=False):
     t_ai = ring_tile('ai', 'ai', 'AI answers that name you', seg_ring(segs), f'{num(ai_["named"])}<i>of {ai_["answers"]}</i>', 'answers',
                      [('cit', '3 cite aloya.cy'), ('mis', '1 misread'), ('non', '2 not yet')],
                      f'One model took you for {ai_["misread_as"]}.', '1 to fix', 'warn')
-    t_score = ring_tile('ink', 'score', 'Your brief score', gauge(35, 100, None, ('#6E6D74', '#111111')), num(35), 'of 100',
+    t_score = ring_tile('ink', 'score', 'Your brief score', gauge(35, 100, None, '#111111'), num(35), 'of 100',
                         [('ink', '4 questions wait')], 'Counted from what we can source.', 'Baseline', 'base')
-    pend = ''.join(f'<div class="prow"><span class="mi" style="--ac:var(--{a});--acs:var(--{a}-soft)">{ic(i)}</span><span class="tx"><b>{E(t)}</b><span>{E(d)}</span></span>'
+    pend = ''.join(f'<div class="prow"><span class="mi">{ic(i)}</span><span class="tx"><b>{E(t)}</b><span>{E(d)}</span></span>'
                    f'<span class="when"><span class="shim"></span><b>{E(w[1])}</b><span>{E(w[0])}</span></span></div>' for a, i, t, d, w in [
         ('link', 'link', 'Links to your site', 'Every outside page that links to aloya.cy, read live. Nofollow counted apart.', ('First count', 'Mon 7 Dec')),
         ('mention', 'mention', 'Sites that mention you', 'News, blogs and directories that name Aloya.', ('First sweep', 'Mon 7 Dec')),
@@ -545,7 +536,9 @@ def screen_b(desk=False, w14=False):
 
 OUT = {'today-month2.html': screen_a(), 'today-month2-desktop.html': screen_a(True), 'today-month2-desktop-1440.html': screen_a(True, True),
        'today-day3.html': screen_b(), 'today-day3-desktop.html': screen_b(True), 'today-day3-desktop-1440.html': screen_b(True, True)}
+import re as _re
 for n, h in OUT.items():
+    assert not _re.search(r'gradient|shadow|class="[^"]*mono|halo|burst|grain', h), f'flat rule broken in {n}'
     assert '\u2013' not in h and '\u2014' not in h, f'dash in {n}'
     assert 'Founder' not in h, f'Founder in {n}'
     (D / n).write_text(h)
