@@ -1,0 +1,29 @@
+# Monid Free Social API relay (2026-12-07, Sam's yes 22:23 EET). The Worker calls https://<RUNNER_HOST>/monid/v1/run with the same
+# Basic auth as the browser (user prm, password RUNNER_TOKEN) and Caddy replaces it with the Monid key as `Authorization: Bearer`
+# upstream (api.monid.ai, docs https://monid.ai/docs/guide/quickstart-api). The key never leaves the box (/etc/caddy/monid.env,
+# root 600, systemd EnvironmentFile) and never enters the Worker, the repo or a log. Only POST /v1/run and GET /v1/auth/whoami pass;
+# the Worker sends only provider "sft", /free/<platform>/search and maxCost 0 (src/lib/monid.ts), and the Monid wallet is $0 with
+# no card, so a paid run cannot be charged. Applied by vps/monid-apply.sh (inserted above the final 404 handle, bcrypt from the
+# existing prm line).
+	@monid {
+		path /monid/v1/run /monid/v1/auth/whoami
+	}
+	handle @monid {
+		basic_auth {
+			prm ${HASH}
+		}
+		@monidbad {
+			not method POST GET
+		}
+		respond @monidbad "method not allowed" 405
+		uri strip_prefix /monid
+		uri query -token
+		reverse_proxy https://api.monid.ai {
+			header_up Host api.monid.ai
+			header_up Authorization "Bearer {env.MONID_KEY}"
+			header_down -Server
+			transport http {
+				response_header_timeout 90s
+			}
+		}
+	}
