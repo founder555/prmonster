@@ -90,7 +90,7 @@ export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpos
     try {
       const r = await f(cfg!.url, { method: "POST", headers: { ...cfg!.headers, "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ provider: PROVIDER, endpoint, maxCost: 0, tag: `prmonster:${purpose}`, input: { body: { query: q, limit: LIMIT[platform] } } }) });
-      http = r.status; const j: Any = await r.json().catch(() => ({}));
+      http = r.status; const j = (await r.json().catch(() => ({}))) as Any;
       cost = Number(j?.billing?.reportedCost?.value ?? 0) || 0;
       const ph = Number(j?.providerResponse?.httpStatus ?? 0);
       if (http === 429 || ph === 429) { status = "limited"; stop = "rate_limited"; }
