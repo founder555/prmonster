@@ -36,9 +36,10 @@ for (const r of sql<any>(`select distinct lower(s.display_name) n, so.url, so.or
 const known = new Map<string, Set<string>>();
 for (const r of sql<any>(`select subject_id, url from web_mentions`)) { if (!known.has(r.subject_id)) known.set(r.subject_id, new Set()); known.get(r.subject_id)!.add(r.url); }
 
+// SOCIAL_CURL_MAX (seconds, default 90) caps one relay call, so a slow search fits a short sandbox step.
 // Node's fetch does not go through the sandbox proxy that adds the runner's Basic auth, so the relay call goes through curl.
 const curlFetch = async (u: string, i?: RequestInit) => {
-  const out = execFileSync("curl", ["-s", "-m", "90", "-X", String(i?.method ?? "GET"), u, "-H", "content-type: application/json", "-w", "\n%{http_code}", "--data-binary", "@-"], { input: String(i?.body ?? ""), maxBuffer: 16 << 20 }).toString();
+  const out = execFileSync("curl", ["-s", "-m", process.env.SOCIAL_CURL_MAX || "90", "-X", String(i?.method ?? "GET"), u, "-H", "content-type: application/json", "-w", "\n%{http_code}", "--data-binary", "@-"], { input: String(i?.body ?? ""), maxBuffer: 16 << 20 }).toString();
   const k = out.lastIndexOf("\n"); return new Response(out.slice(0, k), { status: Number(out.slice(k + 1)) || 599 });
 };
 const search = socialSearcher(cfg, ledger as any, "mentions", curlFetch as any);
