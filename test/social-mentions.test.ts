@@ -150,6 +150,10 @@ const CTX = contextTerms({ topics: ["public transport", "mobility"], regions: ["
   assert.equal(socialRow(item({ platform: "tiktok", text: "we just can't stop at aloya fest #ALOYA #music" }), s, NOW), null, "the Aloya festival is not Aloya CY");
   assert.equal(socialRow(item({ platform: "youtube", title: "StaUniverse let's build #3", text: "minecraft" }), { id: SID, name: "StaUniverse", domains: ["stauniverse.tech"], context: ["software", "cyprus"] }, NOW), null, "a gamer called StaUniverse");
   assert.equal(socialRow(item({ title: "Aloya CY" }), { ...s, context: [] }, NOW), null, "no context, no name match");
+  const kelp = { id: SID, name: "KelpWrap", domains: ["kelpwrap.ie"], context: contextTerms({ topics: ["seaweed packaging"], regions: ["Ireland"], one_line: "Home-compostable packaging film made from farmed kelp." }) };
+  assert.ok(!kelp.context.includes("home") && !kelp.context.includes("made"), "generic words place nothing");
+  assert.equal(socialRow(item({ platform: "youtube", title: "Home-cooked meal mukbang", text: "#KoreanFood #BeefSoup #KelpWrap #packaging" }), kelp, NOW), null, "a hashtag is not a mention");
+  assert.ok(socialRow(item({ platform: "tiktok", title: "KelpWrap packaging from Ireland #KelpWrap" }), kelp, NOW), "the name outside the tag still counts");
   const r = socialRow(item({ title: "Has anyone tried Aloya CY for buses in Nicosia, Cyprus?" }), s, NOW)!;
   assert.equal(r.found_via, "reddit"); assert.equal(r.match, "name"); assert.equal(r.host, "reddit.com"); assert.match(r.snippet!, /Aloya/);
   assert.equal(socialRow(item({ title: "Cyprus buses are late again" }), s, NOW), null, "no name, no mention");

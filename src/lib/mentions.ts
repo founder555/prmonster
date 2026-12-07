@@ -117,7 +117,7 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
   return { subject_id: s.id, url: at, host: hostOf(at), title: c.title ?? (p.title || null), found_via: c.via, match: m.match, link_rel: rel, snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
 }
 
-const STOP = new Set(["about", "their", "there", "these", "those", "which", "where", "while", "other", "after", "before", "under", "within", "using", "based", "global", "worldwide", "international", "online", "people", "service", "services", "company", "business", "platform", "solutions", "products", "founder", "developing", "building", "helps", "making", "world", "first", "every", "small"]);
+const STOP = new Set(["about", "their", "there", "these", "those", "which", "where", "while", "other", "after", "before", "under", "within", "using", "based", "global", "worldwide", "international", "online", "people", "service", "services", "company", "business", "platform", "solutions", "products", "founder", "developing", "building", "helps", "making", "world", "first", "every", "small", "home", "made", "from", "with", "your", "into", "more", "best", "free", "most", "this", "that", "have", "what", "will", "just", "life", "good", "great", "make"]);
 /** Words that place the subject, from the brief's profile (topics, regions, one line) and the subject's country (pure). */
 export function contextTerms(profile: Record<string, any> | null | undefined, country?: string | null): string[] {
   const p = profile ?? {}; const raw = [...(p.topics ?? []), ...(p.regions ?? []), String(p.one_line ?? ""), String(country ?? "")].join(" ").toLowerCase();
@@ -140,7 +140,8 @@ export function socialRow(it: SocialItem, s: SubjectMark, now = new Date()): Men
   if (!m || (m.match === "name" && weakName(s.name))) return null;
   // Social posts are full of namesakes (a gamer called StaUniverse, the Aloya festival): a name match needs the full name,
   // not an alias, and one word that places the subject (their topics, region or what they do). A link to their site is enough.
-  if (m.match === "name" && (!fullName(text, s.name) || !(s.context ?? []).some((w) => has(text, w)))) return null;
+  // A hashtag is a tag, not a mention: #KelpWrap under a Korean mukbang is seaweed wrap, so the full name must appear outside one.
+  if (m.match === "name" && (!fullName(text.replace(/#[\p{L}\p{N}_]+/gu, " "), s.name) || !(s.context ?? []).some((w) => has(text, w)))) return null;
   const iso = now.toISOString();
   // Links in posts and captions are user content on all three platforms: counted apart from editorial links (ugc).
   return { subject_id: s.id, url: it.url, host: hostOf(it.url), title: (it.title ?? it.text ?? "").replace(/\s+/g, " ").slice(0, 200) || null, found_via: it.platform,
