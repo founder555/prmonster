@@ -91,10 +91,12 @@ export const isOwnHandle = (handle: string | null | undefined, m: OwnMarks | nul
   if (!k) return false; if (m && m.handles.includes(k)) return true;
   const n = squash(name); return n.length >= 5 && squash(k) === n;
 };
+/** Directories write their own company pages: a listing there named like the subject is a listing, not an own profile. */
+const DIRECTORIES = new Set(["crunchbase.com", "cbinsights.com", "f6s.com", "producthunt.com", "angel.co", "wellfound.com", "app.foundance.org", "foundance.org"]);
 /** A profile page (or a post under it) on a shared platform whose handle is the subject's name run together. */
 export function isNamedProfile(u: string, name: string | null | undefined): boolean {
   const n = squash(name); if (n.length < 5) return false;
-  const h = bareHost(u); if (!shared(h)) return false;
+  const h = bareHost(u); if (!shared(h) || DIRECTORIES.has(h)) return false;
   const r = profileRoot(u); return !!r?.handle && squash(r.handle) === n;
 }
 

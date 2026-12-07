@@ -217,6 +217,7 @@ const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url:
   assert.ok(isNamedProfile("https://github.com/KelpWrap/", "KelpWrap")); assert.ok(isNamedProfile("https://www.linkedin.com/company/stauniverse", "StaUniverse"));
   assert.ok(!isNamedProfile("https://github.com/KelpWrap/", "Kelp")); assert.ok(!isNamedProfile("https://kelpwrap.example/", "KelpWrap"), "only shared platforms");
   assert.ok(!isNamedProfile("https://www.linkedin.com/posts/nathen-coelho_kelpwrap", "KelpWrap"));
+  assert.ok(!isNamedProfile("https://www.cbinsights.com/company/stauniverse", "StaUniverse"), "a directory listing stays a listing");
   const s = { id: SID, name: "KelpWrap", domains: [] as string[] };
   assert.deepEqual(pickCandidates([[{ url: "https://github.com/KelpWrap/", title: null, via: "exa" }, { url: "https://press.example/k", title: null, via: "exa" }]], s, new Set()).map((x) => x.url), ["https://press.example/k"]);
   assert.equal(socialRow(item({ title: "KelpWrap demo", author: "kelpwrap" }), s, NOW), null, "an account named like them is theirs");
