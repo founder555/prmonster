@@ -7,7 +7,7 @@
  * kept in one audit_log row (action social.sweep) for a later insert. Usage: npx tsx tools/social/sweep.ts [--write]
  */
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { socialSearcher, type MonidConfig } from "../../src/lib/monid.ts";
 import { socialSweep, contextTerms, type MentionRow } from "../../src/lib/mentions.ts";
 import { ownMarksFrom, type OwnSource } from "../../src/lib/own-marks.ts";
@@ -42,12 +42,18 @@ const curlFetch = async (u: string, i?: RequestInit) => {
   const k = out.lastIndexOf("\n"); return new Response(out.slice(0, k), { status: Number(out.slice(k + 1)) || 599 });
 };
 const search = socialSearcher(cfg, ledger as any, "mentions", curlFetch as any);
-const out: any[] = []; const rows: MentionRow[] = []; const now = new Date();
+// Resumable: the results so far live in a progress file (SOCIAL_PROGRESS), so a restart never repeats a subject.
+const PROG = process.env.SOCIAL_PROGRESS || "/tmp/social-progress.json";
+const prog: { out: any[]; rows: MentionRow[] } = existsSync(PROG) ? JSON.parse(readFileSync(PROG, "utf8")) : { out: [], rows: [] };
+const out: any[] = prog.out; const rows: MentionRow[] = prog.rows; const now = new Date();
+const doneIds = new Set(out.map((x) => x.id));
 for (const s of subs) {
+  if (doneIds.has(s.id)) continue;
   const mark = { id: s.id, name: String(s.display_name ?? "").trim(), domains: [hostOf(s.primary_url)].filter(Boolean), own: ownMarksFrom(own.get(String(s.display_name ?? "").toLowerCase()) ?? []), context: contextTerms(s.profile, s.country) };
   if (mark.name.length < 3) { out.push({ subject: mark.name, skipped: "no_name" }); continue; }
   const r = await socialSweep(search, mark, known.get(s.id) ?? new Set(), now);
   rows.push(...r.rows); out.push({ subject: mark.name, id: s.id, ...r.stats, rows: r.rows.map((x) => ({ via: x.found_via, url: x.url, match: x.match, title: x.title, snippet: x.snippet })) });
+  writeFileSync(PROG, JSON.stringify({ out, rows }));
   console.log(`${mark.name.slice(0, 30).padEnd(30)} calls=${r.stats.calls} found=${r.stats.found} ${JSON.stringify(r.stats.by)}${r.stats.stopped ? ` stopped=${r.stats.stopped}` : ""}`);
 }
 let store = "dry_run";
