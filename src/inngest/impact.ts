@@ -8,6 +8,8 @@
  *                      domains we hold a reading for.
  *   impact-mentions    cron Monday 05:30 Nicosia (MENTIONS_ENABLED): GDELT, HN and one Exa search per subject (exa:ladder pool),
  *                      every candidate read live and matched by findMention()/relOf() before it is written to web_mentions.
+ *                      With SOCIAL_MENTIONS_ENABLED also one free Monid search on Reddit, YouTube and TikTok per subject
+ *                      (lib/monid.ts budget guard); the subject's own profiles and DNS lookup pages never count (lib/own-marks.ts).
  *   impact-daily       cron 04:30 Nicosia (either flag): a baseline snapshot the first day a subject is on a plan, new placement
  *                      hosts get their authority reading, and on Mondays the weekly snapshot.
  * Nothing here sends anything to anyone.
@@ -22,6 +24,8 @@ import { liveRead } from "../agents/firm/evidence";
 import { subjectMarks, hostOf } from "../lib/proof";
 import { missingDomains, runAuthority, runCrux } from "../lib/authority";
 import { sweepSubject, poolStop } from "../lib/mentions";
+import { loadOwnMarks } from "../lib/own-marks";
+import { monidConfig, socialSearcher } from "../lib/monid";
 import { buildImpact, loadImpact, snapshotMetrics } from "../lib/impact-view";
 import { ladderSubjects, LADDER_POOL } from "./ladder";
 
@@ -49,15 +53,19 @@ export const impactMentions = inngest.createFunction(
     const env = getRuntimeEnv(); if (!on(env.MENTIONS_ENABLED)) return { skipped: "off" };
     const ids = await step.run("subjects", () => ladderSubjects(env));
     const res: Any[] = []; let exaStop: string | null = null; // the pool said no: the rest of the run goes on without Exa
+    let socialStop: string | null = null; // a social cap, a 429 or a refusal: the rest of the run goes on without social sources
     for (const sid of ids) { const r0: Any = await step.run(`sweep-${sid}`, async () => {
       const db = new Db(env); const marks = await subjectMarks(db as never, [sid]); const s = marks.get(sid); if (!s) return { subject_id: sid, skipped: "no_subject" };
+      s.own = await loadOwnMarks(db as never, sid, s.domains[0] ? `https://${s.domains[0]}` : null);
+      const mc = socialStop ? null : monidConfig(env); const social = mc ? socialSearcher(mc, db as never, "mentions") : null;
       const exa = env.EXA_API_KEY && !exaStop ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, LADDER_POOL), env.EXA_BASE_URL || undefined) : null;
       const renderer = pickRenderer(env as any, 30_000);
       const r = await sweepSubject(db as never, { fetch, read: (u) => liveRead(u, { renderer }), render: (u) => renderer.render(u), htmlText,
-        exa: exa ? async (k, q) => (await exa.search(k, { query: q, numResults: 10, cap: 10, type: "fast" })).map((x) => ({ url: x.url, title: x.title ?? null })) : null }, s);
-      return { subject_id: sid, candidates: r.candidates, read: r.read, found: r.found, exa: r.exa, ...(r.exa_denied ? { exa_denied: r.exa_denied } : {}) };
-    }); res.push(r0); if (!exaStop && poolStop(r0?.exa_denied)) exaStop = String(r0.exa_denied); }
-    return { subjects: ids.length, exa_stopped: exaStop, res };
+        exa: exa ? async (k, q) => (await exa.search(k, { query: q, numResults: 10, cap: 10, type: "fast" })).map((x) => ({ url: x.url, title: x.title ?? null })) : null, social }, s);
+      return { subject_id: sid, candidates: r.candidates, read: r.read, found: r.found, exa: r.exa, ...(r.exa_denied ? { exa_denied: r.exa_denied } : {}), ...(r.social ? { social: r.social } : {}) };
+    }); res.push(r0); if (!exaStop && poolStop(r0?.exa_denied)) exaStop = String(r0.exa_denied);
+      if (!socialStop && r0?.social?.stopped) socialStop = String(r0.social.stopped); }
+    return { subjects: ids.length, exa_stopped: exaStop, social_stopped: socialStop, res };
   });
 
 /** Today's snapshot rows for the subjects (baseline once, weekly on Mondays). Pure apart from the reads. */

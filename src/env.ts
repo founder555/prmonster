@@ -62,6 +62,11 @@ export interface Env {
   OPENPAGERANK_API_KEY?: string;        // direct key (secret); Sam's key is locked to the VPS IP, so the relay is the usual way
   OPENPAGERANK_RELAY?: string;          // "true": call Open PageRank through the VPS Caddy route /opr/* (vps/README.md), key kept on the box
   MENTIONS_ENABLED?: string;            // weekly mentions sweep (GDELT, HN, 1 Exa search from exa:ladder), every page read live
+  // Monid Free Social API (2026-12-07, Sam's yes 22:23 EET; lib/monid.ts): Reddit, YouTube, TikTok search for the mentions sweep and
+  // Rapid Reaction. Free /free/* endpoints only, maxCost 0, guarded at 150 calls a UTC day. The key stays on the VPS (vps/monid-relay.caddy).
+  SOCIAL_MENTIONS_ENABLED?: string;     // "true": social sources on
+  MONID_RELAY?: string;                 // "true": call Monid through the VPS Caddy route /monid/v1/run (key on the box, Basic auth as the browser)
+  MONID_API_KEY?: string;               // direct key (secret), only if ever set; the relay is the usual way
   BROWSER?: Fetcher;                   // Cloudflare Browser Rendering binding (wrangler 'browser'). Not a secret.
   AI?: Ai;                             // Workers AI binding (wrangler 'ai'): toMarkdown + Whisper for file scans. Not a secret.
   SCAN_LIMITER?: RateLimit;            // Workers rate-limiting binding.

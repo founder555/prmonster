@@ -6,17 +6,25 @@
  * its own: every page is read live and must show the customer by findMention() (a link to their site, or their full name as
  * a whole phrase); relOf() reads the rel of that link (nofollow, ugc and sponsored are counted apart on Today).
  * The customer's own site proves nothing and is skipped. Off unless MENTIONS_ENABLED="true". Nothing is sent anywhere.
+ *
+ * 2026-12-07: the subject's own profiles and sites (lib/own-marks.ts: confirmed identities and own-labelled sources, e.g. their
+ * GitHub, LinkedIn, Bandcamp and sister sites) and DNS or WHOIS lookup pages never count. Social sources (SOCIAL_MENTIONS_ENABLED,
+ * lib/monid.ts): one free Monid search per platform (Reddit, YouTube, TikTok) per subject per sweep, inside the daily budget
+ * kept in audit_log; a hit counts only when its own title, text or caption shows the subject by the same findMention() rules
+ * (and the one-word-name rule), and never when the author is the subject's own account.
  */
 import { findMention, hostOf, onDomain, relOf, type SubjectMark } from "./proof";
 import type { PageRead } from "../agents/firm/verify";
 import { BudgetDenied } from "./budget";
+import { isJunk, isOwn, isOwnHandle } from "./own-marks";
+import { PLATFORMS, type Platform, type SocialItem, type SocialSearch } from "./monid";
 
 type Any = Record<string, any>;
 export interface MentionsDb {
   select<T = any>(table: string, query: string): Promise<T[]>;
   insert<T = any>(table: string, rows: unknown, opts?: { upsertOn?: string; ignoreDuplicates?: boolean }): Promise<T[]>;
 }
-export type Via = "gdelt" | "hn" | "exa";
+export type Via = "gdelt" | "hn" | "exa" | Platform;
 export interface Candidate { url: string; title: string | null; via: Via }
 export interface MentionsDeps {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
@@ -25,6 +33,8 @@ export interface MentionsDeps {
   htmlText?: (html: string, base: string) => { title: string; text: string; links: { href: string; text: string }[] };
   /** One Exa search (budget guarded on exa:ladder), or null: no Exa this run. */
   exa?: ((opKey: string, query: string) => Promise<{ url: string; title?: string | null }[]>) | null;
+  /** Free Monid social search for this run (budget guarded), or null: no social sources. */
+  social?: SocialSearch | null;
 }
 export const MAX_READS = 25;      // live page reads per subject per sweep
 export const GDELT = "https://api.gdeltproject.org/api/v2/doc/doc";
@@ -47,7 +57,7 @@ export function pickCandidates(lists: Candidate[][], s: SubjectMark, known: Set<
   const seen = new Set<string>(); const out: Candidate[] = [];
   for (const c of lists.flat()) {
     const k = c.url.replace(/#.*$/, "");
-    if (seen.has(k) || known.has(k) || onDomain(k, s.domains) || !hostOf(k)) continue;
+    if (seen.has(k) || known.has(k) || onDomain(k, s.domains) || !hostOf(k) || isOwn(k, s.own) || isJunk(k)) continue;
     seen.add(k); out.push({ ...c, url: k }); if (out.length >= max) break;
   }
   return out;
@@ -100,14 +110,43 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
     const r = await deps.render(at).catch(() => null);
     if (r?.html) { html = r.html; at = r.final_url ?? at; const t = deps.htmlText(r.html, at); m = findMention({ url: c.url, final_url: at, text: t.text, links: t.links }, s, html) ?? m; }
   }
-  if (!m || onDomain(at, s.domains)) return null;
+  if (!m || onDomain(at, s.domains) || isOwn(at, s.own) || isJunk(at)) return null; // own profiles and lookup pages prove nothing
   if (m.match === "name" && weakName(s.name)) return null; // a common one-word name alone proves nothing
   const rel = m.match === "link" ? (m.link_rel || relOf(html, s.domains)) : "";
   const iso = now.toISOString();
   return { subject_id: s.id, url: at, host: hostOf(at), title: c.title ?? (p.title || null), found_via: c.via, match: m.match, link_rel: rel, snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
 }
 
-export interface SweepResult { subject_id: string; candidates: number; read: number; found: number; exa: number; exa_denied?: string; skipped?: string }
+const URLS = /https?:\/\/[^\s<>"')\]]+/gi;
+/** The social query: the name as a phrase; for a one-word plain name only the site's domain can prove anything. */
+export const socialQuery = (s: SubjectMark) => (weakName(s.name) ? s.domains[0] ?? "" : phrase(s.name));
+/** One social hit as a mention row, or null: it must show the subject in its own title, text or caption (pure). */
+export function socialRow(it: SocialItem, s: SubjectMark, now = new Date()): MentionRow | null {
+  if (isOwn(it.url, s.own) || isOwnHandle(it.author, s.own) || onDomain(it.url, s.domains)) return null; // their own channel or post
+  const text = [it.title, it.text].filter(Boolean).join("\n");
+  const links = [...text.matchAll(URLS)].map((x) => ({ href: x[0].replace(/[.,;:!?]+$/, ""), text: "" }));
+  const m = findMention({ url: it.url, final_url: it.url, text, links }, s);
+  if (!m || (m.match === "name" && weakName(s.name))) return null;
+  const iso = now.toISOString();
+  // Links in posts and captions are user content on all three platforms: counted apart from editorial links (ugc).
+  return { subject_id: s.id, url: it.url, host: hostOf(it.url), title: (it.title ?? it.text ?? "").replace(/\s+/g, " ").slice(0, 200) || null, found_via: it.platform,
+    match: m.match, link_rel: m.match === "link" ? "ugc" : "", snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
+}
+export interface SocialSweep { calls: number; found: number; by: Partial<Record<Platform, { results: number; found: number; status: string }>>; stopped?: string; store?: string }
+/** One free search per platform for this subject; hits checked by socialRow(), known pages skipped. */
+export async function socialSweep(search: SocialSearch, s: SubjectMark, known: Set<string>, now = new Date()): Promise<{ rows: MentionRow[]; stats: SocialSweep }> {
+  const q = socialQuery(s); const rows: MentionRow[] = []; const by: SocialSweep["by"] = {}; const before = search.calls();
+  if (q.length >= 3) for (const p of PLATFORMS) {
+    const r = await search(p, q); let f = 0;
+    for (const it of r.items) { const row = socialRow(it, s, now); if (row && !known.has(row.url) && !rows.some((x) => x.url === row.url)) { rows.push(row); f++; } }
+    by[p] = { results: r.items.length, found: f, status: r.status };
+    if (r.status === "off" || r.status === "cap" || r.status === "limited" || r.status === "blocked") break;
+  }
+  const stop = search.stopped();
+  return { rows, stats: { calls: search.calls() - before, found: rows.length, by, ...(stop ? { stopped: stop } : {}) } };
+}
+
+export interface SweepResult { subject_id: string; candidates: number; read: number; found: number; exa: number; exa_denied?: string; skipped?: string; social?: SocialSweep }
 /** One subject's sweep: candidates, live reads, upsert on (subject_id, url). first_seen_at is kept for pages already known. */
 export async function sweepSubject(db: MentionsDb, deps: MentionsDeps, s: SubjectMark, o: { now?: Date; dryRun?: boolean; opKey?: string } = {}): Promise<SweepResult & { rows: MentionRow[] }> {
   const now = o.now ?? new Date();
@@ -120,5 +159,13 @@ export async function sweepSubject(db: MentionsDb, deps: MentionsDeps, s: Subjec
   const rows: MentionRow[] = []; let read = 0;
   for (const c of cands) { read++; const r = await readCandidate(deps, c, s, now); if (r && !knownUrls.has(r.url) && !rows.some((x) => x.url === r.url)) rows.push(r); }
   if (rows.length && !o.dryRun) await db.insert("web_mentions", rows, { upsertOn: "subject_id,url", ignoreDuplicates: true });
-  return { subject_id: s.id, candidates: cands.length, read, found: rows.length, exa, ...(exaDenied ? { exa_denied: exaDenied } : {}), rows };
+  let social: SocialSweep | undefined;
+  if (deps.social) {
+    const sw = await socialSweep(deps.social, s, new Set([...knownUrls, ...rows.map((r) => r.url)]), now); social = sw.stats;
+    // Social rows go in on their own: until migration 38 widens found_via, Postgres refuses them (23514) and the web rows stay.
+    if (sw.rows.length && !o.dryRun) await db.insert("web_mentions", sw.rows, { upsertOn: "subject_id,url", ignoreDuplicates: true })
+      .then(() => { social!.store = "stored"; }, (e: any) => { if (e?.code === "23514") social!.store = "migration_pending"; else throw e; });
+    rows.push(...sw.rows);
+  }
+  return { subject_id: s.id, candidates: cands.length, read, found: rows.length, exa, ...(exaDenied ? { exa_denied: exaDenied } : {}), ...(social ? { social } : {}), rows };
 }

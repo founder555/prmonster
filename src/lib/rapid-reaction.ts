@@ -7,6 +7,11 @@
  * voice lines), checked by the Copy Desk and the claim check, and queued for approval with the story's deadline as the
  * card's expiry. Nothing is sent: approval only marks it approved (SUBMISSIONS_LIVE and the outreach guard are unchanged).
  *
+ * Social signals (2026-12-07, SOCIAL_MENTIONS_ENABLED, lib/monid.ts): each run also reads what people discuss on Reddit, YouTube
+ * and TikTok for one of the customer's topics (one free Monid search per platform, the topic rotating by run, inside the daily
+ * budget), keeps fresh, popular posts that are not the customer's own, and hands them to the same editor as signals beside the
+ * news. Picks become the same drafts for approval; nothing is posted or sent.
+ *
  * Caps (lib/plan-caps.ts): Pro only; rapid_reactions_per_week (counted under RAPID_REACTION_KEY by usage_consume),
  * rapid_reaction_topics topics a run, at most PER_RUN new drafts a run. Flag RAPID_REACTION_ENABLED (default off).
  */
@@ -16,6 +21,8 @@ import { withMission } from "./mission";
 import type { Llm } from "./llm";
 import type { ExaResult, ExaSearch } from "./exa";
 import { hostOf } from "./proof";
+import { PLATFORMS, type Platform, type SocialItem, type SocialSearch } from "./monid";
+import { isOwn, isOwnHandle, loadOwnMarks, type OwnMarks } from "./own-marks";
 
 type Any = Record<string, any>;
 export interface ReactDb {
@@ -25,9 +32,9 @@ export interface ReactDb {
 }
 export type Send = (e: { name: string; data: Record<string, unknown>; id?: string }) => Promise<unknown>;
 export const PITCH_EVENT = "prmonster/pitch.requested";
-export interface Story { url: string; title: string; outlet: string; host: string; published: string | null; author: string | null; highlight: string }
+export interface Story { url: string; title: string; outlet: string; host: string; published: string | null; author: string | null; highlight: string; platform?: Platform }
 export interface Pick { story: Story; why: string; angle: string; deadline: string }
-export interface ReactDeps { search: ((opKey: string, s: ExaSearch) => Promise<ExaResult[]>) | null; llm: Llm | null; send: Send }
+export interface ReactDeps { search: ((opKey: string, s: ExaSearch) => Promise<ExaResult[]>) | null; llm: Llm | null; send: Send; social?: SocialSearch | null }
 export const PER_RUN = 2;
 const H = 3_600_000;
 const undash = (t: string) => String(t ?? "").replace(/(\d)\s*[\u2013\u2014]\s*(\d)/g, "$1 to $2").replace(/\s*[\u2013\u2014]\s*/g, ", ");
@@ -61,6 +68,40 @@ export async function findStories(search: NonNullable<ReactDeps["search"]>, topi
   return out;
 }
 
+const PLATFORM_NAME: Record<Platform, string> = { reddit: "Reddit", youtube: "YouTube", tiktok: "TikTok" };
+export const SIGNAL_DAYS = 7;   // a post older than this is not a signal of what people discuss now
+export const SIGNALS_PER_PLATFORM = 3;
+const fmt = (n: number | null) => (n == null ? null : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
+/** How much attention a post has: views first, then likes, then comments (pure). */
+export const engagement = (it: SocialItem) => it.views ?? (it.likes != null ? it.likes * 20 : it.comments != null ? it.comments * 50 : 0);
+/** Trending posts as editor signals: fresh (known date within SIGNAL_DAYS, or no date on Reddit), not the customer's own, top by engagement (pure). */
+export function signalStories(items: SocialItem[], now: Date, own: OwnMarks | null, skip: Set<string>, per = SIGNALS_PER_PLATFORM): Story[] {
+  const out: Story[] = [];
+  for (const p of PLATFORMS) {
+    const fresh = items.filter((it) => it.platform === p && !skip.has(it.url) && !isOwn(it.url, own) && !isOwnHandle(it.author, own))
+      .filter((it) => { const t = it.posted_at ? Date.parse(it.posted_at) : NaN; return Number.isFinite(t) ? now.getTime() - t <= SIGNAL_DAYS * 86_400_000 && t <= now.getTime() + H : p === "reddit"; })
+      .sort((a, b) => engagement(b) - engagement(a)).slice(0, per);
+    for (const it of fresh) {
+      const stats = [fmt(it.views) && `${fmt(it.views)} views`, fmt(it.likes) && `${fmt(it.likes)} likes`, fmt(it.comments) && `${fmt(it.comments)} comments`].filter(Boolean).join(", ");
+      const title = undash(String(it.title ?? it.text ?? "").replace(/\s+/g, " ").trim()).slice(0, 200);
+      if (!title) continue;
+      out.push({ url: it.url, title, outlet: `${PLATFORM_NAME[p]}${it.where ? ` ${it.where}` : ""}`, host: hostOf(it.url), published: it.posted_at && Number.isFinite(Date.parse(it.posted_at)) ? new Date(Date.parse(it.posted_at)).toISOString() : null,
+        author: it.author_name ?? it.author, platform: p,
+        highlight: undash(`Trending on ${PLATFORM_NAME[p]}${stats ? ` (${stats})` : ""}. ${String(it.text ?? "").replace(/\s+/g, " ").trim()}`).slice(0, 700) });
+    }
+  }
+  return out;
+}
+/** One free search per platform for one topic (rotating by run), as signals. Calls stop cleanly at the budget guard. */
+export async function socialSignals(search: SocialSearch, topic: string, now: Date, own: OwnMarks | null, skip: Set<string>): Promise<{ stories: Story[]; calls: number; stopped: string | null }> {
+  const before = search.calls(); const items: SocialItem[] = [];
+  for (const p of PLATFORMS) {
+    const r = await search(p, topic); items.push(...r.items);
+    if (r.status === "off" || r.status === "cap" || r.status === "limited" || r.status === "blocked") break;
+  }
+  return { stories: signalStories(items, now, own, skip), calls: search.calls() - before, stopped: search.stopped() };
+}
+
 /** When the reaction stops being useful: hours after the story (6 to 48, default 24), never earlier than 6 hours from now. */
 export function deadlineOf(published: string | null, now: Date, hours: number): string {
   const h = Math.min(48, Math.max(6, Number.isFinite(hours) ? hours : 24));
@@ -77,9 +118,9 @@ const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["p
  */
 export async function pickStories(llm: Llm, subject: { name: string; one_line: string; facts: string[] }, stories: Story[], max: number, now: Date): Promise<Pick[]> {
   if (!stories.length || max <= 0) return [];
-  const list = stories.slice(0, 20).map((s, i) => `[${i}] ${s.title} (${s.outlet}, ${s.published ? s.published.slice(0, 16).replace("T", " ") + " UTC" : "date unknown"})\n${s.highlight}`).join("\n\n");
+  const list = stories.slice(0, 29).map((s, i) => `[${i}] ${s.title} (${s.outlet}, ${s.published ? s.published.slice(0, 16).replace("T", " ") + " UTC" : "date unknown"})\n${s.highlight}`).join("\n\n");
   const r = await llm.json<{ picks: { index: number; why: string; angle: string; hours: number }[] }>({ alias: "balanced", schemaName: "rapid_reaction_picks", schema: PICK_SCHEMA, maxTokens: 1800, messages: [
-    { role: "system", content: withMission(`You are the Rapid Reaction editor on the customer's PR team. From today's news, choose the stories where ${subject.name} can add a timely expert comment that a reporter or editor would want: their work or facts below must give them something real to say about it. Official releases (new data, reports, rulings, policy) and breaking stories are good picks. Skip anything they have no sourced standing on, anything tragic or political where a brand comment would be in poor taste, and promotional company announcements or listicles. Choosing none is a good answer. For each pick give the one-line reason, the angle of the comment (from their facts only) and how many hours the story stays fresh for a reaction (6 to 48). No dashes.`) },
+    { role: "system", content: withMission(`You are the Rapid Reaction editor on the customer's PR team. From today's news, choose the stories where ${subject.name} can add a timely expert comment that a reporter or editor would want: their work or facts below must give them something real to say about it. Official releases (new data, reports, rulings, policy) and breaking stories are good picks. Items marked as trending on Reddit, YouTube or TikTok are signals of what people discuss right now: pick one only when a short expert comment on that conversation would help readers, and say whose audience it reaches. Skip anything they have no sourced standing on, anything tragic or political where a brand comment would be in poor taste, and promotional company announcements or listicles. Choosing none is a good answer. For each pick give the one-line reason, the angle of the comment (from their facts only) and how many hours the story stays fresh for a reaction (6 to 48). No dashes.`) },
     { role: "user", content: `Customer: ${subject.name}. ${subject.one_line}\nTheir sourced facts and words:\n${subject.facts.slice(0, 14).map((f) => `- ${f}`).join("\n") || "- (none)"}\n\nToday is ${now.toISOString().slice(0, 10)}. Stories:\n\n${list}\n\nChoose at most ${max}.` }] });
   const seen = new Set<number>(); const out: Pick[] = [];
   for (const p of r.data?.picks ?? []) {
@@ -93,10 +134,11 @@ export async function pickStories(llm: Llm, subject: { name: string; one_line: s
 /** The outreach place for a reaction (jsonb on the row; the Writer, Review, Today and the digest read it). */
 export function reactionPlace(p: Pick) {
   const when = p.story.published ? ` (${p.story.published.slice(0, 10)})` : "";
+  const social = p.story.platform ? `A comment on this trending ${p.story.platform === "reddit" ? "Reddit thread" : `${p.story.platform === "youtube" ? "YouTube" : "TikTok"} video`}, for its creator or for a reporter covering the conversation.` : null;
   return { name: p.story.outlet, url: p.story.url, channel_type: "rapid_reaction", type: "podcast_guest" as const, item_type: "rapid_reaction" as const, desk: "rapid_reaction",
     fit_reason: undash(`News: ${p.story.title}${when}. ${p.why} Angle: ${p.angle}`).slice(0, 600),
-    access: `A comment for the reporter or editor of this story. It is useful until ${p.deadline.slice(0, 16).replace("T", " ")} UTC.`,
-    story: { url: p.story.url, title: p.story.title, outlet: p.story.outlet, published: p.story.published, author: p.story.author, highlight: p.story.highlight }, deadline: p.deadline };
+    access: `${social ?? "A comment for the reporter or editor of this story."} It is useful until ${p.deadline.slice(0, 16).replace("T", " ")} UTC.`,
+    story: { url: p.story.url, title: p.story.title, outlet: p.story.outlet, published: p.story.published, author: p.story.author, highlight: p.story.highlight, ...(p.story.platform ? { platform: p.story.platform } : {}) }, deadline: p.deadline };
 }
 
 /** Short sourced facts from the brief for the editor (matched, uncontradicted evidence passages; never our summaries alone). */
@@ -131,6 +173,12 @@ export async function runRapidReaction(db: ReactDb, deps: ReactDeps, subjectIds:
     if (!topics.length) { out.push({ subject_id: sid, skipped: "no_topics" }); continue; }
     const done = await db.select<Any>("outreach", `subject_id=eq.${sid}&origin=eq.pitch_desk&place->>item_type=eq.rapid_reaction&select=destination&limit=500`);
     const stories = await findStories(deps.search, topics, now, `react:${sid}:${now.toISOString().slice(0, 13)}`, { hosts: [hostOf(subj.primary_url)].filter(Boolean), urls: new Set(done.map((d) => d.destination)) }, 5, brief.content?.firm?.profile?.regions?.[0] ?? null);
+    let signals: { stories: Story[]; calls: number; stopped: string | null } | null = null;
+    if (deps.social) { // one topic a run, rotating through the day (08:00, 13:00, 18:00 Nicosia), three free searches at most
+      const own = await loadOwnMarks(db, sid, subj.primary_url ?? null).catch(() => null);
+      signals = await socialSignals(deps.social, topics[Math.floor(now.getTime() / (5 * H)) % topics.length], now, own, new Set(done.map((d) => d.destination)));
+      stories.push(...signals.stories);
+    }
     const voice = await db.select<Any>("voice_lines", `subject_id=eq.${sid}&approved_at=not.is.null&retired_at=is.null&select=text&limit=8`);
     const facts = [...voice.map((v) => `In their words: ${v.text}`), ...factsOf(brief.content)];
     const picks = stories.length ? await pickStories(deps.llm, { name: String(subj.display_name ?? ""), one_line: String(brief.content?.firm?.profile?.one_line ?? ""), facts }, stories, left, now) : [];
@@ -147,7 +195,8 @@ export async function runRapidReaction(db: ReactDb, deps: ReactDeps, subjectIds:
         started.push({ outreach_id: row.id, story: p.story.url, deadline: p.deadline });
       } catch (e: any) { if (e?.code !== "23505") throw e; }
     }
-    out.push({ subject_id: sid, topics, stories: stories.length, read: stories.slice(0, 12).map((x) => ({ title: x.title, outlet: x.outlet, published: x.published, url: x.url })), picks: picks.length, started });
+    out.push({ subject_id: sid, topics, stories: stories.length, read: stories.slice(0, 12).map((x) => ({ title: x.title, outlet: x.outlet, published: x.published, url: x.url })), picks: picks.length, started,
+      ...(signals ? { social: { signals: signals.stories.length, calls: signals.calls, ...(signals.stopped ? { stopped: signals.stopped } : {}) } } : {}) });
   }
   return out;
 }

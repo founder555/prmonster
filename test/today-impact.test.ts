@@ -237,7 +237,9 @@ assert.equal(mentionsOpKey("s1", new Date("2026-12-07T00:00:00Z")), mentionsOpKe
 {
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   // Sam's yeses 2026-12-06: AUTHORITY 22:29, MENTIONS 23:10, PROOF / AI_CITATIONS / NEEDS_YOU / RAPID_REACTION 23:14 EET
-  for (const f of ["AUTHORITY_ENABLED", "MENTIONS_ENABLED", "PROOF_ENABLED", "AI_CITATIONS_ENABLED", "NEEDS_YOU_ENABLED", "RAPID_REACTION_ENABLED"]) assert.match(w, new RegExp(`"${f}":\\s*"true"`), `${f} is on`);
+  // Sam's yes 2026-12-07 22:23 EET: social mentions and Rapid Reaction signals through Monid's free tier, key on the VPS relay
+  for (const f of ["AUTHORITY_ENABLED", "MENTIONS_ENABLED", "PROOF_ENABLED", "AI_CITATIONS_ENABLED", "NEEDS_YOU_ENABLED", "RAPID_REACTION_ENABLED", "SOCIAL_MENTIONS_ENABLED", "MONID_RELAY"]) assert.match(w, new RegExp(`"${f}":\\s*"true"`), `${f} is on`);
+  assert.ok(!/monid_live_/.test(w), "no Monid key in wrangler.jsonc");
   for (const f of ["SUBMISSIONS_LIVE", "EMAIL_SEND_LIVE"]) assert.match(w, new RegExp(`"${f}":\\s*"false"`), `${f} stays false`);
   const caps = readFileSync(new URL("../src/lib/plan-caps.ts", import.meta.url), "utf8");
   assert.match(caps, /ai_citation_queries: 0, ai_citation_runs_per_week: 0 },/, "Starter AI checks stay 0 until Sam decides");
