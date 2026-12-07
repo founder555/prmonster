@@ -44,23 +44,30 @@ const curlFetch = async (u: string, i?: RequestInit) => {
 const search = socialSearcher(cfg, ledger as any, "mentions", curlFetch as any);
 // Resumable: the results so far live in a progress file (SOCIAL_PROGRESS), so a restart never repeats a subject.
 const PROG = process.env.SOCIAL_PROGRESS || "/tmp/social-progress.json";
-const prog: { out: any[]; rows: MentionRow[] } = existsSync(PROG) ? JSON.parse(readFileSync(PROG, "utf8")) : { out: [], rows: [] };
+const prog: { out: any[]; rows: MentionRow[]; cache?: Record<string, any> } = existsSync(PROG) ? JSON.parse(readFileSync(PROG, "utf8")) : { out: [], rows: [] };
+prog.cache ??= {};
+// Answers kept across invocations too, so repeat scans of one name never cost a second call.
+const cached: any = async (p: any, q: string) => { const k = `${p}|${q.toLowerCase()}`; if (prog.cache![k]) return { ...prog.cache![k], counted: false };
+  const r = await search(p, q); if (r.status === "ok" || r.status === "empty") prog.cache![k] = r; return r; };
+cached.calls = search.calls; cached.stopped = search.stopped;
 const out: any[] = prog.out; const rows: MentionRow[] = prog.rows; const now = new Date();
 const doneIds = new Set(out.map((x) => x.id));
 for (const s of subs) {
   if (doneIds.has(s.id)) continue;
+  if (Number(process.env.MAX_SUBJECTS ?? 1e9) <= 0) break; process.env.MAX_SUBJECTS = String(Number(process.env.MAX_SUBJECTS ?? 1e9) - 1);
   const mark = { id: s.id, name: String(s.display_name ?? "").trim(), domains: [hostOf(s.primary_url)].filter(Boolean), own: ownMarksFrom(own.get(String(s.display_name ?? "").toLowerCase()) ?? []), context: contextTerms(s.profile, s.country) };
   if (mark.name.length < 3) { out.push({ subject: mark.name, skipped: "no_name" }); continue; }
-  const r = await socialSweep(search, mark, known.get(s.id) ?? new Set(), now);
+  const r = await socialSweep(cached, mark, known.get(s.id) ?? new Set(), now);
   rows.push(...r.rows); out.push({ subject: mark.name, id: s.id, ...r.stats, rows: r.rows.map((x) => ({ via: x.found_via, url: x.url, match: x.match, title: x.title, snippet: x.snippet })) });
-  writeFileSync(PROG, JSON.stringify({ out, rows }));
+  writeFileSync(PROG, JSON.stringify({ out, rows, cache: prog.cache }));
   console.log(`${mark.name.slice(0, 30).padEnd(30)} calls=${r.stats.calls} found=${r.stats.found} ${JSON.stringify(r.stats.by)}${r.stats.stopped ? ` stopped=${r.stats.stopped}` : ""}`);
 }
-let store = "dry_run";
-if (write && rows.length) {
+const complete = subs.every((x) => out.some((o) => o.id === x.id));
+let store = complete ? "dry_run" : "partial";
+if (write && complete && rows.length) {
   try { for (let i = 0; i < rows.length; i += 50) sql(`insert into web_mentions (subject_id, url, host, title, found_via, match, link_rel, snippet, first_seen_at, last_seen_at, live) select subject_id, url, host, title, found_via, match, link_rel, snippet, first_seen_at, last_seen_at, live from jsonb_populate_recordset(null::web_mentions, ${lit(JSON.stringify(rows.slice(i, i + 50)))}::jsonb) on conflict (subject_id, url) do nothing`); store = "stored"; }
   catch (e: any) { store = /23514|check constraint/.test(String(e?.message)) ? "migration_pending" : `error: ${String(e?.message).slice(0, 200)}`; }
 }
-if (write && store !== "stored") sql(`insert into audit_log (actor, action, entity, entity_id, detail) values ('desk:social', 'social.sweep', 'web_mentions', 'pending_migration_38', ${lit(JSON.stringify({ at: now.toISOString(), store, rows }))}::jsonb)`);
+if (write && complete && store !== "stored") sql(`insert into audit_log (actor, action, entity, entity_id, detail) values ('desk:social', 'social.sweep', 'web_mentions', 'pending_migration_38', ${lit(JSON.stringify({ at: now.toISOString(), store, rows }))}::jsonb)`);
 writeFileSync("/tmp/social-sweep.json", JSON.stringify({ at: now.toISOString(), calls: search.calls(), stopped: search.stopped(), store, subjects: out }, null, 1));
 console.log(`calls=${search.calls()} rows=${rows.length} store=${store} stopped=${search.stopped()}`);
