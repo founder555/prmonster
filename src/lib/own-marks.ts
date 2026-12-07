@@ -58,6 +58,8 @@ export function ownMarksFrom(sources: OwnSource[]): OwnMarks {
   for (const s of sources) {
     const raw = /^https?:\/\//i.test(s.url) ? s.url : `https://${s.url}`; const h = bareHost(raw); if (!h) continue;
     const p = pathOf(raw);
+    // A subdomain of its own on a shared platform (tinyruins.bandcamp.com, stagreen.substack.com) is the subject's whole host.
+    if (!shared(h) && [...SHARED_HOSTS].some((x) => h.endsWith(`.${x}`))) { domains.add(h); continue; }
     if (!shared(h)) {
       // The subject's own site: a site, a domain identity, an "owned" page, or a root profile URL on a host of its own.
       if (s.kind !== "profile" || !p) { domains.add(h); continue; }
