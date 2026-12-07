@@ -26,6 +26,7 @@ import { htmlText, pickRenderer } from "../agents/firm/verify";
 import { liveRead } from "../agents/firm/evidence";
 import { runProof, type ProofDeps, type ProofRun } from "../lib/proof";
 import { runRapidReaction } from "../lib/rapid-reaction";
+import { monidConfig, socialSearcher } from "../lib/monid";
 import { pageEngines, runCitations } from "../lib/ai-citations";
 
 export const LADDER_POOL = "exa:ladder";
@@ -75,7 +76,9 @@ export const rapidReaction = inngest.createFunction(
     const pro = await step.run("pro-subjects", async () => [...(await proSubjects(new Db(env), await ladderSubjects(env)))]);
     const res: unknown[] = [];
     for (const sid of pro) res.push(await step.run(`react-${sid}`, async () => { const db = new Db(env); const exa = exaOf(env, db);
-      return runRapidReaction(db, { search: exa ? (k, s) => exa.search(k, s) : null, llm: makeLlm(env, new LlmMeter(db, null, "other")), send: (e) => inngest.send(e) }, [sid], { plans: new Map([[sid, "pro"]]) }); }));
+      const mc = monidConfig(env); // Reddit, YouTube, TikTok signals (free Monid search, guarded in lib/monid.ts)
+      return runRapidReaction(db, { search: exa ? (k, s) => exa.search(k, s) : null, llm: makeLlm(env, new LlmMeter(db, null, "other")), send: (e) => inngest.send(e),
+        social: mc ? socialSearcher(mc, db as never, "reaction") : null }, [sid], { plans: new Map([[sid, "pro"]]) }); }));
     return { pro: pro.length, res };
   });
 

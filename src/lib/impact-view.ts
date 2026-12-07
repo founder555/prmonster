@@ -187,8 +187,10 @@ export function buildImpact(r: ImpactRows): ImpactView {
   const atFirst = (rows: typeof hr) => (Number.isFinite(firstT) ? distinct(rows.filter((x) => x.at <= firstT + DAY)) : 0);
   const trend = (rows: typeof hr) => (ends.length >= 3 ? ends.map((e) => distinct(rows.filter((x) => x.at <= e))) : null);
   const viaSrc = (rows: typeof hr) => { const v = new Set(rows.map((x) => x.via)); const s: string[] = [];
-    if (v.has("proof")) s.push("Placement Proof"); if (v.has("gdelt")) s.push("GDELT news search"); if (v.has("hn")) s.push("Hacker News search"); if (v.has("exa")) s.push("Exa search"); if (v.has("scan")) s.push("your first scan");
-    return `${s.join(", ")}${s.length ? ". " : ""}Every page read live.`; };
+    if (v.has("proof")) s.push("Placement Proof"); if (v.has("gdelt")) s.push("GDELT news search"); if (v.has("hn")) s.push("Hacker News search"); if (v.has("exa")) s.push("Exa search");
+    if (v.has("reddit")) s.push("Reddit search"); if (v.has("youtube")) s.push("YouTube search"); if (v.has("tiktok")) s.push("TikTok search"); if (v.has("scan")) s.push("your first scan");
+    const social = v.has("reddit") || v.has("youtube") || v.has("tiktok");
+    return `${s.join(", ")}${s.length ? ". " : ""}${social ? "Every page read live or checked in the post itself." : "Every page read live."}`; };
   const linkRows = hr.filter((x) => x.link);
   if (linkRows.length || swept) {
     const n = distinct(linkRows); const from = atFirst(linkRows); const follow = distinct(linkRows.filter((x) => x.follow));
