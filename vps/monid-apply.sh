@@ -13,7 +13,11 @@ case "$MONID_KEY" in ""|monid_live_*) ;; *) echo "MONID_KEY does not look like a
 REPO_REF="${REPO_REF:-feat/app-build}"
 CF=/etc/caddy/Caddyfile
 
-[ -z "$MONID_KEY" ] || (umask 077; printf 'MONID_KEY=%s\n' "$MONID_KEY" > /etc/caddy/monid.env)
+if [ -n "$MONID_KEY" ]; then
+  # The key works upstream before anything changes (status code only; the key is never printed).
+  echo "monid_key_upstream=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $MONID_KEY" https://api.monid.ai/v1/auth/whoami)"
+  (umask 077; printf 'MONID_KEY=%s\n' "$MONID_KEY" > /etc/caddy/monid.env)
+fi
 unset MONID_KEY
 chown root:root /etc/caddy/monid.env; chmod 600 /etc/caddy/monid.env
 mkdir -p /etc/systemd/system/caddy.service.d
@@ -46,8 +50,6 @@ systemctl restart caddy
 sleep 4
 systemctl is-active caddy
 echo "health=$(curl -s -o /dev/null -w '%{http_code}' https://47-237-114-45.sslip.io/health)"
-echo "monid_noauth=$(curl -s -o /dev/null -w '%{http_code}' https://47-237-114-45.sslip.io/monid/v1/auth/whoami)"
-T=$(grep -oP '^RUNNER_TOKEN=\K.*' /etc/caddy/prm.env 2>/dev/null || true)
-[ -z "$T" ] || echo "monid_whoami=$(curl -s -o /dev/null -w '%{http_code}' -u "prm:$T" https://47-237-114-45.sslip.io/monid/v1/auth/whoami)"
+echo "monid_noauth_expect_401=$(curl -s -o /dev/null -w '%{http_code}' https://47-237-114-45.sslip.io/monid/v1/auth/whoami)"
 echo "browserless=$(docker ps --format '{{.Names}} {{.Status}}' | grep -i browserless || true)"
 echo "MONID_APPLY=ok"
