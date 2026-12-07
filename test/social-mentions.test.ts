@@ -55,6 +55,7 @@ const CFG = { url: "https://box.example/monid/v1/run", headers: { authorization:
   assert.equal(sent[0].body.provider, "sft"); assert.equal(sent[0].body.endpoint, "/free/reddit/search"); assert.equal(sent[0].body.maxCost, 0, "free runs only");
   assert.equal(sent[0].body.input.body.limit, 10);
   assert.equal(db.rows.filter((x) => x.action === "social.call").length, 1, "every counted call is an audit row");
+  const again = await s("reddit", ' "Aloya CY" '); assert.equal(again.items.length, 1); assert.equal(again.counted, false); assert.equal(sent.length, 1, "same query, same run: no second call"); assert.equal(s.calls(), 1);
   assert.ok(!JSON.stringify(db.rows).includes("Basic"), "no credential in the audit row");
   // empty answer (Monid 404 inside a completed run): not counted, logged as social.empty
   const e = socialSearcher(CFG, db as any, "mentions", answer({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }), () => NOW);

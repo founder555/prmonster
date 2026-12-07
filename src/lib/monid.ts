@@ -80,7 +80,10 @@ export interface SocialSearch { (platform: Platform, query: string): Promise<Sea
 
 export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpose: Purpose, f: (u: string, i?: RequestInit) => Promise<Response> = fetch, clock: () => Date = () => new Date()): SocialSearch {
   let stop: string | null = cfg ? null : "not_configured"; let n = 0; let errs = 0;
+  const memo = new Map<string, SearchResult>(); // one call per platform and query per run: repeat scans of one name share it
   const run = async (platform: Platform, query: string): Promise<SearchResult> => {
+    const key = `${platform}|${String(query ?? "").replace(/\s+/g, " ").trim().toLowerCase()}`; const hit = memo.get(key);
+    if (hit) return { ...hit, counted: false };
     if (stop) return { status: "off", items: [], reason: stop, counted: false };
     const endpoint = SEARCH[platform]; if (!isFreeCall(PROVIDER, endpoint)) { stop = "not_free"; return { status: "blocked", items: [], reason: stop, counted: false }; }
     const q = String(query ?? "").replace(/\s+/g, " ").trim().slice(0, 190); if (q.length < 2) return { status: "empty", items: [], counted: false };
@@ -108,7 +111,9 @@ export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpos
     if (counted) n++;
     await db.insert("audit_log", { actor: "desk:social", action: counted ? "social.call" : "social.empty", entity: `monid:${purpose}`, entity_id: platform,
       detail: { endpoint, status, http, results: items.length, ...(reason ? { reason } : {}), ...(cost ? { cost } : {}) } }).catch(() => null);
-    return { status, items, ...(reason ? { reason } : {}), counted };
+    const res: SearchResult = { status, items, ...(reason ? { reason } : {}), counted };
+    if (status === "ok" || status === "empty") memo.set(key, res);
+    return res;
   };
   const s = run as SocialSearch; s.calls = () => n; s.stopped = () => stop; return s;
 }
