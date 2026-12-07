@@ -58,6 +58,8 @@ for (const s of subs) {
   const mark = { id: s.id, name: String(s.display_name ?? "").trim(), domains: [hostOf(s.primary_url)].filter(Boolean), own: ownMarksFrom(own.get(String(s.display_name ?? "").toLowerCase()) ?? []), context: contextTerms(s.profile, s.country) };
   if (mark.name.length < 3) { out.push({ subject: mark.name, skipped: "no_name" }); continue; }
   const r = await socialSweep(cached, mark, known.get(s.id) ?? new Set(), now);
+  // A guard stop (hourly or daily cap, 429, blocked) mid-subject: leave the subject undone so the next run repeats it.
+  if (r.stats.stopped) { writeFileSync(PROG, JSON.stringify({ out, rows, cache: prog.cache })); console.log(`${mark.name.slice(0, 30)} stopped=${r.stats.stopped} (not marked done)`); break; }
   rows.push(...r.rows); out.push({ subject: mark.name, id: s.id, ...r.stats, rows: r.rows.map((x) => ({ via: x.found_via, url: x.url, match: x.match, title: x.title, snippet: x.snippet })) });
   writeFileSync(PROG, JSON.stringify({ out, rows, cache: prog.cache }));
   console.log(`${mark.name.slice(0, 30).padEnd(30)} calls=${r.stats.calls} found=${r.stats.found} ${JSON.stringify(r.stats.by)}${r.stats.stopped ? ` stopped=${r.stats.stopped}` : ""}`);
