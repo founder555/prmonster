@@ -47,7 +47,7 @@ export function nextCheck(wentAt: string, now: Date, caps: PlanCaps): string | n
 }
 
 // ---------- what counts as "the customer is on this page" ----------------------------------------------------------
-export interface SubjectMark { id: string; name: string; domains: string[]; /** the subject's own profiles and sites (lib/own-marks.ts); never mentions */ own?: import("./own-marks").OwnMarks }
+export interface SubjectMark { id: string; name: string; domains: string[]; /** the subject's own profiles and sites (lib/own-marks.ts); never mentions */ own?: import("./own-marks").OwnMarks; /** words that place the subject (brief topics, regions, what they do); social name matches need one */ context?: string[] }
 export interface Mention { match: "link" | "name"; snippet: string; link: string | null; link_rel: string }
 export const hostOf = (u: unknown) => { try { return new URL(String(u)).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 const undash = (t: string) => t.replace(/(\d)\s*[\u2013\u2014]\s*(\d)/g, "$1 to $2").replace(/\s*[\u2013\u2014]\s*/g, ", ");

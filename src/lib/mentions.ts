@@ -117,6 +117,17 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
   return { subject_id: s.id, url: at, host: hostOf(at), title: c.title ?? (p.title || null), found_via: c.via, match: m.match, link_rel: rel, snippet: m.snippet || null, first_seen_at: iso, last_seen_at: iso, live: true };
 }
 
+const STOP = new Set(["about", "their", "there", "these", "those", "which", "where", "while", "other", "after", "before", "under", "within", "using", "based", "global", "worldwide", "international", "online", "people", "service", "services", "company", "business", "platform", "solutions", "products", "founder", "developing", "building", "helps", "making", "world", "first", "every", "small"]);
+/** Words that place the subject, from the brief's profile (topics, regions, one line) and the subject's country (pure). */
+export function contextTerms(profile: Record<string, any> | null | undefined, country?: string | null): string[] {
+  const p = profile ?? {}; const raw = [...(p.topics ?? []), ...(p.regions ?? []), String(p.one_line ?? ""), String(country ?? "")].join(" ").toLowerCase();
+  const words = raw.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w));
+  return [...new Set(words)].slice(0, 40);
+}
+const has = (text: string, w: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(text);
+/** The subject's full name (not a shortened alias) as a whole phrase in the text. */
+export const fullName = (text: string, name: string) => { const n = name.trim(); return n.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?=$|[^\\p{L}\\p{N}])`, "iu").test(text); };
+
 const URLS = /https?:\/\/[^\s<>"')\]]+/gi;
 /** The social query: the name as a phrase; for a one-word plain name only the site's domain can prove anything. */
 export const socialQuery = (s: SubjectMark) => (weakName(s.name) ? s.domains[0] ?? "" : phrase(s.name));
@@ -127,6 +138,9 @@ export function socialRow(it: SocialItem, s: SubjectMark, now = new Date()): Men
   const links = [...text.matchAll(URLS)].map((x) => ({ href: x[0].replace(/[.,;:!?]+$/, ""), text: "" }));
   const m = findMention({ url: it.url, final_url: it.url, text, links }, s);
   if (!m || (m.match === "name" && weakName(s.name))) return null;
+  // Social posts are full of namesakes (a gamer called StaUniverse, the Aloya festival): a name match needs the full name,
+  // not an alias, and one word that places the subject (their topics, region or what they do). A link to their site is enough.
+  if (m.match === "name" && (!fullName(text, s.name) || !(s.context ?? []).some((w) => has(text, w)))) return null;
   const iso = now.toISOString();
   // Links in posts and captions are user content on all three platforms: counted apart from editorial links (ugc).
   return { subject_id: s.id, url: it.url, host: hostOf(it.url), title: (it.title ?? it.text ?? "").replace(/\s+/g, " ").slice(0, 200) || null, found_via: it.platform,

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { isFreeCall, monidConfig, socialItems, socialSearcher, capReason, SOCIAL_DAILY_CAP, SOCIAL_HOURLY_CAP, PURPOSE_CAP, MONID_API, type SocialItem } from "../src/lib/monid.ts";
 import { ownMarksFrom, isOwn, isOwnHandle, isJunk, bareHost, loadOwnMarks } from "../src/lib/own-marks.ts";
-import { socialRow, socialSweep, socialQuery, sweepSubject, pickCandidates, readCandidate } from "../src/lib/mentions.ts";
+import { socialRow, socialSweep, socialQuery, sweepSubject, pickCandidates, readCandidate, contextTerms, fullName } from "../src/lib/mentions.ts";
 import { signalStories, socialSignals, reactionPlace, engagement } from "../src/lib/rapid-reaction.ts";
 
 type Obj = Record<string, any>;
@@ -98,6 +98,8 @@ assert.equal(socialSearcher(null, ledger() as any, "mentions").stopped(), "not_c
   assert.equal((await s("reddit", "x y")).status, "error"); assert.equal(s.stopped(), "relay_missing"); assert.equal((await s("youtube", "x y")).status, "off");
   const t = socialSearcher(CFG, ledger() as any, "mentions", async () => new Response("bad gateway", { status: 502 }), () => NOW);
   await t("reddit", "x y"); assert.equal(t.stopped(), "errors");
+  const g = socialSearcher(CFG, ledger() as any, "mentions", async () => new Response("timeout", { status: 504 }), () => NOW);
+  await g("reddit", "x y"); assert.equal(g.stopped(), null, "one slow search is retried on the next platform"); await g("youtube", "x y"); assert.equal(g.stopped(), "errors");
 }
 
 // ---------- 4. own marks and junk ----------
@@ -138,13 +140,20 @@ const own = ownMarksFrom([
 
 // ---------- 5. social hits: same rules as web pages ----------
 const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url: "https://www.reddit.com/r/cyprus/comments/9/", title: null, text: null, author: "bob", author_name: null, where: "r/cyprus", posted_at: null, likes: null, comments: null, views: null, shares: null, ...o });
+const CTX = contextTerms({ topics: ["public transport", "mobility"], regions: ["Cyprus", "global"], one_line: "A bus and ride app for Cyprus." }, "CY");
 {
-  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own };
+  assert.ok(CTX.includes("transport") && CTX.includes("cyprus") && CTX.includes("mobility")); assert.ok(!CTX.includes("global"), "global places nothing");
+  assert.ok(fullName("Has anyone tried Aloya CY?", "Aloya CY")); assert.ok(!fullName("Aloya festival recap", "Aloya CY"));
+  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own, context: CTX };
   assert.equal(socialQuery(s), '"Aloya CY"');
-  const r = socialRow(item({ title: "Has anyone tried Aloya for buses in Nicosia?" }), s, NOW)!;
+  // namesakes: an alias alone, or the full name with nothing that places the subject, never count
+  assert.equal(socialRow(item({ platform: "tiktok", text: "we just can't stop at aloya fest #ALOYA #music" }), s, NOW), null, "the Aloya festival is not Aloya CY");
+  assert.equal(socialRow(item({ platform: "youtube", title: "StaUniverse let's build #3", text: "minecraft" }), { id: SID, name: "StaUniverse", domains: ["stauniverse.tech"], context: ["software", "cyprus"] }, NOW), null, "a gamer called StaUniverse");
+  assert.equal(socialRow(item({ title: "Aloya CY" }), { ...s, context: [] }, NOW), null, "no context, no name match");
+  const r = socialRow(item({ title: "Has anyone tried Aloya CY for buses in Nicosia, Cyprus?" }), s, NOW)!;
   assert.equal(r.found_via, "reddit"); assert.equal(r.match, "name"); assert.equal(r.host, "reddit.com"); assert.match(r.snippet!, /Aloya/);
   assert.equal(socialRow(item({ title: "Cyprus buses are late again" }), s, NOW), null, "no name, no mention");
-  assert.equal(socialRow(item({ title: "Aloya CY update", author: "aloyacy" }), s, NOW), null, "their own account");
+  assert.equal(socialRow(item({ title: "Aloya CY update for Cyprus", author: "aloyacy" }), s, NOW), null, "their own account");
   assert.equal(socialRow(item({ platform: "youtube", url: "https://www.youtube.com/@aloyacy/shorts", title: "Aloya CY" }), s, NOW), null, "their own channel");
   const l = socialRow(item({ platform: "tiktok", url: "https://www.tiktok.com/@x/video/1", text: "new app https://aloya.cy/app." }), s, NOW)!;
   assert.equal(l.match, "link"); assert.equal(l.link_rel, "ugc", "links in posts are user content");
@@ -156,9 +165,9 @@ const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url:
 }
 {
   // a sweep: one search per platform, known pages skipped, a cap stops the rest
-  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own };
+  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own, context: CTX };
   const seen: string[] = []; let calls = 0;
-  const fake: any = async (p: string, q: string) => { seen.push(`${p}:${q}`); calls++; return { status: "ok", counted: true, items: [item({ platform: p as any, url: `https://${p}.example/${p}`, title: "Aloya CY is great" }), item({ platform: p as any, url: "https://known.example/x", title: "Aloya CY" })] }; };
+  const fake: any = async (p: string, q: string) => { seen.push(`${p}:${q}`); calls++; return { status: "ok", counted: true, items: [item({ platform: p as any, url: `https://${p}.example/${p}`, title: "Aloya CY is great for Cyprus buses" }), item({ platform: p as any, url: "https://known.example/x", title: "Aloya CY in Cyprus" })] }; };
   fake.calls = () => calls; fake.stopped = () => null;
   const r = await socialSweep(fake, s, new Set(["https://known.example/x"]), NOW);
   assert.deepEqual(seen, ['reddit:"Aloya CY"', 'youtube:"Aloya CY"', 'tiktok:"Aloya CY"']); assert.equal(r.rows.length, 3); assert.equal(r.stats.calls, 3);
@@ -169,10 +178,10 @@ const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url:
   // migration 38 not applied: social rows are refused (23514) and reported, the web rows stay
   const inserted: Obj[][] = [];
   const db = { select: async () => [], insert: async (_t: string, rows: Obj[]) => { if (rows.some((r) => ["reddit", "youtube", "tiktok"].includes(r.found_via))) { const e: any = new Error("check"); e.code = "23514"; throw e; } inserted.push(rows); return rows; } };
-  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own };
+  const s = { id: SID, name: "Aloya CY", domains: ["aloya.cy"], own, context: CTX };
   const page = (u: string) => ({ url: u, final_url: u, status: 200, text: "Aloya CY runs buses", links: [], title: "t", parked: false });
   const fetchHn = async (u: string) => new Response(JSON.stringify(u.includes("algolia") ? { hits: [{ objectID: "77", title: "Aloya CY" }] } : {}));
-  const social: any = async (p: string) => ({ status: "ok", counted: true, items: [item({ platform: p as any, url: `https://${p}.example/1`, title: "Aloya CY" })] }); social.calls = () => 3; social.stopped = () => null;
+  const social: any = async (p: string) => ({ status: "ok", counted: true, items: [item({ platform: p as any, url: `https://${p}.example/1`, title: "Aloya CY in Cyprus" })] }); social.calls = () => 3; social.stopped = () => null;
   const r = await sweepSubject(db as any, { fetch: fetchHn as any, read: async (u: string) => page(u) as any, social }, s, { now: NOW });
   assert.equal(inserted.length, 1, "the HN row went in"); assert.equal(r.social?.store, "migration_pending"); assert.equal(r.social?.found, 3);
   const db2 = { select: async () => [], insert: async (_t: string, rows: Obj[]) => rows };
@@ -221,7 +230,7 @@ const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url:
   assert.ok(!isNamedProfile("https://www.cbinsights.com/company/stauniverse", "StaUniverse"), "a directory listing stays a listing");
   const s = { id: SID, name: "KelpWrap", domains: [] as string[] };
   assert.deepEqual(pickCandidates([[{ url: "https://github.com/KelpWrap/", title: null, via: "exa" }, { url: "https://press.example/k", title: null, via: "exa" }]], s, new Set()).map((x) => x.url), ["https://press.example/k"]);
-  assert.equal(socialRow(item({ title: "KelpWrap demo", author: "kelpwrap" }), s, NOW), null, "an account named like them is theirs");
+  assert.equal(socialRow(item({ title: "KelpWrap demo, kelp packaging", author: "kelpwrap" }), { ...s, context: ["packaging"] }, NOW), null, "an account named like them is theirs");
   const other = "00000000-0000-4000-8000-00000000b002"; const qs: string[] = [];
   const db = { select: async (t: string, q: string) => { qs.push(`${t}?${q}`);
     if (t === "subjects") return [{ id: SID, primary_url: null }, { id: other, primary_url: null }];

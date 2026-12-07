@@ -105,7 +105,7 @@ export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpos
     } catch (e: any) { reason = String(e?.message ?? e).slice(0, 160); }
     if (cost > 0) { stop = "cost_reported"; reason = `cost ${cost}`; } // a free call must never cost: stop at once
     // A relay that answers 404 or 5xx without a Monid body is down or missing: stop. Two errors in a row also stop the run.
-    if (status === "error") { errs++; if (!stop && (errs >= 2 || ((http === 404 || http >= 500) && !reason?.startsWith("Nothing")))) stop = http === 404 ? "relay_missing" : "errors"; } else errs = 0;
+    if (status === "error") { errs++; if (!stop && (errs >= 2 || http === 404 || (http >= 500 && http !== 504))) stop = http === 404 ? "relay_missing" : "errors"; } else errs = 0; // 504 or 408: a slow search, one more try
     // Count every answered call except an empty one (Monid does not count those). Errors are counted too, to stay safe.
     const counted = status !== "empty";
     if (counted) n++;

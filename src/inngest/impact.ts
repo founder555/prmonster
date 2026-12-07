@@ -23,7 +23,7 @@ import { htmlText, pickRenderer } from "../agents/firm/verify";
 import { liveRead } from "../agents/firm/evidence";
 import { subjectMarks, hostOf } from "../lib/proof";
 import { missingDomains, runAuthority, runCrux } from "../lib/authority";
-import { sweepSubject, poolStop } from "../lib/mentions";
+import { sweepSubject, poolStop, contextTerms } from "../lib/mentions";
 import { loadOwnMarks } from "../lib/own-marks";
 import { monidConfig, socialSearcher } from "../lib/monid";
 import { buildImpact, loadImpact, snapshotMetrics } from "../lib/impact-view";
@@ -57,6 +57,9 @@ export const impactMentions = inngest.createFunction(
     for (const sid of ids) { const r0: Any = await step.run(`sweep-${sid}`, async () => {
       const db = new Db(env); const marks = await subjectMarks(db as never, [sid]); const s = marks.get(sid); if (!s) return { subject_id: sid, skipped: "no_subject" };
       s.own = await loadOwnMarks(db as never, sid, s.domains[0] ? `https://${s.domains[0]}` : null, s.name);
+      const [sub] = await db.select<Any>("subjects", `id=eq.${sid}&select=active_scan_id,country`).catch(() => [] as Any[]);
+      const [br] = sub?.active_scan_id ? await db.select<Any>("briefs", `scan_id=eq.${sub.active_scan_id}&select=content&order=version.desc&limit=1`).catch(() => [] as Any[]) : [];
+      s.context = contextTerms(br?.content?.firm?.profile, sub?.country);
       const mc = socialStop ? null : monidConfig(env); const social = mc ? socialSearcher(mc, db as never, "mentions") : null;
       const exa = env.EXA_API_KEY && !exaStop ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, LADDER_POOL), env.EXA_BASE_URL || undefined) : null;
       const renderer = pickRenderer(env as any, 30_000);
