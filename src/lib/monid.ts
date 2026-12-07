@@ -79,7 +79,7 @@ export interface SearchResult { status: SearchStatus; items: SocialItem[]; reaso
 export interface SocialSearch { (platform: Platform, query: string): Promise<SearchResult>; calls: () => number; stopped: () => string | null }
 
 export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpose: Purpose, f: (u: string, i?: RequestInit) => Promise<Response> = fetch, clock: () => Date = () => new Date()): SocialSearch {
-  let stop: string | null = cfg ? null : "not_configured"; let n = 0;
+  let stop: string | null = cfg ? null : "not_configured"; let n = 0; let errs = 0;
   const run = async (platform: Platform, query: string): Promise<SearchResult> => {
     if (stop) return { status: "off", items: [], reason: stop, counted: false };
     const endpoint = SEARCH[platform]; if (!isFreeCall(PROVIDER, endpoint)) { stop = "not_free"; return { status: "blocked", items: [], reason: stop, counted: false }; }
@@ -101,6 +101,8 @@ export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpos
       else reason = String(j?.message ?? j?.providerResponse?.error?.error?.message ?? `http ${http}`).slice(0, 160);
     } catch (e: any) { reason = String(e?.message ?? e).slice(0, 160); }
     if (cost > 0) { stop = "cost_reported"; reason = `cost ${cost}`; } // a free call must never cost: stop at once
+    // A relay that answers 404 or 5xx without a Monid body is down or missing: stop. Two errors in a row also stop the run.
+    if (status === "error") { errs++; if (!stop && (errs >= 2 || ((http === 404 || http >= 500) && !reason?.startsWith("Nothing")))) stop = http === 404 ? "relay_missing" : "errors"; } else errs = 0;
     // Count every answered call except an empty one (Monid does not count those). Errors are counted too, to stay safe.
     const counted = status !== "empty";
     if (counted) n++;

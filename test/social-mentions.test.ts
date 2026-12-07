@@ -91,6 +91,13 @@ for (const [name, body, status, stop] of [
   assert.equal((await s("youtube", "x y")).status, "off", `${name}: no more calls this run`);
 }
 assert.equal(socialSearcher(null, ledger() as any, "mentions").stopped(), "not_configured");
+{
+  // the relay route is missing (Caddy's plain 404): stop at once; a 502 too
+  const s = socialSearcher(CFG, ledger() as any, "mentions", async () => new Response("not found", { status: 404 }), () => NOW);
+  assert.equal((await s("reddit", "x y")).status, "error"); assert.equal(s.stopped(), "relay_missing"); assert.equal((await s("youtube", "x y")).status, "off");
+  const t = socialSearcher(CFG, ledger() as any, "mentions", async () => new Response("bad gateway", { status: 502 }), () => NOW);
+  await t("reddit", "x y"); assert.equal(t.stopped(), "errors");
+}
 
 // ---------- 4. own marks and junk ----------
 const own = ownMarksFrom([
