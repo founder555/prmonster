@@ -210,4 +210,23 @@ const item = (o: Partial<SocialItem>): SocialItem => ({ platform: "reddit", url:
   const sig = await socialSignals(fake, "public transport", NOW, own, new Set());
   assert.equal(n, 2, "stops at the cap, TikTok not called"); assert.equal(sig.stopped, "reaction_cap"); assert.equal(sig.stories.length, 1);
 }
+// ---------- 7. profiles named exactly like the subject; own marks pooled across same-name subjects ----------
+{
+  const { isNamedProfile, squash } = await import("../src/lib/own-marks.ts");
+  assert.equal(squash("Tiny Ruins"), "tinyruins");
+  assert.ok(isNamedProfile("https://github.com/KelpWrap/", "KelpWrap")); assert.ok(isNamedProfile("https://www.linkedin.com/company/stauniverse", "StaUniverse"));
+  assert.ok(!isNamedProfile("https://github.com/KelpWrap/", "Kelp")); assert.ok(!isNamedProfile("https://kelpwrap.example/", "KelpWrap"), "only shared platforms");
+  assert.ok(!isNamedProfile("https://www.linkedin.com/posts/nathen-coelho_kelpwrap", "KelpWrap"));
+  const s = { id: SID, name: "KelpWrap", domains: [] as string[] };
+  assert.deepEqual(pickCandidates([[{ url: "https://github.com/KelpWrap/", title: null, via: "exa" }, { url: "https://press.example/k", title: null, via: "exa" }]], s, new Set()).map((x) => x.url), ["https://press.example/k"]);
+  assert.equal(socialRow(item({ title: "KelpWrap demo", author: "kelpwrap" }), s, NOW), null, "an account named like them is theirs");
+  const other = "00000000-0000-4000-8000-00000000b002"; const qs: string[] = [];
+  const db = { select: async (t: string, q: string) => { qs.push(`${t}?${q}`);
+    if (t === "subjects") return [{ id: SID, primary_url: null }, { id: other, primary_url: null }];
+    if (t === "identities") return q.includes(other) ? [{ kind: "profile", url: "https://foundersbase.com/me/Algorithmx" }] : [];
+    return []; } };
+  const m = await loadOwnMarks(db as any, SID, null, "Samuel Adu-Berekorang");
+  assert.ok(isOwn("https://foundersbase.com/me/Algorithmx", m), "a repeat scan's own profile is pooled");
+  assert.ok(qs.some((q) => q.startsWith("subjects?display_name=ilike.")));
+}
 console.log("social-mentions.test: ok");

@@ -175,7 +175,7 @@ export async function runRapidReaction(db: ReactDb, deps: ReactDeps, subjectIds:
     const stories = await findStories(deps.search, topics, now, `react:${sid}:${now.toISOString().slice(0, 13)}`, { hosts: [hostOf(subj.primary_url)].filter(Boolean), urls: new Set(done.map((d) => d.destination)) }, 5, brief.content?.firm?.profile?.regions?.[0] ?? null);
     let signals: { stories: Story[]; calls: number; stopped: string | null } | null = null;
     if (deps.social) { // one topic a run, rotating through the day (08:00, 13:00, 18:00 Nicosia), three free searches at most
-      const own = await loadOwnMarks(db, sid, subj.primary_url ?? null).catch(() => null);
+      const own = await loadOwnMarks(db, sid, subj.primary_url ?? null, subj.display_name ?? null).catch(() => null);
       signals = await socialSignals(deps.social, topics[Math.floor(now.getTime() / (5 * H)) % topics.length], now, own, new Set(done.map((d) => d.destination)));
       stories.push(...signals.stories);
     }

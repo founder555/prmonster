@@ -56,7 +56,7 @@ export const impactMentions = inngest.createFunction(
     let socialStop: string | null = null; // a social cap, a 429 or a refusal: the rest of the run goes on without social sources
     for (const sid of ids) { const r0: Any = await step.run(`sweep-${sid}`, async () => {
       const db = new Db(env); const marks = await subjectMarks(db as never, [sid]); const s = marks.get(sid); if (!s) return { subject_id: sid, skipped: "no_subject" };
-      s.own = await loadOwnMarks(db as never, sid, s.domains[0] ? `https://${s.domains[0]}` : null);
+      s.own = await loadOwnMarks(db as never, sid, s.domains[0] ? `https://${s.domains[0]}` : null, s.name);
       const mc = socialStop ? null : monidConfig(env); const social = mc ? socialSearcher(mc, db as never, "mentions") : null;
       const exa = env.EXA_API_KEY && !exaStop ? new Exa(env.EXA_API_KEY, new BudgetGuard(db, LADDER_POOL), env.EXA_BASE_URL || undefined) : null;
       const renderer = pickRenderer(env as any, 30_000);

@@ -11,7 +11,11 @@
  *     owns github.com/programmeradu/*, never all of github.com. A subdomain of its own (tinyruins.bandcamp.com) is a host.
  *   - A profile handle (github.com/x, youtube.com/@x, tiktok.com/@x, reddit.com/user/x, linkedin.com/in/x) also marks posts
  *     by that account (linkedin.com/posts/x_..., a Reddit, YouTube or TikTok post whose author is x) as own.
- * Pure apart from loadOwnMarks (two reads).
+ *   - A profile page on a shared platform whose handle is the subject's name run together (github.com/KelpWrap for "KelpWrap",
+ *     linkedin.com/company/stauniverse for "StaUniverse") is a profile, not coverage, whoever confirmed it (isNamedProfile).
+ *   - Repeat scans of one name are one person or business: own marks are pooled across subjects with the same display name.
+ *     A namesake's own profile is never a mention of the other subject either, so pooling only drops pages that prove nothing.
+ * Pure apart from loadOwnMarks (reads).
  */
 type Any = Record<string, any>;
 export interface OwnMarks { domains: string[]; prefixes: string[]; handles: string[] }
@@ -79,10 +83,20 @@ export function isOwn(u: string, m: OwnMarks | null | undefined): boolean {
   const hp = `${h}${pathOf(u)}`;
   return m.prefixes.some((p) => hp === p || hp.startsWith(p.endsWith("_") ? p : `${p}/`));
 }
-/** Is this social author (handle, any case, with or without @ or u/) the subject's own account? */
-export const isOwnHandle = (handle: string | null | undefined, m: OwnMarks | null | undefined) => {
-  const k = String(handle ?? "").trim().toLowerCase().replace(/^(@|u\/|\/u\/)/, ""); return !!k && !!m && m.handles.includes(k);
+/** "Tiny Ruins" -> "tinyruins": the name as a handle would write it. */
+export const squash = (s: string | null | undefined) => String(s ?? "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Is this social author (handle, any case, with or without @ or u/) the subject's own account, or named exactly like it? */
+export const isOwnHandle = (handle: string | null | undefined, m: OwnMarks | null | undefined, name?: string | null) => {
+  const k = String(handle ?? "").trim().toLowerCase().replace(/^(@|u\/|\/u\/)/, "");
+  if (!k) return false; if (m && m.handles.includes(k)) return true;
+  const n = squash(name); return n.length >= 5 && squash(k) === n;
 };
+/** A profile page (or a post under it) on a shared platform whose handle is the subject's name run together. */
+export function isNamedProfile(u: string, name: string | null | undefined): boolean {
+  const n = squash(name); if (n.length < 5) return false;
+  const h = bareHost(u); if (!shared(h)) return false;
+  const r = profileRoot(u); return !!r?.handle && squash(r.handle) === n;
+}
 
 /** Pages that list a name only because a domain or record carries it: DNS, WHOIS and site-value lookups. Never mentions. */
 export const JUNK_HOSTS = new Set([
@@ -101,14 +115,19 @@ export function isJunk(u: string): boolean {
 export interface OwnDb { select<T = any>(table: string, query: string): Promise<T[]> }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The subject's own marks from the DB: primary site, confirmed identities, own-labelled sources on matched evidence. */
-export async function loadOwnMarks(db: OwnDb, subjectId: string, primaryUrl?: string | null): Promise<OwnMarks> {
+export async function loadOwnMarks(db: OwnDb, subjectId: string, primaryUrl?: string | null, name?: string | null): Promise<OwnMarks> {
   if (!UUID.test(subjectId)) return EMPTY_OWN;
+  // Repeat scans of the same name (same display name, any case): their own pages are pooled.
+  const same = name && name.trim().length >= 3 ? await db.select<Any>("subjects", `display_name=ilike.${encodeURIComponent(name.trim().replace(/[%*,()]/g, ""))}&select=id,primary_url&limit=25`).catch(() => [] as Any[]) : [];
+  const all = [...new Set([subjectId, ...same.map((x) => String(x.id)).filter((x) => UUID.test(x))])];
+  const inS = `in.(${all.join(",")})`;
   const [ids, ev] = await Promise.all([
-    db.select<Any>("identities", `subject_id=eq.${subjectId}&state=eq.confirmed&select=kind,url,value&limit=200`).catch(() => [] as Any[]),
-    db.select<Any>("evidence_items", `subject_id=eq.${subjectId}&entity_match=eq.matched&select=sources(url,origin_class)&limit=1000`).catch(() => [] as Any[]),
+    db.select<Any>("identities", `subject_id=${inS}&state=eq.confirmed&select=kind,url,value&limit=500`).catch(() => [] as Any[]),
+    db.select<Any>("evidence_items", `subject_id=${inS}&entity_match=eq.matched&select=sources(url,origin_class)&limit=2000`).catch(() => [] as Any[]),
   ]);
   const src: OwnSource[] = [];
   if (primaryUrl) src.push({ url: primaryUrl, kind: "site" });
+  for (const x of same) if (x.primary_url) src.push({ url: String(x.primary_url), kind: "site" });
   for (const i of ids) { const u = String(i.url ?? i.value ?? ""); if (u) src.push({ url: u, kind: i.kind === "domain" ? "domain" : "profile" }); }
   for (const e of ev) { const s = e.sources; if (s?.url && /^https?:/i.test(s.url) && (s.origin_class === "owned" || s.origin_class === "profile")) src.push({ url: s.url, kind: s.origin_class }); }
   return ownMarksFrom(src);

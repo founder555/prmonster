@@ -16,7 +16,7 @@
 import { findMention, hostOf, onDomain, relOf, type SubjectMark } from "./proof";
 import type { PageRead } from "../agents/firm/verify";
 import { BudgetDenied } from "./budget";
-import { isJunk, isOwn, isOwnHandle } from "./own-marks";
+import { isJunk, isNamedProfile, isOwn, isOwnHandle } from "./own-marks";
 import { PLATFORMS, type Platform, type SocialItem, type SocialSearch } from "./monid";
 
 type Any = Record<string, any>;
@@ -57,7 +57,7 @@ export function pickCandidates(lists: Candidate[][], s: SubjectMark, known: Set<
   const seen = new Set<string>(); const out: Candidate[] = [];
   for (const c of lists.flat()) {
     const k = c.url.replace(/#.*$/, "");
-    if (seen.has(k) || known.has(k) || onDomain(k, s.domains) || !hostOf(k) || isOwn(k, s.own) || isJunk(k)) continue;
+    if (seen.has(k) || known.has(k) || onDomain(k, s.domains) || !hostOf(k) || isOwn(k, s.own) || isNamedProfile(k, s.name) || isJunk(k)) continue;
     seen.add(k); out.push({ ...c, url: k }); if (out.length >= max) break;
   }
   return out;
@@ -110,7 +110,7 @@ export async function readCandidate(deps: MentionsDeps, c: Candidate, s: Subject
     const r = await deps.render(at).catch(() => null);
     if (r?.html) { html = r.html; at = r.final_url ?? at; const t = deps.htmlText(r.html, at); m = findMention({ url: c.url, final_url: at, text: t.text, links: t.links }, s, html) ?? m; }
   }
-  if (!m || onDomain(at, s.domains) || isOwn(at, s.own) || isJunk(at)) return null; // own profiles and lookup pages prove nothing
+  if (!m || onDomain(at, s.domains) || isOwn(at, s.own) || isNamedProfile(at, s.name) || isJunk(at)) return null; // own profiles and lookup pages prove nothing
   if (m.match === "name" && weakName(s.name)) return null; // a common one-word name alone proves nothing
   const rel = m.match === "link" ? (m.link_rel || relOf(html, s.domains)) : "";
   const iso = now.toISOString();
@@ -122,7 +122,7 @@ const URLS = /https?:\/\/[^\s<>"')\]]+/gi;
 export const socialQuery = (s: SubjectMark) => (weakName(s.name) ? s.domains[0] ?? "" : phrase(s.name));
 /** One social hit as a mention row, or null: it must show the subject in its own title, text or caption (pure). */
 export function socialRow(it: SocialItem, s: SubjectMark, now = new Date()): MentionRow | null {
-  if (isOwn(it.url, s.own) || isOwnHandle(it.author, s.own) || onDomain(it.url, s.domains)) return null; // their own channel or post
+  if (isOwn(it.url, s.own) || isNamedProfile(it.url, s.name) || isOwnHandle(it.author, s.own, s.name) || onDomain(it.url, s.domains)) return null; // their own channel or post
   const text = [it.title, it.text].filter(Boolean).join("\n");
   const links = [...text.matchAll(URLS)].map((x) => ({ href: x[0].replace(/[.,;:!?]+$/, ""), text: "" }));
   const m = findMention({ url: it.url, final_url: it.url, text, links }, s);
