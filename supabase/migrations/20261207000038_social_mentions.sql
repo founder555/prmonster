@@ -1,4 +1,4 @@
--- 38 social mentions (2026-12-07). PREPARED, NOT APPLIED: a production apply needs Sam's explicit yes.
+-- 38 social mentions (2026-12-07). APPLIED 2026-12-08 10:0x EET on Sam's yes (dry run first).
 -- The mentions sweep now also reads Reddit, YouTube and TikTok through Monid's Free Social API (src/lib/monid.ts), and every
 -- web_mentions row says where it was found in found_via. Migration 37 allowed only scan, proof, exa, gdelt, hn, alerts_rss,
 -- bing_wmt and customer, so Postgres refuses a social row (23514) and the sweep reports store "migration_pending" while
