@@ -1,4 +1,5 @@
 import { checkQuestion } from "./questions";
+import { groundExample, scanSupport } from "./example-guard";
 import { declaredScope, inferredScope } from "../../lib/place-fit";
 import { clock, dateProblems, todayLine } from "../../lib/datecheck";
 import type { Db } from "../../lib/db";
@@ -40,7 +41,7 @@ const TOOL_DOCS: Record<ToolName, string> = {
   post: `post {kind: finding|question|request|objection|handoff|note, body, to?: agent id} -> message on the shared board.`,
   read_board: `read_board {} -> latest messages from all agents.`,
   delegate: `delegate {agent: presence_scout|press_scout|showcase_scout|voice_scout|archivist, goal: specific instructions for this subject} -> assigns work for this round.`,
-  ask_customer: `ask_customer {question: one self-contained question (a number question names the number: "How many paying customers do you have today?"), why: one sentence on what the answer changes, example: a concrete example answer ("About 120 paying teams"), answer_type: text|number|url|file|yes_no|choice (file for any photo, screenshot or document; url for a link), unit?: what a number counts (customers, EUR, downloads), choices?: [2-6] for choice, check: the score check it can move (own_site|profiles|listings|third_party|work_pages|numbers|validation|recent|one_line|person|angles|timing|earned|quoted|beat_fit|places)} -> a question for the customer. Refused when vague ("Any numbers?") or missing why/example/check.`,
+  ask_customer: `ask_customer {question: one self-contained question (a number question names the number: "How many paying customers do you have today?"), why: one sentence on what the answer changes, example: a concrete example answer that shows the shape ("About 120 paying teams"); it never states their name, city, country, employer, nationality, age or a figure unless a finding says so: use blanks like [your city], [your company] instead (unsupported specifics are replaced with blanks), answer_type: text|number|url|file|yes_no|choice (file for any photo, screenshot or document; url for a link), unit?: what a number counts (customers, EUR, downloads), choices?: [2-6] for choice, check: the score check it can move (own_site|profiles|listings|third_party|work_pages|numbers|validation|recent|one_line|person|angles|timing|earned|quoted|beat_fit|places)} -> a question for the customer. Refused when vague ("Any numbers?") or missing why/example/check.`,
   verdict: `verdict {evidence_id, verdict: supported|contradicted|unrelated|affiliated, note} -> rules on a finding after you re-read it.`,
   rate_place: `rate_place {opportunity_id, keep: true|false, fit_score: 1-5, note: one line, how_to?: the most useful step in} -> rules on a proposed place.`,
   add_to_bank: `add_to_bank {places: [up to 15 of {name, url: the place's own submission or listing page, category, segments: [..], topics: [..], scope: regional|global|unknown, regions: [countries or regions it takes entries from], scope_evidence?: exact text from its own page about who may enter (required for global: e.g. "open to founders worldwide"), submission: free_listing|editorial_pitch|application|paid|community_post|unknown, how_to: the way in for ANY subject of this kind (never this subject's name, URL or work), cost?, passage?: exact text from that page proving the route is open}]} -> adds places to the shared Place Bank (deduplicated). Other subjects will see it: tag it for who the PLACE takes, not for this subject. Global only when its own rules take anyone worldwide; a place for one country or city is regional; unsure = unknown.`,
@@ -231,6 +232,13 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const clk = clock(new Date(), sc?.country, sc?.timezone);
       // Context rules (questions.ts): self-contained, names the number, why + example + check, input matches what is asked.
       const cq = checkQuestion(a); if (!cq.ok) return cq.reason;
+      // The example is shown as what the customer might say: any name, city, employer, nationality, age or figure in it that
+      // no matched finding or answer backs becomes a fill-in blank (example-guard.ts; "a developer in Athens", 2026-12-09).
+      const evRows = await db.select<any>("evidence_items", `scan_id=eq.${task.scan_id}&select=claim,supporting_passage,entity_match,verification,origin&limit=600`).catch(() => [] as any[]);
+      const answered = await db.select<{ answer: string | null }>("customer_questions", `scan_id=eq.${task.scan_id}&state=eq.answered&select=answer&limit=20`).catch(() => [] as { answer: string | null }[]);
+      const subj = task.context?.subject ?? {};
+      const ge = groundExample(cq.q.example, scanSupport(evRows, [subj.name, subj.input, subj.handle, ...(subj.aliases ?? [])], answered.map((x) => x.answer)), cq.q.answer_type);
+      if (ge.removed.length) cq.q.example = ge.text;
       const dprobs = dateProblems([cq.q.question, cq.q.why, cq.q.example, ...cq.q.options].join("\n"), clk);
       if (dprobs.length) return `not asked: the dates do not add up. ${dprobs.join("; ")}. ${todayLine(clk)} Rewrite the question with dates that agree with today (past events before today, plans after it), or name no date.`;
       const [q] = await db.insert<{ id: string }>("customer_questions", { scan_id: task.scan_id, brief_version: task.context?.brief_version ?? 1, question: cq.q.question,

@@ -9,6 +9,8 @@ import { mixOrder } from "./mix";
 import { getRuntimeEnv } from "../../inngest/client";
 import { withMission } from "../../lib/mission";
 import { placeFit } from "../../lib/place-fit";
+import { groundExample, scanSupport } from "./example-guard";
+import { oneLineProblem, settleOneLine } from "./one-line";
 
 /** Matcher: classify the subject so the Place Bank and the specialists search where it belongs. */
 export interface Profile { entity_kind: string; segments: string[]; topics: string[]; regions: string[]; one_line: string }
@@ -20,7 +22,7 @@ export const PROFILE_SCHEMA = { type: "object", additionalProperties: false,
 export async function classifySubject(llm: Llm, input: string, name: string | null, notes: string, confirmed = false): Promise<Profile> {
   // A malformed answer (seen 2026-11-25: invalid JSON from the balanced route) retries once on the json route before failing the scan.
   const ask = (alias: "balanced" | "json") => llm.json<Profile>({ alias, schemaName: "subject_profile", maxTokens: 1200, schema: PROFILE_SCHEMA,
-    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). startup_founder only for a founder of a technology or venture-style startup (software, app, platform, product company, investors or an accelerator in the evidence); the founder or owner of a small service business (events, ushering, catering, cleaning, salon, shop, consultancy, agency) is local_service or agency_consultancy, never startup_founder. topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: the countries (or regions such as EU) where the subject is based and works; 'global' only if the evidence shows no home country. one_line: what it is in under 15 words, factual: who or what the subject is, never a remark about whether their identity is confirmed.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
+    messages: [{ role: "system", content: `Classify the subject for a PR firm from the evidence only. segments: 1-3 that best describe what kind of entity this is (a mobile app company is mobile_app plus its industry). startup_founder only for a founder of a technology or venture-style startup (software, app, platform, product company, investors or an accelerator in the evidence); the founder or owner of a small service business (events, ushering, catering, cleaning, salon, shop, consultancy, agency) is local_service or agency_consultancy, never startup_founder. topics: short lowercase topic tags (e.g. 'public transport', 'ai'). regions: the countries (or regions such as EU) where the subject is based and works; 'global' only if the evidence shows no home country. one_line: what it is in under 15 words, factual: who or what the subject is (for an account: its name and what it posts about), never a remark about whether their identity is confirmed and never a remark that details are missing or unavailable. Never state a city, country or employer the evidence does not state.${confirmed ? " The customer has CONFIRMED which person or organisation they are (see the evidence): classify that one only." : ""}` },
       { role: "user", content: `Input: ${input}\nName: ${name ?? "unknown"}\nEvidence:\n${notes.slice(0, 6000)}` }] });
   let r; try { r = await ask("balanced"); } catch (e) { if (e instanceof Error && e.message.startsWith("llm_capped")) throw e; console.error("classify_retry", String(e).slice(0, 200)); r = await ask("json"); }
   const out = { ...r.data, segments: r.data.segments.length ? r.data.segments : ["professional_expert"], topics: r.data.topics.map((t) => t.toLowerCase().slice(0, 40)), regions: r.data.regions.length ? r.data.regions : ["global"] };
@@ -148,12 +150,15 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const evIds = new Set(good.map((e: any) => e.id));
   const evLines = good.slice(0, 50).map((e: any) => `${e.id} | ${e.section} | ${LABEL[e.sources?.origin_class ?? "unknown"] ?? ""}${e.origin === "customer_verbatim" ? " (customer's own answer)" : ""} | ${String(e.claim).slice(0, 220)} | ${e.published_at?.slice(0, 10) ?? ""}`).join("\n");
   const failing = Object.entries(score.dimensions).flatMap(([d, v]) => v.checks.filter((c) => !c.passed || c.points < c.max).map((c) => `${d}: ${c.label} (${c.points}/${c.max}) - ${c.detail}. Fix: ${c.fix}`)).join("\n");
+  // one_line is written before research (classifySubject); when it says nothing is known but findings exist, the editor
+  // is not fed that line and it is rebuilt from the editor's summary below (one-line.ts, scan 22615bce, 2026-12-09).
+  const oneLineBad = !!oneLineProblem(ctx.profile.one_line, good.length);
   const placeLines = places.slice(0, 25).map((p: any) => `${p.id} | ${p.category} | ${p.name} | ${String(p.fit_reason ?? "").slice(0, 160)} | fit ${p.fit_score ?? "?"}`).join("\n");
   let ed: any = null; let editorError: string | null = null;
   try {
     const ask = (alias: "smart" | "balanced" | "json") => llm.json<any>({ alias, schemaName: "brief_editor", maxTokens: 4000, timeoutMs: 150_000, schema: EDITOR_SCHEMA as unknown as Record<string, unknown>, messages: [
       { role: "system", content: withMission("You are the Brief Editor at the firm. Write the customer's diagnosis from the findings only. headline: the honest one-line verdict on their public profile (max 14 words, no hype). summary: two plain sentences on where they stand and the biggest lever. stories: 2-4 story angles an editor, host, panel or publication could actually run (an article, a listing, an award entry, a podcast episode, a data story, not only a news pitch), each grounded in evidence ids, with why_now and which place categories fit. holding_back: every real gap, weakest first, each with a concrete fix. first_move: ONE action they can do alone in under 30 minutes that raises the score most. Never invent facts, numbers, quotes, outlets or odds. Customer answers are their own claims; label them as such if used.") },
-      { role: "user", content: `SUBJECT: ${ctx.subject} (${ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\n${ctx.identity ? `${ctx.identity} Treat this as settled: do not question or mention whether it is them.\n` : ""}SCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
+      { role: "user", content: `SUBJECT: ${ctx.subject} (${oneLineBad ? "describe it from the findings below" : ctx.profile.one_line}; segments ${ctx.profile.segments.join(", ")}; topics ${ctx.profile.topics.join(", ")})\n${ctx.identity ? `${ctx.identity} Treat this as settled: do not question or mention whether it is them.\n` : ""}SCORE ${score.total}/100\nWEAK CHECKS:\n${failing}\n\nFINDINGS (id | section | origin | claim | date):\n${evLines}\n\nPLACES PROPOSED BY THE TEAM:\n${placeLines}\n\nBOARD (objections and open questions):\n${board.map((m: any) => `${m.from_agent} [${m.kind}]: ${String(m.body).slice(0, 240)}`).join("\n")}` }] });
     // Every route must return a whole verdict: smart, then balanced, then the json route; a repaired answer missing its headline counts as a failure.
     const whole = (d: any) => d && typeof d.headline === "string" && d.headline.trim() && typeof d.summary === "string" && Array.isArray(d.holding_back);
     let r: any = null; let lastErr: unknown = null;
@@ -166,6 +171,11 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
     ed.stories = (ed.stories ?? []).map((s: any) => ({ ...s, evidence_ids: (s.evidence_ids ?? []).filter((i: string) => evIds.has(i)) })).filter((s: any) => s.evidence_ids.length);
   } catch (e) { editorError = String(e).slice(0, 300); console.error("editor_failed", editorError); }
 
+  const profile = oneLineBad ? { ...ctx.profile, one_line: settleOneLine(ctx.profile.one_line, { summary: ed?.summary ?? null, findings: good.length,
+    identityClaims: good.filter((e: any) => SECTION_OF[e.section ?? ""] === "identity").map((e: any) => e.claim) }) } : ctx.profile;
+  // Open questions' examples: unsupported specifics become blanks here too, so rows asked before the guard never show them.
+  const support = scanSupport(ev, [ctx.subject], questions.filter((q: any) => q.state === "answered").map((q: any) => q.answer));
+  const exampleOf = (q: any) => (q.example && q.state === "open" ? groundExample(q.example, support, q.answer_type).text : q.example ?? null);
   const pick = (sec: string) => good.filter((e: any) => SECTION_OF[e.section ?? ""] === sec).map((e: any) => ({ evidence_id: e.id, claim: e.claim, passage: e.supporting_passage, url: e.sources?.url ?? null,
     source_title: e.sources?.title ?? null, published_at: e.published_at, verification: e.verification, entity_match: e.entity_match, origin: e.sources?.origin_class ?? "unknown",
     label: e.origin === "customer_verbatim" ? "Your answer" : LABEL[e.sources?.origin_class ?? "unknown"] ?? "Unlabelled", found_by: e.found_by, type: e.section }));
@@ -176,11 +186,11 @@ export async function composeBrief(db: Db, llm: Llm, scanId: string, ctx: { subj
   const agentPlaceUrls = new Set(places.map((p: any) => p.url));
   const bankExtra = bank.places.filter((b) => !agentPlaceUrls.has(b.official_url));
   const firm = {
-    version, editor_error: editorError, profile: ctx.profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
+    version, editor_error: editorError, profile, headline: ed?.headline ?? null, summary: ed?.summary ?? null,
     hero: heroPick.hero, hero_candidates: heroPick.candidates, hero_needs_confirmation: heroPick.needs_confirmation,
     score: { total: score.total, method: score.method, checks_run: score.checks_run, dimensions: score.dimensions,
       note: `From ${score.checks_run} checks on public evidence${good.some((e: any) => e.origin === "customer_verbatim") ? " and your answers" : ""}. It measures what is verifiable today, not your odds of coverage.` },
-    questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer, example: q.example ?? null, answer_type: q.answer_type ?? null, unit: q.unit ?? null, check_id: q.check_id ?? null })),
+    questions: questions.map((q: any) => ({ id: q.id, question: q.question, why: q.why, kind: q.kind, options: q.options, affects: q.affects, state: q.state, answer: q.answer, example: exampleOf(q), answer_type: q.answer_type ?? null, unit: q.unit ?? null, check_id: q.check_id ?? null })),
     stories: ed?.stories ?? [], holding_back: ed?.holding_back ?? [], first_move: ed?.first_move ?? null,
     places: { matched_total: shownPlaces.length + bankExtra.length + bank.locked.length, by_category: countBy([...shownPlaces.map((p: any) => p.category), ...bankExtra.map((b) => b.category ?? b.channel_type), ...bank.locked.map((b) => b.category ?? b.channel_type)]),
       team: shownPlaces, // Bank rows: `why` is written for THIS subject (place-fit); the stored how_to is another subject's agent's wording

@@ -38,7 +38,7 @@ const PARAMS: Record<ToolName, z.ZodObject<any>> = {
   propose_hero: z.object({ image_url: z.string(), source_url: z.string(), kind: z.enum(["uploaded", "work", "profile_image", "site_screenshot", "og_image"]), why_it_is_them: z.string(),
     confidence: z.number().min(0).max(1) }),
   ask_customer: z.object({ question: z.string().describe("one self-contained question; a number question names the number"), why: z.string().describe("why we ask: what it changes in their brief or score"),
-    example: z.string().describe("a concrete example answer"), answer_type: z.enum(["text", "number", "url", "file", "yes_no", "choice"]), unit: z.string().optional().describe("number questions: what is counted"),
+    example: z.string().describe("a concrete example answer showing the shape; never state their name, city, country, employer, nationality, age or a figure unless a finding says so; use blanks like [your city] or [your company] instead"), answer_type: z.enum(["text", "number", "url", "file", "yes_no", "choice"]), unit: z.string().optional().describe("number questions: what is counted"),
     choices: z.array(z.string()).optional(), check: z.enum(["own_site", "profiles", "listings", "third_party", "work_pages", "numbers", "validation", "recent", "one_line", "person", "angles", "timing", "earned", "quoted", "beat_fit", "places"]),
     affects: z.array(z.enum(["findability", "proof", "story", "authority"])).optional() }),
   verdict: z.object({ evidence_id: z.string(), verdict: z.enum(["supported", "contradicted", "unrelated", "affiliated"]), note: z.string() }),
