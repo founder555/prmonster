@@ -80,7 +80,14 @@ export interface SearchResult { status: SearchStatus; items: SocialItem[]; reaso
 /** A per-run social searcher: one guarded free search; after a hard stop (cap, 429, blocked, cost) it answers "off". */
 export interface SocialSearch { (platform: Platform, query: string): Promise<SearchResult>; calls: () => number; stopped: () => string | null }
 
-export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpose: Purpose, f: (u: string, i?: RequestInit) => Promise<Response> = fetch, clock: () => Date = () => new Date()): SocialSearch {
+/**
+ * ctx.scanId: the scan a call was made for (scan-originated reads), written to audit_log.scan_id so a scan's Monid calls can
+ * be traced (2026-12-09: those rows had scan_id NULL). The Monday mentions sweep and Rapid Reaction run across subjects and
+ * pass none, so their rows keep scan_id NULL.
+ */
+export interface SearcherCtx { scanId?: string | null }
+export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpose: Purpose, f: (u: string, i?: RequestInit) => Promise<Response> = fetch, clock: () => Date = () => new Date(), ctx: SearcherCtx = {}): SocialSearch {
+  const scanId = ctx.scanId && /^[0-9a-f-]{36}$/i.test(ctx.scanId) ? ctx.scanId : null;
   let stop: string | null = cfg ? null : "not_configured"; let n = 0; let errs = 0;
   const memo = new Map<string, SearchResult>(); // one call per platform and query per run: repeat scans of one name share it
   const run = async (platform: Platform, query: string): Promise<SearchResult> => {
@@ -111,7 +118,7 @@ export function socialSearcher(cfg: MonidConfig | null, db: SocialLedger, purpos
     // Count every answered call except an empty one (Monid does not count those). Errors are counted too, to stay safe.
     const counted = status !== "empty";
     if (counted) n++;
-    await db.insert("audit_log", { actor: "desk:social", action: counted ? "social.call" : "social.empty", entity: `monid:${purpose}`, entity_id: platform,
+    await db.insert("audit_log", { actor: "desk:social", action: counted ? "social.call" : "social.empty", entity: `monid:${purpose}`, entity_id: platform, ...(scanId ? { scan_id: scanId } : {}),
       detail: { endpoint, status, http, results: items.length, ...(reason ? { reason } : {}), ...(cost ? { cost } : {}) } }).catch(() => null);
     const res: SearchResult = { status, items, ...(reason ? { reason } : {}), counted };
     if (status === "ok" || status === "empty") memo.set(key, res);

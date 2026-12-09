@@ -440,7 +440,7 @@ export const firmScan = inngest.createFunction(
     // Social profile scans: read the account through Monid's free social search right away (same relay and caps as the
     // Monday mentions sweep). Own public posts and real mentions become evidence; nothing found is said plainly.
     const socialRead = social ? await step.run("social-profile", async () => { const d = deps("exa:free_scan", scanId);
-      const cfg = monidConfig(d.env as any); const search = cfg ? socialSearcher(cfg, d.db, "scan") : null;
+      const cfg = monidConfig(d.env as any); const search = cfg ? socialSearcher(cfg, d.db, "scan", fetch, () => new Date(), { scanId }) : null;
       const r = await readSocialAccount(search, social);
       if (r.own.length || r.mentions.length) {
         const srcRows = await d.db.insert<{ id: string; url: string }>("sources", socialSources(r), { upsertOn: "url" });

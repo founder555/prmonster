@@ -151,4 +151,15 @@ const done = (out: Obj) => new Response(JSON.stringify({ status: "COMPLETED", pr
   // the sweeper expires scans 60 minutes past deadline_at: a scan waiting 30 minutes at a stop is never expired while alive
   assert.ok(Date.parse(holdFor(30 + 15, now).deadline_at) + 60 * 60_000 > now + 30 * 60_000 + 45 * 60_000);
 }
+{
+  // 2026-12-09: scan-originated Monid calls carry their scan_id into audit_log; the sweep (no ctx) keeps it NULL.
+  const SID = "22615bce-ea53-46a1-a594-27b32ab41197";
+  const f = async () => done({ posts: [], videos: [] });
+  const scanDb = ledger(); await socialSearcher(CFG, scanDb as any, "scan", f, () => new Date(), { scanId: SID })("reddit", "domacjon");
+  assert.ok(scanDb.rows.length >= 1 && scanDb.rows.every((x) => x.scan_id === SID), "scan read logs its scan_id");
+  const sweepDb = ledger(); await socialSearcher(CFG, sweepDb as any, "mentions", f)("reddit", "domacjon");
+  assert.ok(sweepDb.rows.length >= 1 && sweepDb.rows.every((x) => !("scan_id" in x)), "Monday sweep rows keep scan_id NULL");
+  const badDb = ledger(); await socialSearcher(CFG, badDb as any, "scan", f, () => new Date(), { scanId: "not-a-uuid" })("reddit", "x domacjon");
+  assert.ok(badDb.rows.every((x) => !("scan_id" in x)), "a malformed id is never written");
+}
 console.log("social-input tests passed");
