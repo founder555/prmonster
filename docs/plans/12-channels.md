@@ -95,3 +95,6 @@ Checked by opening the source pages on 2026-11-19.
 2. **Effect on our plan:** the voice-note approval loop (L16 feature 1) is a narrow, ancillary use, so it should be allowed in every market including the UK. If we ever add an open "ask our PR AI anything" chat on WhatsApp, it is only safe in EEA/Italy/Brazil/Türkiye.
 
 **Still unverified in this file:** per-message WhatsApp rates and the 1,000-free figure; Telegram Stars rate and the May 2026 "reply from own account" feature; Slack 1 req/min limit; Discord Premium Apps split; iMessage relay prices; Chrome policy date; AgentMail tiers; Twilio/10DLC fees; all L17 directory facts (ChatGPT Plugin Directory rename/ban, custom GPT retirement date, Claude Connectors requirements and count, MCP Registry counts, Smithery shutdown, Glama/mcp.so prices, Gemini/M365 status); all L18 marketplace rules and splits.
+
+## Post-launch idea: Photon (added 2026-12-09, Sam said yes)
+Photon (photon.codes) gives one API for iMessage, WhatsApp, Telegram, SMS, Slack, Discord, email from our domain, and voice calls (SIP to Retell, ElevenLabs, LiveKit, Twilio), with polls, mini apps and audit logs. Idea: customers approve or reject a submission by replying on WhatsApp or iMessage, and get the Monday impact report there. Not before launch (Feb 2027); email via Novu covers it now. Check pricing and the free plan before building.
