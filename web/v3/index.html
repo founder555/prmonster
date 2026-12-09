@@ -1058,10 +1058,10 @@ img { display: block; max-width: 100%; }
       // Billing on: Stripe Checkout (POST /api/billing/checkout); off or unknown: the waitlist as before.
       fetch("/api/billing/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (b) {
         if (!b || !b.enabled) return waitlist();
-        return fetch("/api/billing/checkout", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan === "pro" ? "pro" : "starter", scan_id: scanId() }) })
+        return fetch("/api/billing/change-plan", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan === "pro" ? "pro" : "starter", scan_id: scanId() }) })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
           .then(function (x) { if (x.s === 200 && x.j.url) { location.href = x.j.url; return; } bt.disabled = false;
-            m.innerHTML = x.s === 401 ? "Save your brief first, so we know where to reach you." : x.s === 409 ? 'Your plan is already active. <a class="tlink" href="/account">Manage billing</a>' : "That didn't go through. Try again."; })
+            m.innerHTML = x.s === 401 ? "Save your brief first, so we know where to reach you." : x.s === 409 ? 'You are already on this plan. <a class="tlink" href="/account">Manage billing</a>' : "That didn't go through. Try again."; })
           .catch(function () { bt.disabled = false; m.textContent = "We couldn't reach PRmonster. Try again."; });
       });
       function waitlist() { fetch("/api/waitlist", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: scanId() }) })

@@ -322,13 +322,13 @@ function wirePage(B) {
 var BILL = null, PLAN_NAME = { starter: 'Starter', pro: 'Pro' };
 function checkout(plan) {
   var buy = $('#buy'), msg = $('#buym'), label = buy.textContent; buy.disabled = true;
-  fetch('/api/billing/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: plan, scan_id: SID }) })
+  fetch('/api/billing/change-plan', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: plan, scan_id: SID }) })
     .then(function (x) { return x.json().then(function (j) { return { s: x.status, j: j }; }); })
     .then(function (x) {
       if (x.s === 200 && x.j.url) { location.href = x.j.url; return; }
       buy.disabled = false; buy.textContent = label;
       if (x.s === 401) return signInToBuy(plan);
-      if (x.s === 409) { msg.innerHTML = 'Your plan is already active. <a class="lnk" href="/account">Manage billing</a>'; return; }
+      if (x.s === 409) { msg.innerHTML = 'You are already on this plan. <a class="lnk" href="/account">Manage billing</a>'; return; }
       msg.textContent = 'That did not go through. Try again.'; })
     .catch(function () { buy.disabled = false; buy.textContent = label; msg.textContent = 'We could not reach PRmonster. Try again.'; });
 }

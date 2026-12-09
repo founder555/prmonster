@@ -69,7 +69,7 @@
 })();
 
 /* Paywall sheet "Hire your PR firm" (markup is the shared paywall partial). With billing on (GET /api/billing/me says enabled)
-   the plan buttons open Stripe Checkout through POST /api/billing/checkout; signed out, the one-tap email link comes first and
+   the plan buttons open Stripe Checkout (or, on a live plan, Stripe's plan switch) through POST /api/billing/change-plan; signed out, the one-tap email link comes first and
    checkout resumes on /account after it (localStorage pm_buy_sheet, 1 h). Billing off: buttons record a waitlist intent as before. */
 (function () {
   var PM = window.PM, $ = PM.$, $$ = PM.$$, ctx = { scanId: null, me: null }, wired = false, BILL = null;
@@ -86,13 +86,13 @@
   function msg(cls, html) { var m = $("#pay-m"); m.className = "field-msg" + (cls ? " " + cls : ""); m.innerHTML = html; }
   function checkout(plan, b, label) {
     b.disabled = true; b.innerHTML = '<span class="spinner"></span>Opening checkout';
-    return fetch("/api/billing/checkout", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: ctx.scanId }) })
+    return fetch("/api/billing/change-plan", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, scan_id: ctx.scanId }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
         if (x.s === 200 && x.j.url) { location.href = x.j.url; return; }
         b.disabled = false; b.innerHTML = label;
         if (x.s === 401) { ctx.me = null; $("#pay-email").hidden = false; msg("is-err", "Sign in first, so we know where to reach you."); $("#pay-em").focus(); return; }
-        if (x.s === 409) { msg("", 'Your plan is already active. <a class="link" href="/account">Manage billing</a>'); return; }
+        if (x.s === 409) { msg("", 'You are already on this plan. <a class="link" href="/account">Manage billing</a>'); return; }
         msg("is-err", "That did not go through. Try again.");
       }).catch(function () { b.disabled = false; b.innerHTML = label; msg("is-err", "We could not reach PRmonster. Try again."); });
   }

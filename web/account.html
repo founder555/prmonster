@@ -19,6 +19,9 @@ a.bcard:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--l
 .plan-strip h2 { font: 700 24px/1.2 var(--serif); margin: 6px 0 6px; }
 .plan-strip p { margin: 0; color: rgba(255,255,255,.66); font-size: 15px; }
 .plan-strip .eyebrow { color: rgba(255,255,255,.55); margin-bottom: 4px; }
+.plan-strip .alt { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.plan-strip .tl { padding: 0; border: 0; background: none; color: #fff; font: 500 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.plan-strip .tl:disabled { opacity: .55; cursor: default; }
 .signin { margin-top: clamp(40px, 5vw, 64px); max-width: 560px; }
 .ac__fine { margin-top: 48px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; font-size: 13px; color: var(--muted); }
 .ac__fine button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-2); min-height: var(--tap); }
@@ -73,17 +76,36 @@ a.bcard:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--l
   h += '<div class="ac__fine"><button type="button" id="out">Sign out</button><span>Nothing is sent on your behalf without your approval.</span></div>';
   $("#body").innerHTML = h;
   $("#hire").addEventListener("click", function () { PM.openPay(); });
-  // Billing (Stripe): the plan from /api/billing/me and a "Manage billing" link to the Customer Portal. Off => unchanged.
+  // Billing (Stripe): the plan from /api/billing/me, a switch to the other plan (name and price from the server's PLANS via
+  // b.offer) through POST /api/billing/change-plan (Stripe's confirm page in the Customer Portal), and "Manage billing".
+  // Back from a switch: /account?changed=<plan>; we wait for the webhook to store the new plan. Billing off => unchanged.
   var paid = /(^|[?&])paid=1(&|$)/.test(location.search), tries = 0; if (paid) history.replaceState(null, "", location.pathname);
+  var changed = (/(^|[?&])changed=(starter|pro)(&|$)/.exec(location.search) || [])[2] || null; if (changed) history.replaceState(null, "", location.pathname);
+  function portal(bt) { bt.disabled = true;
+    fetch("/api/billing/portal", { method: "POST", credentials: "same-origin" }).then(function (x) { return x && x.ok ? x.json() : null; }).catch(function () { return null; })
+      .then(function (j) { if (j && j.url) { location.href = j.url; return; } bt.disabled = false; }); }
+  function switchPlan(bt, plan) { var label = bt.innerHTML; bt.disabled = true;
+    fetch("/api/billing/change-plan", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) { if (x.s === 200 && x.j.url) { location.href = x.j.url; return; } bt.disabled = false; bt.innerHTML = label;
+        $("#planmsg").textContent = x.s === 409 ? "You are already on this plan." : x.s === 422 ? "This plan cannot be switched here. Use Manage billing." : "That did not go through. Try again."; })
+      .catch(function () { bt.disabled = false; bt.innerHTML = label; $("#planmsg").textContent = "We could not reach PRmonster. Try again."; }); }
   (function billing() { fetch("/api/billing/me", { credentials: "same-origin" }).then(function (x) { return x.ok ? x.json() : null; }).then(function (b) {
     if (b && b.enabled && paid && !b.active && tries++ < 15) { $("#planstrip p:last-child").textContent = "Confirming your payment with Stripe."; return setTimeout(billing, 2000); }
+    if (b && b.enabled && changed && b.plan !== changed && tries++ < 15) { $("#planstrip p:last-child").textContent = "Confirming your plan change with Stripe."; return setTimeout(billing, 2000); }
     if (!b || !b.enabled || !b.can_manage || b.status === "none") { if (paid && b && b.enabled) $("#planstrip p:last-child").textContent = "Payment received. Your plan shows here within a minute."; return; }
     var N = { starter: "Starter", pro: "Pro" }, when = b.current_period_end ? new Date(b.current_period_end).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
     var line = b.plan ? (b.status === "past_due" ? "Your last payment did not go through. Update your card to keep your firm running." : when ? (b.cancel_at_period_end ? "Cancels " : "Renews ") + when + "." : "Active.") : "No active plan. Your briefs stay saved.";
-    $("#planstrip").innerHTML = '<div><p class="eyebrow">Your plan</p><h2>' + (b.plan ? N[b.plan] : "Free brief") + '</h2><p>' + esc(line) + (b.plan === "starter" ? ' Pro is everything in Starter, more of it, and faster, with rapid reaction and AI-citation tracking.' : '') + (b.plan ? ' <a class="link" href="/app/today">Open your app</a>' : '') + '</p></div><button class="btn" type="button" id="portal">Manage billing <span class="arr">→</span></button>';
-    $("#portal").addEventListener("click", async function () { var bt = this; bt.disabled = true;
-      var x = await fetch("/api/billing/portal", { method: "POST", credentials: "same-origin" }).catch(function () { return null; });
-      var j = x && x.ok ? await x.json() : null; if (j && j.url) { location.href = j.url; return; } bt.disabled = false; });
+    if (changed && b.plan === changed) line = "You are on " + N[b.plan] + " now. " + line;
+    var o = b.plan && b.status !== "past_due" ? b.offer : null, up = o && o.direction === "upgrade";
+    var price = o ? "$" + o.usd_month + " a month" : "";
+    var lead = up ? " " + o.name + " is everything in Starter, more of it, and faster, with rapid reaction and AI-citation tracking. " + price + ", and Stripe shows what you pay today before you confirm." : "";
+    var alt = '<span class="alt">' + (b.plan ? '<a class="tl" href="/app/today">Open your app</a>' : '') +
+      (up ? '<button class="tl" type="button" id="portal">Manage billing</button>' : o ? '<button class="tl" type="button" id="switch">Switch to ' + esc(o.name) + ' (' + esc(price) + ')</button>' : '') + '</span>';
+    var primary = up ? '<button class="btn" type="button" id="switch">Upgrade to ' + esc(o.name) + ' <span class="arr">→</span></button>' : '<button class="btn" type="button" id="portal">Manage billing <span class="arr">→</span></button>';
+    $("#planstrip").innerHTML = '<div><p class="eyebrow">Your plan</p><h2>' + (b.plan ? N[b.plan] : "Free brief") + '</h2><p>' + esc(line + lead) + '</p>' + alt + '<p id="planmsg" role="status" aria-live="polite"></p></div>' + primary;
+    $("#portal").addEventListener("click", function () { portal(this); });
+    if (o) $("#switch").addEventListener("click", function () { switchPlan(this, o.plan); });
   }).catch(function () {}); })();
   $("#out").addEventListener("click", async function () { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/"; });
 })();

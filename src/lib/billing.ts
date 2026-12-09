@@ -128,15 +128,48 @@ export class DbStore implements BillingStore {
 }
 
 // ---------- prices (idempotent setup, run by the operator endpoint or tools/stripe-setup.ts)
-export interface SetupReport { prices: Record<Plan, { id: string; created: boolean; amount_ok: boolean }>; portal: { id: string; created: boolean } }
+export interface SetupReport {
+  prices: Record<Plan, { id: string; created: boolean; amount_ok: boolean }>;
+  /** updated: the existing default configuration was changed so customers can switch plans (2026-12-09). */
+  portal: { id: string; created: boolean; updated: boolean };
+}
+/**
+ * Plan switching in the Customer Portal (2026-12-09: a paying customer could not move Starter to Pro or back).
+ * Only the price may change, between our two products; always_invoice bills an upgrade's difference at once and credits a
+ * downgrade, so nobody gets Pro for free until the next invoice. The webhook (customer.subscription.updated) then stores
+ * the plan from the new price's lookup_key, and every cap reads that row.
+ */
+export const PORTAL_PRORATION = "always_invoice" as const;
+export function subscriptionUpdateFeature(prices: Record<Plan, { price: string; product: string }>) {
+  return {
+    enabled: true,
+    default_allowed_updates: ["price"] as Stripe.BillingPortal.ConfigurationUpdateParams.Features.SubscriptionUpdate.DefaultAllowedUpdate[],
+    proration_behavior: PORTAL_PRORATION,
+    products: (Object.keys(PLANS) as Plan[]).map((p) => ({ product: prices[p].product, prices: [prices[p].price] })),
+  };
+}
+/** True when a configuration already lets customers switch between exactly these prices the way we want. */
+export function portalAllowsSwitch(cfg: Stripe.BillingPortal.Configuration, want: ReturnType<typeof subscriptionUpdateFeature>): boolean {
+  const su = cfg.features?.subscription_update;
+  if (!su?.enabled || su.proration_behavior !== want.proration_behavior) return false;
+  if (!(su.default_allowed_updates ?? []).includes("price")) return false;
+  const have = su.products; if (!have) return false; // not expanded or unset: update to be sure (the update is idempotent)
+  const norm = (xs: { product: string; prices: string[] }[]) => xs.map((x) => `${x.product}:${[...x.prices].sort().join("+")}`).sort().join(",");
+  return norm(have) === norm(want.products);
+}
 export async function ensurePrices(stripe: Stripe): Promise<SetupReport> {
   const keys = (Object.keys(PLANS) as Plan[]).map((p) => PLANS[p].lookup_key);
   const found = await stripe.prices.list({ lookup_keys: keys, active: true, limit: 10 });
   const out = {} as SetupReport["prices"];
+  const ids = {} as Record<Plan, { price: string; product: string }>;
   for (const plan of Object.keys(PLANS) as Plan[]) {
     const P = PLANS[plan];
     const have = found.data.find((x) => x.lookup_key === P.lookup_key);
-    if (have) { out[plan] = { id: have.id, created: false, amount_ok: have.unit_amount === P.unit_amount && have.currency === "usd" && have.recurring?.interval === "month" }; continue; }
+    if (have) {
+      out[plan] = { id: have.id, created: false, amount_ok: have.unit_amount === P.unit_amount && have.currency === "usd" && have.recurring?.interval === "month" };
+      ids[plan] = { price: have.id, product: typeof have.product === "string" ? have.product : have.product.id };
+      continue;
+    }
     let product: Stripe.Product;
     try { product = await stripe.products.retrieve(P.product_id); }
     catch (e) { if ((e as { statusCode?: number }).statusCode !== 404) throw e;
@@ -144,11 +177,15 @@ export async function ensurePrices(stripe: Stripe): Promise<SetupReport> {
     const price = await stripe.prices.create({ product: product.id, currency: "usd", unit_amount: P.unit_amount, recurring: { interval: "month" }, lookup_key: P.lookup_key,
       nickname: `${P.name} monthly`, metadata: { app: "prmonster", plan } }, { idempotencyKey: `pm-price-${P.lookup_key}-${P.unit_amount}` });
     out[plan] = { id: price.id, created: true, amount_ok: true };
+    ids[plan] = { price: price.id, product: product.id };
   }
-  // The Customer Portal needs a configuration; create a default one if the account has none.
-  const cfgs = await stripe.billingPortal.configurations.list({ is_default: true, limit: 1 });
-  let portal = { id: cfgs.data[0]?.id ?? "", created: false };
-  if (!portal.id) {
+  // The Customer Portal needs a configuration; create a default one if the account has none, and make sure the default
+  // lets a customer switch between Starter and Pro (an older default made before 2026-12-09 had no subscription_update).
+  const switching = subscriptionUpdateFeature(ids);
+  const cfgs = await stripe.billingPortal.configurations.list({ is_default: true, limit: 1, expand: ["data.features.subscription_update.products"] });
+  const cur = cfgs.data[0];
+  let portal = { id: cur?.id ?? "", created: false, updated: false };
+  if (!cur) {
     const c = await stripe.billingPortal.configurations.create({
       business_profile: { headline: "PRmonster billing" },
       features: {
@@ -156,9 +193,13 @@ export async function ensurePrices(stripe: Stripe): Promise<SetupReport> {
         invoice_history: { enabled: true },
         payment_method_update: { enabled: true },
         subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "unused", "other"] } },
+        subscription_update: switching,
       },
-    }, { idempotencyKey: "pm-portal-config-v1" });
-    portal = { id: c.id, created: true };
+    }, { idempotencyKey: `pm-portal-config-v2-${ids.starter.price}-${ids.pro.price}` });
+    portal = { id: c.id, created: true, updated: false };
+  } else if (!portalAllowsSwitch(cur, switching)) {
+    await stripe.billingPortal.configurations.update(cur.id, { features: { subscription_update: switching } });
+    portal = { id: cur.id, created: false, updated: true };
   }
   return { prices: out, portal };
 }
@@ -215,6 +256,53 @@ export async function createPortal(stripe: Stripe, store: BillingStore, userId: 
   const row = await store.byUser(userId); if (!row?.stripe_customer_id) return null;
   const s = await stripe.billingPortal.sessions.create({ customer: row.stripe_customer_id, return_url: returnUrl });
   return s.url;
+}
+
+/**
+ * Switch plan (2026-12-09). No live subscription: the usual Checkout. A live one on the other plan: a Customer Portal
+ * session that opens straight on Stripe's "confirm this update" page for the one item, moving it to the target price;
+ * Stripe shows the prorated amount, the customer confirms there, and after_completion brings them back to returnPath.
+ * The plan in our row changes only when the webhook (customer.subscription.updated) reads the new price.
+ */
+export type ChangePlanResult =
+  | { ok: true; url: string; via: "checkout" | "portal" }
+  | { ok: false; error: "price_missing" | "same_plan" | "not_switchable" | "already_subscribed" };
+export async function changePlan(stripe: Stripe, store: BillingStore, a: CheckoutArgs & { doneUrl?: string }): Promise<ChangePlanResult> {
+  const row = await store.byUser(a.user.id);
+  if (!(row?.stripe_subscription_id && LIVE.has(row.status))) {
+    const r = await createCheckout(stripe, store, a);
+    return r.ok ? { ok: true, url: r.url, via: "checkout" } : r;
+  }
+  // Read the subscription fresh: the row may lag a webhook.
+  const sub = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
+  if (!LIVE.has(sub.status)) {
+    // The row lagged (its webhook not handled yet): store Stripe's state, then a fresh Checkout.
+    await syncSubscription(stripe, store, sub.id, { userId: a.user.id, snapshot: sub });
+    const r = await createCheckout(stripe, store, a); return r.ok ? { ok: true, url: r.url, via: "checkout" } : r;
+  }
+  const items = sub.items?.data ?? [];
+  if (items.length !== 1) return { ok: false, error: "not_switchable" }; // the portal flow updates exactly one item
+  const item = items[0];
+  const current = planForLookupKey(item.price?.lookup_key) ?? (isPlan(sub.metadata?.plan) ? sub.metadata.plan : null);
+  if (current === a.plan) return { ok: false, error: "same_plan" };
+  const price = await priceFor(stripe, a.plan); if (!price) return { ok: false, error: "price_missing" };
+  const customer = idOf(sub.customer) ?? row.stripe_customer_id; if (!customer) return { ok: false, error: "not_switchable" };
+  const back = a.origin + a.returnPath;
+  const s = await stripe.billingPortal.sessions.create({
+    customer, return_url: back,
+    flow_data: {
+      type: "subscription_update_confirm",
+      subscription_update_confirm: { subscription: sub.id, items: [{ id: item.id, price, quantity: 1 }] },
+      after_completion: { type: "redirect", redirect: { return_url: a.doneUrl ?? back } },
+    },
+  });
+  return { ok: true, url: s.url, via: "portal" };
+}
+/** What the plan area offers next: the other plan, with its name and price from PLANS (never typed into copy). */
+export function planOffer(plan: Plan | null) {
+  if (!plan) return null;
+  const to: Plan = plan === "starter" ? "pro" : "starter";
+  return { plan: to, name: PLANS[to].name.replace(/^PRmonster\s+/, ""), usd_month: PLANS[to].unit_amount / 100, direction: to === "pro" ? "upgrade" as const : "downgrade" as const };
 }
 
 // ---------- webhook

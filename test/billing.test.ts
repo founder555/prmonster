@@ -11,12 +11,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import Stripe from "stripe";
 import { billing } from "../src/routes/billing.ts";
-import { _clearPriceCache, createCheckout, createPortal, ensurePrices, handleEvent, publicState, rowFromSubscription, stripeClient, verifyEvent, type BillingStore, type SubRow } from "../src/lib/billing.ts";
+import { _clearPriceCache, changePlan, createCheckout, createPortal, ensurePrices, handleEvent, planOffer, PLANS, publicState, rowFromSubscription, stripeClient, verifyEvent, type BillingStore, type SubRow } from "../src/lib/billing.ts";
+import { capsOf, PLAN_CAPS } from "../src/lib/plan-caps.ts";
 
 const idOfCust = (s: any) => (typeof s.customer === "string" ? s.customer : s.customer?.id);
 // ---------- mock Stripe API (form-encoded requests, JSON responses)
 type Obj = Record<string, any>;
-const S = { products: new Map<string, Obj>(), prices: [] as Obj[], customers: [] as Obj[], sessions: [] as Obj[], portals: [] as Obj[], portalCfgs: [] as Obj[], subs: new Map<string, Obj>(), calls: [] as string[], failSubRetrieve: false };
+const S = { products: new Map<string, Obj>(), prices: [] as Obj[], customers: [] as Obj[], sessions: [] as Obj[], portals: [] as Obj[], portalCfgs: [] as Obj[], subs: new Map<string, Obj>(), cfgUpdates: [] as Obj[], calls: [] as string[], failSubRetrieve: false };
 let seq = 0; const nid = (p: string) => `${p}_${++seq}`;
 function parseForm(b: string): Obj {
   const out: Obj = {};
@@ -39,6 +40,8 @@ const server = http.createServer((req, res) => { let b = ""; req.on("data", (c) 
   if (req.method === "GET" && m) { const x = S.products.get(m[1]); return x ? ok(x) : err(res, 404, "No such product"); }
   if (req.method === "POST" && p === "/v1/products") { const x = { id: body.id ?? nid("prod"), object: "product", name: body.name }; S.products.set(x.id, x); return ok(x); }
   if (req.method === "GET" && p === "/v1/billing_portal/configurations") return ok(list(S.portalCfgs));
+  m = /^\/v1\/billing_portal\/configurations\/(.+)$/.exec(p);
+  if (req.method === "POST" && m) { const x = S.portalCfgs.find((c) => c.id === m![1]); if (!x) return err(res, 404, "No such configuration"); S.cfgUpdates.push(body); x.features = { ...x.features, ...body.features }; return ok(x); }
   if (req.method === "POST" && p === "/v1/billing_portal/configurations") { const x = { id: nid("bpc"), object: "billing_portal.configuration", is_default: true, features: body.features }; S.portalCfgs.push(x); return ok(x); }
   if (req.method === "GET" && p === "/v1/customers") return ok(list(S.customers.filter((c) => c.email === q.email)));
   if (req.method === "POST" && p === "/v1/customers") { const x = { id: nid("cus"), object: "customer", email: body.email, metadata: body.metadata ?? {} }; S.customers.push(x); return ok(x); }
@@ -69,8 +72,31 @@ let rep = await ensurePrices(stripe);
 assert.equal(rep.prices.starter.created, true); assert.equal(rep.prices.pro.created, true); assert.equal(rep.portal.created, true);
 assert.deepEqual(S.prices.map((x) => [x.lookup_key, x.unit_amount, x.currency, x.recurring.interval]).sort(), [["prmonster_pro_monthly", 10000, "usd", "month"], ["prmonster_starter_monthly", 2500, "usd", "month"]]);
 assert.equal(S.portalCfgs[0].features.subscription_cancel.enabled, "true");
+// plan switching is on in a new default configuration: price only, both products with their lookup_key price, always_invoice
+{
+  const su = S.portalCfgs[0].features.subscription_update;
+  assert.equal(su.enabled, "true"); assert.deepEqual(su.default_allowed_updates, ["price"]); assert.equal(su.proration_behavior, "always_invoice");
+  const want = S.prices.map((x) => `${x.product}:${x.id}`).sort();
+  assert.deepEqual(su.products.map((x: Obj) => `${x.product}:${x.prices.join("+")}`).sort(), want);
+}
 rep = await ensurePrices(stripe);
-assert.equal(rep.prices.starter.created || rep.prices.pro.created || rep.portal.created, false);
+assert.equal(rep.prices.starter.created || rep.prices.pro.created || rep.portal.created || rep.portal.updated, false);
+assert.equal(S.cfgUpdates.length, 0, "a configuration that already switches plans is left alone");
+// an older default configuration (made before 2026-12-09, no subscription_update) is updated once, then left alone
+{
+  const saved = S.portalCfgs.splice(0);
+  S.portalCfgs.push({ id: "bpc_old", object: "billing_portal.configuration", is_default: true, features: { subscription_cancel: { enabled: true }, subscription_update: { enabled: false, default_allowed_updates: [], proration_behavior: "none", products: [] } } });
+  const r1 = await ensurePrices(stripe);
+  assert.deepEqual(r1.portal, { id: "bpc_old", created: false, updated: true });
+  assert.equal(S.cfgUpdates.length, 1);
+  const su = S.cfgUpdates[0].features.subscription_update;
+  assert.deepEqual([su.enabled, su.default_allowed_updates, su.proration_behavior], ["true", ["price"], "always_invoice"]);
+  assert.equal(su.products.length, 2);
+  assert.equal(S.cfgUpdates[0].features.subscription_cancel, undefined, "only subscription_update is sent");
+  const r2 = await ensurePrices(stripe);
+  assert.deepEqual(r2.portal, { id: "bpc_old", created: false, updated: false }); assert.equal(S.cfgUpdates.length, 1);
+  S.portalCfgs.splice(0, S.portalCfgs.length, ...saved);
+}
 assert.equal(rep.prices.starter.amount_ok && rep.prices.pro.amount_ok, true);
 assert.equal(S.prices.length, 2); assert.equal(S.products.size, 2); assert.equal(S.portalCfgs.length, 1);
 const starterPrice = S.prices.find((x) => x.lookup_key === "prmonster_starter_monthly")!.id;
@@ -194,13 +220,67 @@ assert.equal(rowFromSubscription({ id: "s", customer: "c", status: "active", can
   const ps = publicState(cr); assert.deepEqual([ps.active, ps.cancel_at_period_end], [true, true]);
 }
 
+// ---------- switch plan (2026-12-09): Starter <-> Pro through the portal's confirm flow; no live plan -> Checkout
+{
+  const u3 = { id: "cccccccc-3333-3333-3333-333333333333", email: "switch@example.com" };
+  const st3 = new MemStore();
+  _clearPriceCache();
+  // no subscription yet: plain Checkout
+  let c3 = await changePlan(stripe, st3, { user: u3, plan: "pro", origin: "https://x.test", returnPath: "/account", doneUrl: "https://x.test/account?changed=pro" });
+  assert.equal(c3.ok && c3.via, "checkout"); assert.equal(S.sessions.at(-1)!.line_items[0].price, proPrice);
+  const cus3 = st3.rows.get(u3.id)!.stripe_customer_id!;
+  const sw = (price: Obj, items?: Obj[]) => ({ id: "sub_sw", object: "subscription", customer: cus3, status: "active", cancel_at_period_end: false, metadata: { user_id: u3.id },
+    items: { object: "list", data: items ?? [{ id: "si_sw", object: "subscription_item", current_period_end: end, price: { id: price.id, object: "price", lookup_key: price.lookup_key } }] } });
+  // a live Starter subscription (the row says starter)
+  S.subs.set("sub_sw", sw(starterP));
+  await handleEvent(stripe, st3, evt("evt_sw_1", "customer.subscription.created", sw(starterP)) as any);
+  assert.equal(st3.rows.get(u3.id)!.plan, "starter");
+  assert.deepEqual(planOffer("starter"), { plan: "pro", name: "Pro", usd_month: PLANS.pro.unit_amount / 100, direction: "upgrade" });
+  assert.deepEqual(planOffer("pro"), { plan: "starter", name: "Starter", usd_month: PLANS.starter.unit_amount / 100, direction: "downgrade" });
+  assert.equal(planOffer(null), null);
+  // the old route still refuses a second Checkout
+  assert.deepEqual(await createCheckout(stripe, st3, { user: u3, plan: "pro", origin: "https://x.test", returnPath: "/account" }), { ok: false, error: "already_subscribed" });
+  // upgrade: a portal session on the confirm page for that one item, moving it to the Pro price
+  c3 = await changePlan(stripe, st3, { user: u3, plan: "pro", origin: "https://x.test", returnPath: "/account", doneUrl: "https://x.test/account?changed=pro" });
+  assert.equal(c3.ok && c3.via, "portal"); assert.equal((c3 as any).url, "https://billing.stripe.com/p/session/x");
+  let ps = S.portals.at(-1)!;
+  assert.equal(ps.customer, cus3); assert.equal(ps.return_url, "https://x.test/account");
+  assert.equal(ps.flow_data.type, "subscription_update_confirm");
+  assert.equal(ps.flow_data.subscription_update_confirm.subscription, "sub_sw");
+  assert.deepEqual(ps.flow_data.subscription_update_confirm.items, [{ id: "si_sw", price: proPrice, quantity: "1" }]);
+  assert.deepEqual(ps.flow_data.after_completion, { type: "redirect", redirect: { return_url: "https://x.test/account?changed=pro" } });
+  // same plan: refused
+  assert.deepEqual(await changePlan(stripe, st3, { user: u3, plan: "starter", origin: "https://x.test", returnPath: "/account" }), { ok: false, error: "same_plan" });
+  // the customer confirms in Stripe; the webhook reads the subscription fresh and stores Pro from the new price's lookup_key
+  S.subs.set("sub_sw", sw(proP));
+  await handleEvent(stripe, st3, evt("evt_sw_2", "customer.subscription.updated", sw(starterP)) as any); // stale body: state is read from Stripe
+  let r3 = st3.rows.get(u3.id)!;
+  assert.deepEqual([r3.plan, r3.status, r3.stripe_subscription_id], ["pro", "active", "sub_sw"]);
+  assert.equal(publicState(r3).plan, "pro"); assert.equal(capsOf(r3.plan), PLAN_CAPS.pro, "Pro caps apply at once");
+  // downgrade: Pro -> Starter the same way, and the caps follow
+  c3 = await changePlan(stripe, st3, { user: u3, plan: "starter", origin: "https://x.test", returnPath: "/account", doneUrl: "https://x.test/account?changed=starter" });
+  assert.equal(c3.ok && c3.via, "portal"); ps = S.portals.at(-1)!;
+  assert.deepEqual(ps.flow_data.subscription_update_confirm.items, [{ id: "si_sw", price: starterPrice, quantity: "1" }]);
+  S.subs.set("sub_sw", sw(starterP));
+  await handleEvent(stripe, st3, evt("evt_sw_3", "customer.subscription.updated", sw(proP)) as any);
+  r3 = st3.rows.get(u3.id)!;
+  assert.equal(r3.plan, "starter"); assert.equal(capsOf(r3.plan), PLAN_CAPS.starter);
+  // a subscription with two items cannot go through the one-item flow
+  S.subs.set("sub_sw", sw(starterP, [{ id: "si_a", price: { id: starterPrice, lookup_key: starterP.lookup_key } }, { id: "si_b", price: { id: proPrice, lookup_key: proP.lookup_key } }]));
+  assert.deepEqual(await changePlan(stripe, st3, { user: u3, plan: "pro", origin: "https://x.test", returnPath: "/account" }), { ok: false, error: "not_switchable" });
+  // the row says live but Stripe says canceled: back to Checkout
+  S.subs.set("sub_sw", { ...sw(starterP), status: "canceled" });
+  c3 = await changePlan(stripe, st3, { user: u3, plan: "pro", origin: "https://x.test", returnPath: "/account" });
+  assert.equal(c3.ok && c3.via, "checkout");
+}
+
 // ---------- routes are off unless the flag AND the key are set
 const req = (path: string, env: Obj, init: RequestInit = {}) => billing.request(path, init, env);
 const base = { SUPABASE_URL: "http://127.0.0.1:1", SUPABASE_SERVICE_ROLE_KEY: "x" };
 assert.deepEqual(await (await req("/me", base)).json(), { enabled: false });
 assert.deepEqual(await (await req("/me", { ...base, BILLING_ENABLED: "true" })).json(), { enabled: false });
 assert.deepEqual(await (await req("/me", { ...base, STRIPE_SECRET_KEY: "sk_test_x", BILLING_ENABLED: "false" })).json(), { enabled: false });
-for (const p of ["/checkout", "/portal", "/webhook"]) {
+for (const p of ["/checkout", "/change-plan", "/portal", "/webhook"]) {
   const x = await req(p, { ...base, STRIPE_SECRET_KEY: "sk_test_x" }, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
   assert.equal(x.status, 404); assert.deepEqual(await x.json(), { error: "billing_off" });
 }
@@ -209,6 +289,7 @@ const on = { ...base, STRIPE_SECRET_KEY: "sk_test_x", BILLING_ENABLED: "true", S
 assert.equal((await req("/webhook", on, { method: "POST", body: s1.payload })).status, 400);
 assert.equal((await req("/webhook", on, { method: "POST", body: s1.payload, headers: { "stripe-signature": "t=1,v1=bad" } })).status, 400);
 assert.equal((await req("/checkout", on, { method: "POST", body: JSON.stringify({ plan: "gold" }), headers: { "content-type": "application/json" } })).status, 400);
+assert.equal((await req("/change-plan", on, { method: "POST", body: JSON.stringify({ plan: "gold" }), headers: { "content-type": "application/json" } })).status, 400);
 assert.equal((await req("/ops/setup", on, { method: "POST" })).status, 404);
 
 server.closeAllConnections(); server.close();
