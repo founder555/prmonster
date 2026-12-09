@@ -31,6 +31,11 @@ import { answerFileFacts, loadProposal, proposeFallback, saveProposal, fileTexts
 import { storeImage } from "../agents/firm/profiles";
 import { imageSize } from "image-size";
 import { sendReadyEmail } from "../lib/notify";
+import { NET_NAME, isPlatformHost, isPlatformName, platformNoise, socialHandleInput, socialProfileInput, type SocialInput } from "../lib/social-input";
+import { sweepPlatformNoise } from "../lib/platform-sweep";
+import { holdFor } from "../lib/scan-hold";
+import { monidConfig, socialSearcher } from "../lib/monid";
+import { readSocialAccount, socialEvidence, socialSources } from "../lib/scan-social";
 
 /**
  * The agent firm on Inngest. agentRun runs ONE agent task on AgentKit (durable inference and tool steps). firmScan is the
@@ -70,8 +75,9 @@ async function usageEvent(db: Db, scanId: string, message: string, extra: Record
 }
 
 /** What the customer confirmed at the "Which one is you?" stop. Stored as a scan event (stage identity_confirmed). */
-export interface ConfirmedIdentity { names: string[]; whats: string[]; urls: string[]; aliases: string[]; picks: number[]; via?: "file" }
+export interface ConfirmedIdentity { names: string[]; whats: string[]; urls: string[]; aliases: string[]; picks: number[]; via?: "file" | "social_link" }
 export function confirmedLine(c: ConfirmedIdentity) {
+  if (c.via === "social_link") return `IDENTITY FROM THE PROFILE LINK THE CUSTOMER SCANNED: the subject is the account ${c.names[0]}${c.whats[0] ? ` (${c.whats[0]})` : ""} at ${c.urls[0]}, a person or account ON the platform, never the platform or its company. Never describe the platform itself, its features or its help pages.${c.aliases.length ? ` Also written: ${c.aliases.join(", ")}.` : ""}`;
   if (c.via === "file") return `IDENTITY FROM THE CUSTOMER'S OWN FILE: they asked us to promote ${c.names.map((n, i) => `${n}${c.whats[i] ? ` (${c.whats[i]})` : ""}`).join("; ")}.${c.aliases.length ? ` Also written: ${c.aliases.join(", ")}.` : ""} Links their file gives as its own pages: ${c.urls.slice(0, 8).join(", ") || "none"}.`;
   return `IDENTITY CONFIRMED BY THE CUSTOMER: they picked ${c.names.length ? c.names.map((n, i) => `${n}${c.whats[i] ? ` (${c.whats[i]})` : ""}`).join("; ") : "their own page"} as themselves.${c.aliases.length ? ` Their name is also written: ${c.aliases.join(", ")}.` : ""} Their pages: ${c.urls.slice(0, 8).join(", ")}.`;
 }
@@ -179,7 +185,8 @@ async function teamPhase(step: any, scanId: string, subject: any, profile: Profi
     });
     if (!tasks.length) break;
     await step.run(`${opts.label}event-r${round}`, async () => { const { db } = deps("exa:free_scan", scanId);
-      await scanEvent(db, scanId, "progress", "agents", `Round ${round}: ${tasks.length} specialists working`, { round, tasks: tasks.length }); });
+      await scanEvent(db, scanId, "progress", "agents", `Round ${round}: ${tasks.length} specialists working`, { round, tasks: tasks.length });
+      if (!opts.label) await db.update("scans", `id=eq.${scanId}&state=eq.running`, holdFor(45)).catch(() => null); }); // the scan is alive: keep its deadline ahead
     await Promise.all(tasks.map((t) => invoke(step, `${opts.label}run-${t}`, t)));
   }
 }
@@ -263,7 +270,7 @@ async function picturePhase(step: any, scanId: string, subject: any, profile: Pr
 
 /** The free scan, run by the agent firm. Only scans created with engine='firm' run here. */
 export const firmScan = inngest.createFunction(
-  { id: "firm-scan", name: "Agent firm scan", retries: 2, idempotency: "event.data.scan_id", concurrency: [{ limit: 4 }], timeouts: { finish: "45m" },
+  { id: "firm-scan", name: "Agent firm scan", retries: 2, idempotency: "event.data.scan_id", concurrency: [{ limit: 4 }], timeouts: { finish: "2h" }, // stops can wait 30 + 30 + 20 min
     cancelOn: [{ event: EVENTS.scanCancelled, if: "async.data.scan_id == event.data.scan_id" }], triggers: [{ event: EVENTS.scanRequested }],
     onFailure: async ({ event, error }) => { const db = new Db(getRuntimeEnv()); const id = (event.data as any)?.event?.data?.scan_id; if (!id) return;
       const [s] = await db.select<{ state: string; engine: string }>("scans", `id=eq.${id}&select=state,engine`);
@@ -277,15 +284,28 @@ export const firmScan = inngest.createFunction(
       const closed = await llmClosed(db);
       if (closed) { await setState(db, scanId, "failed", closed === "daily_cap" ? "Our research team is at today's capacity. Please try again tomorrow." : "Research is paused right now. Please try again later.", { pause_reason: `llm_${closed}` }); return null; }
       let subjectId = scan.subject_id;
+      // A social profile link (or a bare @handle) is the account behind it, never the platform (social-input.ts).
+      const social: SocialInput | null = scan.input_kind === "url" ? socialProfileInput(scan.input_normalized) : scan.input_kind === "name" ? socialHandleInput(scan.input_raw) : null;
       if (!subjectId) { const host = scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : null;
-        const [subj] = await db.insert<{ id: string }>("subjects", { primary_url: scan.input_kind === "url" ? scan.input_normalized : null, display_name: host ?? scan.input_raw });
+        const [subj] = await db.insert<{ id: string }>("subjects", { primary_url: social?.canonical ?? (scan.input_kind === "url" ? scan.input_normalized : null), display_name: social ? social.handle : host ?? scan.input_raw });
         subjectId = subj.id; await db.update("scans", `id=eq.${scanId}`, { subject_id: subjectId }); }
-      await setState(db, scanId, "running", "Your team started", { lease_owner: "inngest:firm-scan", lease_until: new Date(Date.now() + 45 * 60_000).toISOString() });
+      await setState(db, scanId, "running", "Your team started", { lease_owner: "inngest:firm-scan", ...holdFor(45) });
       const s: Subject = { scanId, subjectId, inputKind: scan.input_kind, input: scan.input_normalized, host: scan.input_kind === "url" ? new URL(scan.input_normalized).hostname.replace(/^www\./, "") : undefined,
         name: scan.input_kind === "url" ? undefined : scan.input_raw, aliases: [], themes: [] };
       const files = await db.select<{ id: string; name: string }>("scan_files", `scan_id=eq.${scanId}&select=id,name&order=created_at.asc&limit=5`).catch(() => []);
       if (scan.input_kind === "file") { s.inputKind = "name"; s.name = undefined; }
-      return { s, traceId: scan.trace_id as string, files, fileOnly: scan.input_kind === "file", typed: scan.input_kind === "file" ? null : (scan.input_raw as string) };
+      if (social) {
+        // The handle is the subject and the profile they gave us is their own page: no search on the platform's domain, no
+        // "Which one is you?" among the platform's company pages. A bare @handle stays a name search for that handle.
+        s.name = social.handle; s.host = undefined;
+        if (social.canonical) { s.inputKind = "name"; s.input = social.canonical; s.anchor = social.canonical; s.anchors = [social.canonical]; }
+        else s.input = `@${social.handle}`;
+        await scanEvent(db, scanId, "progress", "identity", `Reading ${social.label}`, { social: { platform: social.platform, handle: social.handle, url: social.canonical } });
+      } else if (scan.input_kind === "url" && isPlatformHost(s.host ?? "")) {
+        // A platform page that is not a profile (a post, a reel): read it as the page they gave us, never search the platform's name.
+        s.inputKind = "name"; s.anchor = scan.input_normalized; s.anchors = [scan.input_normalized]; s.host = undefined;
+      }
+      return { s, social, urlInput: scan.input_kind === "url", traceId: scan.trace_id as string, files, fileOnly: scan.input_kind === "file", typed: scan.input_kind === "file" ? null : (scan.input_raw as string) };
     });
     if (!intake) return { skipped: true };
     let s: Subject = intake.s;
@@ -355,7 +375,7 @@ export const firmScan = inngest.createFunction(
           await step.run("await-promote", async () => { const { db } = deps("exa:free_scan", scanId);
             await scanEvent(db, scanId, "finding", "identity_candidates", "What should we promote?", { stop: "promote", multi: true, other: true, file_type: doc?.file_type ?? null,
               candidates: (doc?.options ?? []).map((o) => ({ name: o.name, what: o.line, evidence: o.evidence, kind: o.kind, url: o.urls[0] ?? null, source: "your file" })) });
-            await setState(db, scanId, "awaiting_information", "What should we promote? Pick one or more, or tell us."); });
+            await setState(db, scanId, "awaiting_information", "What should we promote? Pick one or more, or tell us.", holdFor(30 + 15)); });
           const reply = await step.waitForEvent("promote-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
           const rd: any = reply?.data ?? {};
           chosen = (Array.isArray(rd.picks) ? rd.picks : []).map((i: number) => doc?.options[i]).filter(Boolean) as SubjectOption[];
@@ -364,7 +384,7 @@ export const firmScan = inngest.createFunction(
             if (!doc) { await step.run("promote-timeout", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "failed", "We need a name or a link to go with your file.", { pause_reason: "promote_unanswered" }); }); return { scanId, failed: "promote_unanswered" }; }
             chosen = [doc.options[0]]; why = "No answer in 30 minutes, so we went with the first option."; }
           else why = "You picked it.";
-          await step.run("promote-picked", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "running", "Thanks. Researching what you picked."); });
+          await step.run("promote-picked", async () => { const { db } = deps("exa:free_scan", scanId); await setState(db, scanId, "running", "Thanks. Researching what you picked.", holdFor(45)); });
         }
         if (doc || other) {
           const otherUrl = other && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(other.trim()) ? (/^https?:/.test(other.trim()) ? other.trim() : `https://${other.trim()}`) : null;
@@ -396,8 +416,17 @@ export const firmScan = inngest.createFunction(
       await post(d.db, scanId, null, "identity_verifier", "finding", out.summary + (out.gaps.length ? ` Gaps: ${out.gaps.join(" ")}` : ""));
       return { summary: out.summary, gaps: out.gaps, patch: out.subjectPatch ?? null, candidates: out.candidates ?? [], evidence: out.evidence.slice(0, 12).map((e) => `${e.claim} | "${e.passage ?? ""}" | ${e.url ?? ""}`) };
     });
-    s = { ...s, name: s.name ?? ident.patch?.displayName ?? undefined, themes: ident.patch?.themes ?? [] };
+    const social = (intake as any).social as SocialInput | null;
+    const patchName = ident.patch?.displayName && !isPlatformName(ident.patch.displayName) ? ident.patch.displayName : undefined;
+    s = { ...s, name: s.name ?? patchName, themes: ident.patch?.themes ?? [],
+      ...(social && patchName && patchName.toLowerCase() !== social.handle ? { aliases: [...new Set([...(s.aliases ?? []), patchName])] } : {}) };
     let ambiguous = ident.gaps.some((g: string) => g.startsWith("Identity ambiguous") || g.startsWith("Several different"));
+    // The platform and its company are never an option at "Which one is you?" (c7fd1dd7 offered Meta and Instagram itself).
+    { const subjN = { name: s.name ?? null, aliases: s.aliases ?? [], handle: social?.handle ?? null, host: s.host ?? null };
+      const keep = (ident.candidates as any[]).filter((c) => !platformNoise({ url: c.url, name: c.name, claim: c.what }, subjN));
+      if (keep.length < (ident.candidates as any[]).length) (ident as any).candidates = keep;
+      if (ambiguous && !keep.length) { ambiguous = false; ident.gaps.push("The search results were about the platform, not the subject, so none was offered."); } }
+    if (social?.canonical) ambiguous = false; // they gave us their own profile link: nothing to pick
     // File scans: only results that name the subject from the file can be them. Pages about other things (another company
     // with a similar word in its name) are never offered; when none is left there is nothing public to pick yet.
     if (ambiguous && s.fileContext && s.name && !(reverseCands && reverseCands.length)) {
@@ -408,8 +437,30 @@ export const firmScan = inngest.createFunction(
       (ident as any).candidates = keep;
     }
     const identityStopped = ambiguous;
+    // Social profile scans: read the account through Monid's free social search right away (same relay and caps as the
+    // Monday mentions sweep). Own public posts and real mentions become evidence; nothing found is said plainly.
+    const socialRead = social ? await step.run("social-profile", async () => { const d = deps("exa:free_scan", scanId);
+      const cfg = monidConfig(d.env as any); const search = cfg ? socialSearcher(cfg, d.db, "scan") : null;
+      const r = await readSocialAccount(search, social);
+      if (r.own.length || r.mentions.length) {
+        const srcRows = await d.db.insert<{ id: string; url: string }>("sources", socialSources(r), { upsertOn: "url" });
+        const idOf = (u: string) => srcRows.find((x) => x.url === u)?.id ?? srcRows[0].id;
+        const rows = socialEvidence(r, social, { scanId, subjectId: s.subjectId }, idOf);
+        if (rows.length) await d.db.insert("evidence_items", rows);
+      }
+      await post(d.db, scanId, null, "profiles_desk", "finding", r.line);
+      await scanEvent(d.db, scanId, r.status === "found" ? "progress" : "warning", "social_profile", r.line,
+        { status: r.status, platform: social.platform, handle: social.handle, own: r.own.length, mentions: r.mentions.length, calls: r.calls, by: r.by, ...(r.reason ? { reason: r.reason } : {}) });
+      if (social.canonical) {
+        const conf: ConfirmedIdentity = { names: [social.handle], whats: [social.platform ? `${NET_NAME[social.platform]} account` : "social account"], urls: [social.canonical], aliases: s.aliases ?? [], picks: [], via: "social_link" };
+        await scanEvent(d.db, scanId, "progress", "identity_confirmed", `Researching ${social.label}`, conf as any);
+        await post(d.db, scanId, null, "identity_verifier", "finding", `${confirmedLine(conf)} Never ask the customer to confirm who they are again.`);
+      }
+      return { status: r.status, line: r.line, own: r.own.length, mentions: r.mentions.length };
+    }) : null;
     // What classification, the team and the brief read about who this is. After a pick it is the CONFIRMED identity only.
-    let notes: { summary: string; themes: string[]; evidence: string[]; confirmed: ConfirmedIdentity | null } = { summary: fileCtx ? `${fileCtx.notes}\n${ident.summary}` : ident.summary, themes: ident.patch?.themes ?? [], evidence: ident.evidence, confirmed: fileCtx?.confirmed ?? null };
+    const socialConfirmed: ConfirmedIdentity | null = social?.canonical ? { names: [social.handle], whats: [social.platform ? `${NET_NAME[social.platform]} account` : "social account"], urls: [social.canonical], aliases: s.aliases ?? [], picks: [], via: "social_link" } : null;
+    let notes: { summary: string; themes: string[]; evidence: string[]; confirmed: ConfirmedIdentity | null } = { summary: [fileCtx?.notes, socialConfirmed ? confirmedLine(socialConfirmed) : null, ident.summary, socialRead?.line].filter(Boolean).join("\n"), themes: ident.patch?.themes ?? [], evidence: ident.evidence, confirmed: fileCtx?.confirmed ?? socialConfirmed };
     if (ambiguous) {
       // The same person often shows up several times (name variants, several sites): cluster before asking, then let them pick every one that is them.
       const stop = await step.run("await-identity", async () => { const d = deps("exa:free_scan", scanId); const db = d.db;
@@ -427,7 +478,7 @@ export const firmScan = inngest.createFunction(
         await scanEvent(db, scanId, "finding", "identity_candidates", "Several matches found", { stop: "identity", multi: true, candidates: options, results: raw.length, subject_person: person, set_aside,
           image_candidates: saved.map((r: any) => ({ id: r.id, url: r.url, source_url: r.source_url, kind: r.kind, identity_index: r.identity_index })),
           hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
-        await setState(db, scanId, "awaiting_information", "Several matches found. Pick every one that is you.");
+        await setState(db, scanId, "awaiting_information", "Several matches found. Pick every one that is you.", holdFor(30 + 15));
         return { options: options.map((o) => ({ name: o.name, what: o.what, url: o.url, urls: o.urls, aliases: o.aliases, related: o.related ?? [] })), results: raw.length };
       });
       const reply = await step.waitForEvent("identity-reply", { event: EVENTS.identityProvided, timeout: "30m", if: `async.data.scan_id == "${scanId}"` });
@@ -450,7 +501,7 @@ export const firmScan = inngest.createFunction(
           const pre = await db.select<{ id: number; body: string }>("agent_messages", `scan_id=eq.${scanId}&from_agent=eq.identity_verifier&select=id,body&limit=5`);
           for (const m of pre) if (/Several different people|Identity ambiguous|No owned site anchors/.test(m.body) && !m.body.includes("RESOLVED")) await db.update("agent_messages", `id=eq.${m.id}`, { body: `RESOLVED: the customer confirmed who they are (see the next finding). Before the pick: ${m.body}`.slice(0, 4000) });
           await post(db, scanId, null, "identity_verifier", "finding", `${confirmedLine(confirmed)} Never ask the customer to confirm who they are again.`);
-          await setState(db, scanId, "running", "Thanks. Continuing with what you picked."); });
+          await setState(db, scanId, "running", "Thanks. Continuing with what you picked.", holdFor(45)); });
         const conf = await step.run("identity-confirmed", async () => { const d = deps("exa:free_scan", scanId);
           const out = await runDesk(FREE_SCAN_DESKS.identity, s, { db: d.db, exa: d.exa, llm: d.llm, attempt, traceId: intake.traceId, runKey: "confirmed" });
           return { summary: out.summary, themes: out.subjectPatch?.themes ?? [], aliases: out.subjectPatch?.aliases ?? [], evidence: out.evidence.slice(0, 12).map((e) => `${e.claim} | "${e.passage ?? ""}" | ${e.url ?? ""}`) };
@@ -463,7 +514,7 @@ export const firmScan = inngest.createFunction(
         // (it used to, and a reload showed the stop again and took a second answer; d8c3e157, 2026-11-26).
         await step.run("identity-continue", async () => { const { db } = deps("exa:free_scan", scanId);
           const [cur] = await db.select<{ state: string }>("scans", `id=eq.${scanId}&select=state`);
-          if (cur?.state === "awaiting_information") await setState(db, scanId, "running", rd.none ? "Thanks. Continuing without those matches." : "Continuing."); });
+          if (cur?.state === "awaiting_information") await setState(db, scanId, "running", rd.none ? "Thanks. Continuing without those matches." : "Continuing.", holdFor(45)); });
       }
     }
     const profile: Profile = await step.run("classify", async () => {
@@ -476,9 +527,10 @@ export const firmScan = inngest.createFunction(
       return p;
     });
     // Where they are based decides every agent's "today" and time zone: only confirmed pages (their site, the pages they picked).
-    if (s.inputKind === "url" || notes.confirmed || intake.files.length) await step.run("locate", async () => { const { db } = deps("exa:free_scan", scanId); return locateScan(db, scanId, notesAsSources(notes.evidence)); });
+    if (s.inputKind === "url" || intake.urlInput || notes.confirmed || intake.files.length) await step.run("locate", async () => { const { db } = deps("exa:free_scan", scanId); return locateScan(db, scanId, notesAsSources(notes.evidence)); });
     const subject: any = { input: s.input, name: s.name ?? s.host ?? s.input, host: s.host ?? null, anchor: s.anchor ?? null, anchors: s.anchors ?? [], aliases: s.aliases ?? [],
-      identity_confirmed: s.inputKind === "url" || !!notes.confirmed, ...(notes.confirmed ? { confirmed_identity: confirmedLine(notes.confirmed) } : {}), subject_id: s.subjectId, themes: s.themes };
+      identity_confirmed: s.inputKind === "url" || !!intake.urlInput || !!notes.confirmed, ...(notes.confirmed ? { confirmed_identity: confirmedLine(notes.confirmed) } : {}), subject_id: s.subjectId, themes: s.themes,
+      ...(social ? { social_handle: social.handle, social_platform: social.platform, social_url: social.canonical } : {}) };
     const idNotes = `Identity notes:\n${notes.summary}\n${notes.evidence.join("\n")}`;
     const pic = await picturePhase(step, scanId, { ...subject, profile }, profile, idNotes, "", { confirmPhotos: !!notes.confirmed });
     // A photo stop: same-name images when nothing is confirmed (only if identity did not already stop), or, after an identity pick,
@@ -488,7 +540,7 @@ export const firmScan = inngest.createFunction(
       await step.run("await-picture", async () => { const { db } = deps("exa:free_scan", scanId);
         await scanEvent(db, scanId, "finding", "identity_candidates", "Is one of these you?", { origin: "picture_desk", stop: "photo", multi: true, photo_kind: photo.kind, candidates: photo.candidates, image_candidates: photo.images,
           hero_upload: { endpoint: `/api/scans/${scanId}/hero`, accepts: ["candidate_id", "upload (multipart field 'image', png/jpeg/webp, max 5 MB)", "none"] } });
-        await setState(db, scanId, "awaiting_information", "We found photos that may be you. Pick yours or upload one."); });
+        await setState(db, scanId, "awaiting_information", "We found photos that may be you. Pick yours or upload one.", holdFor(20 + 15)); });
       const reply = await step.waitForEvent("picture-reply", { event: EVENTS.identityProvided, timeout: "20m", if: `async.data.scan_id == "${scanId}"` });
       const rd: any = reply?.data ?? {};
       const ids: string[] = (Array.isArray(rd.image_ids) ? rd.image_ids : photo.candidates.filter((c: any) => rd.url && c.url === rd.url).map((c: any) => c.image_id)).filter((x: unknown) => typeof x === "string" && photo.images.some((i: any) => i.id === x));
@@ -505,7 +557,7 @@ export const firmScan = inngest.createFunction(
         // Photos offered and not picked ("None of these", or picked others) are never used.
         const notPicked = offered.filter((i) => !ids.includes(i));
         if ((ids.length || rd.none) && notPicked.length) await db.update("hero_candidates", `id=in.(${notPicked.map((i) => `"${i}"`).join(",")})`, { rejected_reason: "not_you" });
-        await setState(db, scanId, "running", ids.length ? "Thanks. Continuing with your photo." : "Thanks. Continuing.");
+        await setState(db, scanId, "running", ids.length ? "Thanks. Continuing with your photo." : "Thanks. Continuing.", holdFor(45));
         return photo.candidates.filter((c: any) => ids.includes(c.image_id)).map((c: any) => c.url).filter(Boolean);
       });
       if (photo.kind === "same_name" && pickedUrls.length) { subject.anchors = [...new Set([...(subject.anchors ?? []), ...pickedUrls])]; if (!subject.anchor) subject.anchor = pickedUrls[0]; }
@@ -515,6 +567,10 @@ export const firmScan = inngest.createFunction(
     // Once the team has read their pages, check where they are based again before the Interviewer writes dated questions.
     if (subject.identity_confirmed || intake.files.length) await step.run("locate-2", async () => { const { db } = deps("exa:free_scan", scanId); return locateScan(db, scanId); });
     await reviewPhase(step, scanId, subject, profile);
+    await step.run("platform-sweep", async () => { const { db } = deps("exa:free_scan", scanId);
+      const r = await sweepPlatformNoise(db, scanId, { name: subject.name, aliases: subject.aliases, host: subject.host, handle: subject.social_handle ?? null });
+      if (r.evidence || r.heroes) await scanEvent(db, scanId, "progress", "quality", `Set aside ${r.evidence + r.heroes} ${r.evidence + r.heroes === 1 ? "item" : "items"} about the platform, not you`, r as any);
+      return r; });
     const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
       await scanEvent(d.db, scanId, "progress", "strategy", "Brief Editor writing your diagnosis");
       return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous, identity: subject.confirmed_identity ?? null }); });
@@ -533,6 +589,22 @@ export const firmScan = inngest.createFunction(
     await briefUpdated(step, scanId, "scan", brief.briefId);
     return { scanId, brief };
   },
+);
+
+/**
+ * A firm scan run that Inngest cancels (its finish timeout, a cancel) never reaches onFailure, so without this the scan row
+ * stayed 'running' or 'awaiting_information' until the sweeper noticed. A customer's own cancel already set 'cancelled'.
+ */
+export const firmScanCancelled = inngest.createFunction(
+  { id: "firm-scan-cancelled", name: "Agent firm scan cancelled", retries: 2, triggers: [{ event: "inngest/function.cancelled", if: 'event.data.function_id == "prmonster-firm-scan"' }] },
+  async ({ event, step }) => step.run("close", async () => {
+    const id = (event.data as any)?.event?.data?.scan_id; if (!id || !/^[0-9a-f-]{36}$/.test(String(id))) return { skipped: true };
+    const db = new Db(getRuntimeEnv());
+    const [sc] = await db.select<{ state: string; engine: string }>("scans", `id=eq.${id}&select=state,engine`);
+    if (!sc || sc.engine !== "firm" || TERMINAL.has(sc.state)) return { id, state: sc?.state ?? null };
+    await setState(db, id, "failed", "This scan ran out of time. Nothing was charged and nothing was sent.", { pause_reason: "run_cancelled", lease_owner: null, lease_until: null });
+    return { id, state: "failed" };
+  }),
 );
 
 /** Customer answered questions: their words become evidence, the team follows up, then the brief is rescored. */
@@ -600,7 +672,9 @@ export const firmRescore = inngest.createFunction(
     await teamPhase(step, scanId, subject, profile, { rounds: 1, label,
       firstRoundExtra: `The customer answered questions. Their answers are their own claims, now on record:\n${ctx.answers}\nDelegate follow-up only where an answer opens new research (verify a claim publicly, search places it unlocks, find coverage they mention). ${fileNotes.length ? `\n${fileNotes.join("\n")}` : ""}\nPrevious score ${ctx.content.firm?.score?.total ?? "?"}/100.` });
     await reviewPhase(step, scanId, subject, profile, label);
-    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose"); return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false, identity: subject.confirmed_identity ?? null }); });
+    const brief = await step.run(`${label}editor`, async () => { const d = deps("exa:free_scan", scanId, "compose");
+      await sweepPlatformNoise(d.db, scanId, { name: subject.name, aliases: subject.aliases ?? [], handle: socialProfileInput(String(subject.anchor ?? ""))?.handle ?? null }).catch(() => null);
+      return composeBrief(d.db, d.llm, scanId, { subject: subject.name, profile, ambiguous: false, identity: subject.confirmed_identity ?? null }); });
     await step.run(`${label}copy-desk`, async () => { const d = deps("exa:free_scan", scanId, "compose");
       try { return await runCopyDesk(d.db, d.llm, scanId, brief.briefId); } catch (e) { console.error("copy_desk_failed", String(e).slice(0, 300)); return { error: String(e).slice(0, 200) }; } });
     await step.run(`${label}done`, async () => { const { db } = deps("exa:free_scan", scanId);
@@ -749,6 +823,7 @@ export const firmRecompose = inngest.createFunction(
       await interviewerPhase(step, scanId, subject, ctx.profile, "rq-", questionsBefore);
     }
     const brief = await step.run("editor", async () => { const d = deps("exa:free_scan", scanId, "compose");
+      await sweepPlatformNoise(d.db, scanId, { name: ctx.subject, aliases: ctx.confirmed?.aliases ?? [], handle: socialProfileInput(String(ctx.confirmed?.urls?.[0] ?? ""))?.handle ?? null }).catch(() => null);
       const r = await composeBrief(d.db, d.llm, scanId, { subject: ctx.subject, profile: ctx.profile, ambiguous: false, identity: ctx.identity });
       if (ctx.pitch) { const [cur] = await d.db.select<any>("briefs", `id=eq.${r.briefId}&select=content`); await d.db.update("briefs", `id=eq.${r.briefId}`, { content: { ...cur.content, pitch: ctx.pitch } }); }
       return r; });
@@ -799,4 +874,4 @@ export const fitRefresh = inngest.createFunction(
   },
 );
 
-export const firmFunctions = [agentRun, firmScan, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh, ...placeFunctions, ...pitchFunctions];
+export const firmFunctions = [agentRun, firmScan, firmScanCancelled, firmRescore, placeHarvest, pictureRefresh, firmRecompose, fitRefresh, ...placeFunctions, ...pitchFunctions];

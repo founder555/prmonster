@@ -25,8 +25,10 @@ export const SEARCH: Record<Platform, string> = { reddit: "/free/reddit/search",
 export const LIMIT: Record<Platform, number> = { reddit: 10, youtube: 10, tiktok: 20 }; // each endpoint's own maximum
 export const SOCIAL_DAILY_CAP = 150;   // of Monid's 200 a day: 50 left as headroom
 export const SOCIAL_HOURLY_CAP = 40;   // of Monid's 50 an hour
-export type Purpose = "mentions" | "reaction";
-export const PURPOSE_CAP: Record<Purpose, number> = { mentions: 100, reaction: 45 };
+export type Purpose = "mentions" | "reaction" | "scan";
+/** scan: a scan whose input is a social profile reads that account and its mentions at once (2026-12-09, Sam's yes); at most
+ *  3 calls a scan. The UTC-day total stays SOCIAL_DAILY_CAP whatever the purposes add up to. */
+export const PURPOSE_CAP: Record<Purpose, number> = { mentions: 100, reaction: 45, scan: 30 };
 
 /** Only free search endpoints of the Simple Free Tools provider, never anything that can cost money. */
 export const isFreeCall = (provider: string, endpoint: string) => provider === PROVIDER && /^\/free\/(reddit|youtube|tiktok)\/search$/.test(endpoint);

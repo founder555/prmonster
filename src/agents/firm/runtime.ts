@@ -15,6 +15,7 @@ import { checkImages, findImages, subjectTypeOf, type PicSource, type PicSubject
 import { fileTexts, fileUrl, recordFileFact, saveProposal, validateProposal } from "./document";
 import { AGENTS, FINDING_TYPES, PLACE_CATEGORIES, type AgentDef, type ToolName } from "./catalog";
 import { placeDeskTool } from "./place-desk";
+import { platformNoise } from "../../lib/social-input";
 
 /**
  * Domain tools for the agent firm. The reasoning loop, tool calling and durability come from Inngest AgentKit
@@ -159,6 +160,9 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const page = s.pages[url] ?? Object.entries(s.pages).find(([k]) => canonicalize(k).canonical === canonicalize(url).canonical)?.[1];
       if (!page) return "rejected: you have not read this page in this task. Read it first.";
       if (!norm(page.text).includes(norm(passage))) return "rejected: passage not found literally on the page. Copy it exactly.";
+      // The platform itself is never the subject: help pages, how-to steps and the platform's own account are dropped (2026-12-09).
+      const pn = platformNoise({ claim, passage, url }, noiseRef(task));
+      if (pn) { await post(db, task.scan_id, task.id, agent.id, "note", `Dropped ${url}: it describes the platform (${pn}), not the subject.`); return `dropped: this is about the platform itself (${pn}), not about the subject. Record only what the page says about the subject.`; }
       // Social and platform profiles count only when they match the subject (same-site link, name plus location, or customer-confirmed).
       let basis: string | null = null;
       if (isSocialUrl(url)) { basis = identityMatch(url, page.text, subjRef(task)); if (!basis) { await post(db, task.scan_id, task.id, agent.id, "note", `Dropped ${url}: profile does not match the subject (no link to their site, no name plus location).`); return "dropped: this platform page does not match the subject's identity (no link to their site, no same name plus location, not confirmed by the customer)"; } }
@@ -296,6 +300,8 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const page = s.pages[url] ?? Object.entries(s.pages).find(([k]) => canonicalize(k).canonical === canonicalize(url).canonical)?.[1];
       if (!page) return "rejected: read the profile page first (read_pages, web_search or lookup_profiles)";
       if (!norm(page.text).includes(norm(passage))) return "rejected: passage not found literally on the page";
+      const pn = platformNoise({ claim: `${a.platform ?? ""} profile ${a.handle ?? ""}`, passage, url }, noiseRef(task));
+      if (pn === "platform_account" || pn === "platform_page") return `dropped: ${url} is the platform's own page (${pn}), not the subject's profile`;
       const basis = identityMatch(url, page.text, subjRef(task));
       if (!basis) { await post(db, task.scan_id, task.id, agent.id, "note", `Not recorded: ${url} does not match the subject.`); return "dropped: no identity match (needs a link to the subject's site, the same name plus location, or customer confirmation)"; }
       const followers = Number.isFinite(Number(a.followers)) && a.followers != null ? Number(a.followers) : null;
@@ -319,6 +325,8 @@ export async function executeTool(tool: ToolName, a: any, agent: AgentDef, task:
       const img = a.image_url; const src = a.source_url;
       if (!okUrl(img) || !okUrl(src)) return "rejected: need image_url and source_url";
       const page = s.pages[src]; if (!page) return "rejected: read the source page first";
+      const pn = platformNoise({ url: src, claim: String(a.why_it_is_them ?? "") }, noiseRef(task));
+      if (pn === "platform_account" || pn === "platform_page" || pn === "help_page") return `rejected: ${src} is the platform's own page (${pn}); a hero image must come from the subject's own profile or site`;
       const subj = subjRef(task); const own = subj.host && hostOf(src) === subj.host;
       const basis = own ? "own_domain" : identityMatch(src, page.text, subj);
       if (!basis) return "rejected: the source page does not match the subject; candidates must come from a matched profile or their own site";
@@ -395,6 +403,8 @@ function picSubject(task: TaskRow): PicSubject {
   return { ...subjRef(task), type: subjectTypeOf(p, p.entity_kind), scanId: task.scan_id!, runKey: task.id.slice(0, 8), context: [p.one_line, ...(p.topics ?? []), ...(p.regions ?? []), String(task.context?.extra ?? "").slice(0, 2500)].filter(Boolean).join("\n") };
 }
 function subjRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, host: sj.host ?? null, anchor: sj.anchor ?? null, anchors: sj.anchors ?? [], aliases: sj.aliases ?? [], profile: sj.profile ?? undefined, locations: sj.locations ?? [] } as { name: string | null; host: string | null; anchor: string | null; anchors: string[]; aliases: string[]; profile?: any; locations: string[] }; }
+/** The subject as the platform guard sees it: name, aliases, own site and, for a social profile scan, its handle. */
+function noiseRef(task: TaskRow) { const sj = task.context?.subject ?? {}; return { name: sj.name ?? null, aliases: sj.aliases ?? [], host: sj.host ?? null, handle: sj.social_handle ?? null }; }
 const safeDate = (d?: unknown) => { if (!d) return null; const t = Date.parse(String(d)); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
 /** A question that asks the customer to confirm who they are (they already did at the identity stop). */
 export function asksIdentity(q: string, names: (string | null | undefined)[]) {

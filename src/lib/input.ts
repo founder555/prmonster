@@ -1,3 +1,5 @@
+import { socialProfileInput } from "./social-input";
+
 /** Intake validation (blueprint §4 A.2): normalize, reject private targets/unsupported schemes/oversized input. */
 export type ScanInput = { kind: "url" | "name" | "work"; raw: string; normalized: string; host?: string };
 
@@ -31,6 +33,10 @@ export function parseScanInput(rawIn: unknown): ScanInput | { error: string } {
     if (PRIVATE_HOST.test(host) || isPrivateIp(host) || !host.includes(".")) return { error: "url_private_target" };
     u.hash = ""; u.protocol = "https:";
     for (const k of [...u.searchParams.keys()]) if (/^utm_|^fbclid$|^gclid$/i.test(k)) u.searchParams.delete(k);
+    // A social profile link becomes its canonical profile URL: tracking parameters (Instagram's ?hvrq=, ?igsh=, TikTok's
+    // ?_t=, ?is_from_webapp=) and post paths after the handle are dropped, so the account is the subject (social-input.ts).
+    const social = socialProfileInput(u.toString());
+    if (social?.canonical) return { kind: "url", raw, normalized: social.canonical.replace(/\/$/, ""), host: host.replace(/^www\./, "") };
     return { kind: "url", raw, normalized: u.toString().replace(/\/$/, ""), host: host.replace(/^www\./, "") };
   }
   const words = raw.split(" ");
