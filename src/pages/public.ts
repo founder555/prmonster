@@ -33,7 +33,7 @@ li{margin:0 0 6px}
 .muted{color:#555;font-size:15px}
 .shots{display:grid;gap:28px;margin:20px 0 0}
 .shots figure{margin:0}
-.shots img{display:block;width:100%;height:auto;border:1px solid #e6e6e6;border-radius:8px}
+.shots img{display:block;max-width:100%;width:auto;height:auto;border:1px solid #e6e6e6;border-radius:8px}
 .shots figcaption{color:#555;font-size:15px;margin-top:8px}
 .foot{border-top:1px solid #e6e6e6;padding-top:24px;padding-bottom:40px;display:flex;flex-wrap:wrap;gap:8px 20px;font-size:15px;color:#555}
 .foot p{margin:0;flex:1 1 100%}
@@ -72,9 +72,9 @@ ${body}
 }
 
 const SHOTS: [string, string][] = [
-  ["shot-scan.webp", "A free Press Scan at work, reading what is public about Samuel's own GitHub profile."],
-  ["shot-brief.webp", "The finished brief for the same scan: how he shows up online and where he fits."],
-  ["shot-places.webp", "Places from that brief that fit him, each with the reason it fits."],
+  ["shot-score.webp", "The score from a free Press Scan of Samuel's own GitHub profile, out of 100 across four checks."],
+  ["shot-gaps.webp", "From the same brief: what is holding him back, each with a fix."],
+  ["shot-places.webp", "Places that take submissions like his, grouped by kind."],
 ];
 const shotsHtml = () => {
   const have = SHOTS.filter(([n]) => shotAssets[n]);

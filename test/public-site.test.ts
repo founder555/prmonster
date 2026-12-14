@@ -68,6 +68,10 @@ for (const [k, h] of Object.entries({ about, privacy, terms, contact })) {
   assert.ok(!/[\u2014\u2013]/.test(h.replace(/<style[\s\S]*?<\/style>/, "")), `${k}: no em or en dash`);
   assert.ok(!/box-shadow|gradient/i.test(h), `${k}: flat`);
 }
+for (const n of ["shot-score.webp", "shot-gaps.webp", "shot-places.webp"]) {
+  assert.ok(about.includes(`src="/a/${n}"`), `about shows ${n}`);
+  const r = await get(`https://prmonster.app/a/${n}`); assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "image/webp");
+}
 assert.ok(privacy.includes(`${OPERATOR_NAME}, based in Nicosia, Cyprus`) && terms.includes(`you and ${OPERATOR_NAME}, based in Nicosia, Cyprus`));
 
 // Homepage: footer links real pages, no StaUniverse, the illustrative quote is gone, software wording.
