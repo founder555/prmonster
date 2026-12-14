@@ -166,7 +166,7 @@
     var h1 = E === 0 ? esc(subj) + " isn\u2019t in the press yet." + '<span class="g"> ' + (D ? word(D) + " " + pl(D, "place", "places") + " could change that." : "Your firm starts there.") + "</span>"
       : esc(subj) + " has " + word(E, true) + " earned " + pl(E, "mention", "mentions") + "." + '<span class="g"> ' + (D ? word(D) + " more " + pl(D, "place", "places") + " could carry you next." : "Your firm finds the next ones.") + "</span>";
     var act = free
-      ? '<button class="btn" type="button" data-go="' + (pitch ? "pitch" : "story") + '">' + (pitch ? "Read your first draft" : open0 ? "Write my first draft" : "Read your story") + ' <span class="arr">\u2192</span></button><button class="link small" type="button" data-pay style="border:0;background:none;cursor:pointer;padding:0;font-weight:600">Hire your PR firm</button>'
+      ? '<button class="btn" type="button" data-go="' + (pitch ? "pitch" : "story") + '">' + (pitch ? "Read your first draft" : open0 ? "Write my first draft" : "Read your story") + ' <span class="arr">\u2192</span></button><button class="link small" type="button" data-pay style="border:0;background:none;cursor:pointer;padding:0;font-weight:600">Start a plan</button>'
       : '<form id="vfs-f" novalidate style="width:100%"><div class="field"><input id="vfs-em" type="email" autocomplete="email" placeholder="Your email" aria-label="Email address" required><button class="btn">Save my report <span class="arr">\u2192</span></button></div><p class="field-msg" id="vfs-m" aria-live="polite"></p></form>' +
         '<p class="vf__note">Free. One-tap link by email, no password. ' + (sealed ? sealed + " " + pl(sealed, "finding opens", "findings open") + " when you save." : "") + "</p>";
     h += '<header class="vf" id="vf"><div class="vf__l">' +
@@ -250,19 +250,19 @@
         (x.seal ? '<span class="sealbar" data-unlock><i>' + PM.lockIcon + "</i>" + x.seal + "</span>" : "") + (x.btn || "") + "</div></li>"; }).join("") + "</ol>";
     h += spread(4, "Your first week", "obj-chart-hd", "Your first week.", "Most of it runs without you.", "Times are for the firm\u2019s own work. Coverage is never guaranteed; every result is shown with its live link.", "paper", m4);
 
-    /* ---- 05 Hire your PR firm (dark) ---- */
+    /* ---- 05 Start a plan (dark) ---- */
     var POW = [["Press Scan", "Every mention, profile and gap, found in about a minute.", "Done", true], ["Opportunity Radar", "Directories, showcases, awards, podcasts, calls for experts and lists matched to you daily.", "Starter"],
       ["Story Engine", "Stories, listings, applications and bylines drafted in your voice from your real work.", free ? "1 free" : "Starter"], ["Journalists", "Emails to journalists drafted for you, sent only once you approve each one.", "Pro"],
       ["Placement Proof", "Every feature, listing, quote and earned link verified with the live link.", "Starter"], ["Credibility Builder", "Profiles, directories and owned pages brought up to standard.", "Starter"]];
     var srcList = all.filter(function (x) { return x; });
     var m5 = '<ul class="powers">' + POW.map(function (p, i) { return '<li><span class="pn">' + no(i) + "</span><b>" + esc(p[0]) + "<small" + (p[3] ? ' class="is-done"' : "") + ">" + esc(p[2]) + "</small></b><span>" + esc(p[1]) + "</span></li>"; }).join("") + "</ul>" +
       '<div class="tiers"><div class="tierc"><div class="tierc__n">Starter</div><p class="tierc__p">$25<small>/ month</small></p><p>Listings, applications, articles, podcasts and stories drafted in your words, up to 3 a day, ready to approve, plus profile upgrades and Placement Proof.</p><button class="btn btn--light" type="button" data-pay>Reserve Starter</button></div>' +
-      '<div class="tierc tierc--pro"><div class="tierc__n">Pro<span class="chip chip--earned"><i></i>The full firm</span></div><p class="tierc__p">$100<small>/ month</small></p><p>Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, emails to journalists, and up to 5 workspaces.</p><button class="btn" type="button" data-pay>Reserve Pro <span class="arr">\u2192</span></button></div></div>' +
+      '<div class="tierc tierc--pro"><div class="tierc__n">Pro<span class="chip chip--earned"><i></i>More, and faster</span></div><p class="tierc__p">$100<small>/ month</small></p><p>Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, journalist emails drafted for you, and up to 5 workspaces.</p><button class="btn" type="button" data-pay>Reserve Pro <span class="arr">\u2192</span></button></div></div>' +
       '<p class="terms">Paid plans open soon and reserving is free. No guaranteed coverage. Nothing goes out without your approval. Cancel anytime.</p>' +
       (srcList.length ? '<details class="srcs"><summary>All ' + srcList.length + " " + pl(srcList.length, "source", "sources") + ' behind this report<i aria-hidden="true">+</i></summary><ol>' + srcList.map(function (x, i) {
         var u = x.locked ? null : PM.safeUrl(x.url), hst = x.locked ? (x.domain || "Sealed source") : (PM.host(x.url) || "Source");
         return "<li><span>" + no(i) + "</span><span><b>" + (u ? '<a rel="nofollow noopener noreferrer" target="_blank" href="' + esc(u) + '">' + esc(hst) + "</a>" : esc(hst)) + "</b><small>" + (x.locked ? "Line sealed until you save" : esc(String(x.claim || "").slice(0, 140))) + "</small></span>" + chip(x.origin, x.label) + "</li>"; }).join("") + "</ol></details>" : "");
-    h += '<section class="sp sp--dark dark" id="hire"><div class="sp__in"><div class="sp__aside"><div class="sp__emb"><img src="/a/obj-verified-hd.webp" alt="" width="76" height="76" loading="lazy"></div><p class="sp__n"><b>05</b>Hire your PR firm</p>' +
+    h += '<section class="sp sp--dark dark" id="hire"><div class="sp__in"><div class="sp__aside"><div class="sp__emb"><img src="/a/obj-verified-hd.webp" alt="" width="76" height="76" loading="lazy"></div><p class="sp__n"><b>05</b>Start a plan</p>' +
       '<h2 class="sp__h">This was one scan.<span class="g"> Your firm runs it every week.</span></h2><p class="sp__p">It finds where you belong, writes it in your words, places it and proves what lands. You approve everything before it goes out.</p></div>' +
       '<div class="sp__main">' + m5 + "</div></div>" +
       '<div class="rfoot"><div>' + (c.disclaimers || []).map(function (x) { return '<p class="disc">' + esc(x) + "</p>"; }).join("") + '<p class="disc"><b>Kept privately until ' + esc(until) + ", then deleted.</b> \u00a9 2026 PRmonster</p></div><nav><a href=\"/#scan\">New scan</a><a href=\"/account\" id=\"rf-acc\">" + (me ? "Account" : "Sign in") + "</a></nav></div></section>";
@@ -398,7 +398,7 @@
           var rd = $("#redraft"); if (rd) { done(rd, "Rewrite my draft with these answers"); wireNeed(d); }
           $$(".wk li:nth-child(2)").forEach(function (li) { li.className = "is-done"; var dot = li.querySelector(".wk__dot"); if (dot) dot.innerHTML = PM.check; var bb = li.querySelector(".btn"); if (bb) bb.remove(); });
           if (btn !== rd) done(btn, label); wirePitch(d); $("#pitch").scrollIntoView({ behavior: PM.reduce ? "auto" : "smooth", block: "start" }); }
-        else { done(btn, label); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 402 ? "More drafts open when you hire your firm." : "We could not draft it just now. Try again."); } })
+        else { done(btn, label); PM.toast(x.r.status === 429 ? "One moment. Try again in a minute." : x.r.status === 402 ? "More drafts open with a plan." : "We could not draft it just now. Try again."); } })
       .catch(function () { done(btn, label); PM.toast("Network hiccup. Try again."); });
   }
   function wirePitch(d) {

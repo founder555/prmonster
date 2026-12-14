@@ -14,12 +14,12 @@ import { WORKSPACE_LIMITS } from "../src/lib/workspaces.ts";
 
 const S = PLAN_CAPS.starter, P = PLAN_CAPS.pro;
 const ST = `Listings, applications, articles, podcasts and stories drafted in your words, up to ${S.drafts_per_day} a day, ready to approve, plus profile upgrades and Placement Proof.`;
-const PR = `Everything in Starter, more of it, and faster: up to ${P.drafts_per_day} a day and ${P.drafts_per_month} a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, emails to journalists, and up to ${P.workspaces} workspaces.`;
+const PR = `Everything in Starter, more of it, and faster: up to ${P.drafts_per_day} a day and ${P.drafts_per_month} a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, journalist emails drafted for you, and up to ${P.workspaces} workspaces.`;
 assert.ok(homepage.includes(ST) && homepage.includes(PR), "homepage plan copy");
 assert.ok(scanJs.includes(ST) && scanJs.includes(PR), "old scan flow tiers");
 assert.ok(v3Page.includes(PR) && v3Page.includes(`up to ${S.drafts_per_day} a day`), "v3 plan copy");
 assert.ok(homepage.includes("$25 <small>/ month</small>") && homepage.includes("$100 <small>/ month</small>"), "homepage prices");
-assert.ok(homepage.includes("We turn your work into listings, applications, articles and stories, in your words."), "Shape step");
+assert.ok(homepage.includes("PRmonster turns your work into listings, applications, articles and stories, in your words."), "Shape step");
 
 // Pro is more of everything, and faster: every cap higher, twice the runs, ahead in the queue.
 assert.ok(P.drafts_per_day > S.drafts_per_day && P.drafts_per_month > S.drafts_per_month && P.brief_rewrites_per_day > S.brief_rewrites_per_day, "Pro caps higher");
@@ -46,7 +46,7 @@ for (const s of [scanPage, accountPage, paidPage]) if (s.includes('id="pay-lede"
   assert.ok(s.includes("$25<small>/ month</small>") && s.includes("$100<small>/ month</small>"), "paywall prices"); }
 assert.ok(v3Page.includes("Places checked for you, new ones as they open"), "upgrade sheet without counts");
 assert.ok(v3Page.includes("Ready to be featured?"), "scan brief readiness row");
-assert.ok(v3Page.includes(`Up to ${P.drafts_per_day} a day, worked twice a day, rapid reaction, AI-citation tracking, journalists too.`), "upgrade sheet Pro line from PLAN_CAPS");
+assert.ok(v3Page.includes(`Up to ${P.drafts_per_day} a day, worked twice a day, rapid reaction, AI-citation tracking, journalist drafts too.`), "upgrade sheet Pro line from PLAN_CAPS");
 assert.ok(!/[\u2014\u2013]/.test(v3Page.replace(/<style[\s\S]*?<\/style>/g, "")), "no em or en dash in the scan flow copy");
 // Sam, 2026-12-05: rapid reaction and AI-citation tracking are part of the product being built, so Pro names them. Every
 // feature named in plan copy that does not run yet must sit in the HANDOFF launch gate, which blocks public launch.

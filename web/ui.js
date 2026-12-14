@@ -68,7 +68,7 @@
   PM.arrowOut = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
 })();
 
-/* Paywall sheet "Hire your PR firm" (markup is the shared paywall partial). With billing on (GET /api/billing/me says enabled)
+/* Paywall sheet "Start a plan" (markup is the shared paywall partial). With billing on (GET /api/billing/me says enabled)
    the plan buttons open Stripe Checkout (or, on a live plan, Stripe's plan switch) through POST /api/billing/change-plan; signed out, the one-tap email link comes first and
    checkout resumes on /account after it (localStorage pm_buy_sheet, 1 h). Billing off: buttons record a waitlist intent as before. */
 (function () {
@@ -109,20 +109,20 @@
   }
   function waitlist(plan, b, label) {
     var em = ctx.me ? null : $("#pay-em").value.trim();
-    if (!ctx.me && !EMAIL.test(em || "")) { $("#pay-email").hidden = false; msg("is-err", "Add your email so we can open your firm for you."); $("#pay-em").focus(); return; }
+    if (!ctx.me && !EMAIL.test(em || "")) { $("#pay-email").hidden = false; msg("is-err", "Add your email so we can set up your plan."); $("#pay-em").focus(); return; }
     b.disabled = true; b.innerHTML = '<span class="spinner"></span>Saving your place…';
     fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: plan, email: em, scan_id: ctx.scanId }) })
       .then(function (r) {
         if (!r.ok) throw r.status;
         $("#pay-body").innerHTML = '<div class="pay__done"><div class="obj"><img src="/a/obj-verified-hd.webp" alt=""></div><p class="eyebrow" style="justify-content:center"><span class="dot"></span>' + NAME[plan] + " reserved</p>" +
-          '<h2 class="h2">You\u2019re on the list<span class="k">.</span></h2><p class="lede" style="margin:20px auto 0">We\u2019ll open your firm shortly.' + (ctx.scanId ? " Your brief stays saved and ready." : "") + "</p>" +
+          '<h2 class="h2">You\u2019re on the list<span class="k">.</span></h2><p class="lede" style="margin:20px auto 0">We\u2019ll open your plan shortly.' + (ctx.scanId ? " Your brief stays saved and ready." : "") + "</p>" +
           '<p style="margin-top:32px"><button class="btn btn--ink" type="button" data-close>' + (ctx.scanId ? "Back to my brief" : "Done") + "</button></p></div>";
         $$("#pay-body [data-close]").forEach(function (x) { x.addEventListener("click", function () { PM.closeModal("pay"); }); });
       }).catch(function (s) { b.disabled = false; b.innerHTML = label; msg("is-err", s === 429 ? "One moment. Try again in a minute." : "We could not save that. Try again."); });
   }
   PM.openPay = function (why) {
     var l = $("#pay-lede"); if (!l) return;
-    l.textContent = why === "send" ? "Sending runs when you hire your firm. It places your work, follows up and proves what lands. You approve each one with a tap."
+    l.textContent = why === "send" ? "With a plan, PRmonster drafts each one in your words and tracks what lands. You approve each one with a tap."
       : "Every week it finds where you belong, prepares listings, applications and stories in your words, and proves what lands.";
     $("#pay-email").hidden = !!ctx.me; PM.openModal("pay");
   };

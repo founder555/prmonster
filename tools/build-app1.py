@@ -70,9 +70,9 @@ h = rep(h, '<header class="nav"><a href="/" aria-label="PRmonster home"><img src
         '__APP_WS__<span class="apw" id="apw"></span><span id="who" hidden></span></header>')
 h = rep(h, '  <ol class="steps" id="st" aria-label="Progress"><li class="ok"><i>1</i><span>Scan</span></li><li class="ok"><i>2</i><span>Sign in</span></li><li class="ok"><i>3</i><span>Confirm</span></li><li class="on" aria-current="step"><i>4</i><span>Brief</span></li></ol>\n',
         '<section class="wc" id="chg" aria-live="polite"></section>\n')
-h = rep(h, 'Subscribe and the firm prepares and submits to every one that fits.', 'Your team prepares and submits to every one that fits. Nothing goes out without your approval.')
-h = rep(h, "They open when you subscribe. The firm checks each one\\u2019s rules, prepares your submission in your words and sends nothing without your approval.",
-        "Your team works through these for you, best fit first. It checks each one\\u2019s rules, prepares your submission in your words and sends nothing without your approval.")
+h = rep(h, 'Subscribe and PRmonster prepares an entry for every one that fits, for your approval.', 'PRmonster prepares an entry for every one that fits, best fit first. Nothing goes out without your approval.')
+h = rep(h, "They open when you subscribe. PRmonster checks each one\\u2019s rules, prepares your submission in your words and sends nothing without your approval.",
+        "PRmonster works through these for you, best fit first. It checks each one\\u2019s rules, prepares your submission in your words and sends nothing without your approval.")
 h = rep(h, '<p class="s r"><a class="lnk" href="#subscribe">See plans</a></p></div>\';', '</div>\';')
 h = rep(h, 'pc.innerHTML=\'<span class="ic"><svg class="lk" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>',
         'pc.innerHTML=\'<span class="ic"><img src="\'+MASCOT+\'" width="20" height="20" alt=""></span>')

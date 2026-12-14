@@ -50,7 +50,7 @@
       }
       // Paid, plan not active yet: Stripe is still confirming. Keep checking, quickly at first.
       var long = Date.now() - t0 > 60e3;
-      say("Setting up your <b>firm</b><span class=\"k\">.</span>" + WT, long ? "Stripe is taking longer than usual. Your payment is safe and this page keeps checking." : "Payment received. We are confirming it with Stripe. This takes a few seconds.",
+      say("Setting up your <b>plan</b><span class=\"k\">.</span>" + WT, long ? "Stripe is taking longer than usual. Your payment is safe and this page keeps checking." : "Payment received. We are confirming it with Stripe. This takes a few seconds.",
         null, long ? '<a href="' + esc(j.next) + '">Open the app now</a>' : "");
       if (Date.now() - t0 < 15 * 60e3) setTimeout(poll, tries++ < 15 ? 2000 : 5000);
     }).catch(function () { setTimeout(poll, 5000); });

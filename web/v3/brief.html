@@ -348,7 +348,7 @@ function signInToBuy(plan) {
 function showActive(st) {
   var f = $('#buyf'); if (!f) return; var name = PLAN_NAME[st.plan] || 'Your';
   var ends = st.cancel_at_period_end && st.current_period_end ? new Date(st.current_period_end).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  f.innerHTML = '<p class="s"><b>' + name + ' plan active</b></p><p class="s m">' + (ends ? 'Cancels ' + esc(ends) + '. ' : '') + 'Your firm runs this for you now. Nothing goes out without your approval.</p><p class="s"><a class="lnk" href="/app/today">Open your app</a> <span class="m" aria-hidden="true">\u00b7</span> <a class="lnk" href="/account">Manage billing</a></p>';
+  f.innerHTML = '<p class="s"><b>' + name + ' plan active</b></p><p class="s m">' + (ends ? 'Cancels ' + esc(ends) + '. ' : '') + 'PRmonster works on this for you now. Nothing goes out without your approval.</p><p class="s"><a class="lnk" href="/app/today">Open your app</a> <span class="m" aria-hidden="true">\u00b7</span> <a class="lnk" href="/account">Manage billing</a></p>';
 }
 function billingState() {
   var paid = /(^|[?&])paid=1(&|$)/.test(location.search); if (paid) history.replaceState(null, '', location.pathname);
@@ -550,7 +550,7 @@ function render(B) {
     var rest = ST.slice(1), LOCKST = "";
     if (rest.length && rest[0].locked) { var st = rest[0];
       LOCKST = '<article class="clip lkd" aria-label="Locked angle"><p class="bl d" aria-hidden="true">' + esc(st.title) + '</p><p class="ll s">' + LOCK + "<span>" + rest.length + " more " + (rest.length === 1 ? "angle" : "angles") +
-        (fits(st) ? ", for " + esc(fits(st)) : "") + ". Subscribe and the firm writes " + (rest.length === 1 ? "it" : "them") + " in your words.</span></p></article>"; }
+        (fits(st) ? ", for " + esc(fits(st)) : "") + ". Subscribe and PRmonster writes " + (rest.length === 1 ? "it" : "them") + " in your words.</span></p></article>"; }
     else LOCKST = rest.map(function (s) { return '<article class="clip"><h3 class="d">' + esc(s.title) + '</h3><p class="bd an">' + esc(s.angle) + "</p></article>"; }).join("");
     P_STORIES = '<div class="sts">' + STORY + LOCKST + "</div>";
   }
@@ -572,7 +572,7 @@ function render(B) {
   // ---- places + plans
   var PL = B.pool || { total: 0 };
   var PLACES_S = PL.total > 0 ? '<section class="pls-s" id="places"><div class="plh"><h2 class="d"><b><span class="num" id="pool">' + PL.total.toLocaleString("en-US") + "</span> " + (PL.total === 1 ? "place</b> takes" : "places</b> take") + ' submissions like yours<span class="k">.</span></h2>' +
-    '<p class="bd">Subscribe and the firm prepares and submits to every one that fits.</p></div><ul class="kinds" id="kinds" aria-label="Places by kind"></ul>' +
+    '<p class="bd">Subscribe and PRmonster prepares an entry for every one that fits, for your approval.</p></div><ul class="kinds" id="kinds" aria-label="Places by kind"></ul>' +
     '<div class="sky" id="sky"><svg id="cst" role="img" aria-label="Where you fit: ' + esc(B.subject) + ' at the centre, connected to every kind of place that takes submissions like yours"></svg><div class="hov s" id="hov" hidden></div></div>' +
     '<article class="pc" id="pc" aria-live="polite"></article></section>' : "";
   var UN = (B.unlocks || []).filter(function (u) { return !/prepare and submit to every/i.test(u); });
@@ -650,7 +650,7 @@ function show(id){var n=P.named.filter(function(x){return x.id===id})[0];if(!n)r
  pc.innerHTML='<span class="ic"><img src="'+n.fav+'" width="20" height="20" alt=""></span><div><h3>'+esc(n.name)+'</h3><p class="s m">'+esc(meta)+'</p><p class="bd r">'+esc(n.why||'')+'</p>'+(n.how?'<p class="s bd r">'+esc(n.how)+'</p>':'')+'<p class="s r"><a class="lnk" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.dom)+'</a></p></div>';
  if(!RM)pc.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:300,easing:'cubic-bezier(.16,1,.3,1)'})}
 function lockCard(g){cur=null;$$('.nd',svg).forEach(function(x){x.classList.remove('sel')});
- pc.innerHTML='<span class="ic"><svg class="lk" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><div><h3>'+kindLine(g).replace(/<[^>]+>/g,'').replace(/ \d+ named in this brief\./,'')+'</h3><p class="bd r">They open when you subscribe. The firm checks each one\u2019s rules, prepares your submission in your words and sends nothing without your approval.</p><p class="s r"><a class="lnk" href="#subscribe">See plans</a></p></div>';
+ pc.innerHTML='<span class="ic"><svg class="lk" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><div><h3>'+kindLine(g).replace(/<[^>]+>/g,'').replace(/ \d+ named in this brief\./,'')+'</h3><p class="bd r">They open when you subscribe. PRmonster checks each one\u2019s rules, prepares your submission in your words and sends nothing without your approval.</p><p class="s r"><a class="lnk" href="#subscribe">See plans</a></p></div>';
  if(!RM)pc.animate([{opacity:0},{opacity:1}],{duration:300})}
 draw();var first=P.named.filter(function(n){return !n.fm})[0]||P.named[0];if(first)show(first.id);
 var rz,lw=innerWidth;addEventListener('resize',function(){if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rz);rz=setTimeout(draw,150)});

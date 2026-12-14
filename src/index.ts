@@ -16,6 +16,9 @@ import { accountPage, callbackPage, paidPage, uiCss, uiJs, scanJs } from "./page
 import { submissions } from "./routes/submissions";
 import { emailRoutes, needsYouUi, sendApp, sendOps } from "./routes/send";
 import { proofRoutes } from "./routes/proof";
+import { aboutPage, contactPage, privacyPage, termsPage, robotsTxt, sitemapXml } from "./pages/public";
+import { shotAssets } from "./pages/shots.gen";
+import { PUBLIC_ORIGIN, OPERATOR_NAME, isPublicHost } from "./lib/site";
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
   await next();
@@ -53,7 +56,20 @@ app.get("/app/paid", (c) => c.html(paidPage, 200, { "x-robots-tag": "noindex, no
 app.route("/app", needsYouUi);
 app.route("/app", appUi);
 app.route("/proof", proofRoutes); // public proof cards (PROOF_ENABLED + PROOF_SHARE_SECRET), docs/plans/37
-app.get("/", (c) => c.html(homepage, 200, { "x-robots-tag": "noindex, nofollow", "cache-control": "no-cache" }));
+// Public pages (2026-12-14): indexable on the public hosts (src/lib/site.ts PUBLIC_HOSTS: prmonster.stauniverse.tech,
+// prmonster.app, www.prmonster.app). Any other host this Worker answers on (workers.dev, previews) serves them noindex.
+// No redirect between hosts yet: prmonster.app is served as itself once its DNS reaches this Worker.
+const home = homepage.replaceAll("{{PUBLIC_ORIGIN}}", PUBLIC_ORIGIN).replaceAll("{{OPERATOR_NAME}}", OPERATOR_NAME);
+const hostOf = (c: any) => new URL(c.req.url).hostname;
+const pub = (c: any, extra: Record<string, string> = {}) => ({ "cache-control": "public, max-age=300", ...(isPublicHost(hostOf(c)) ? {} : { "x-robots-tag": "noindex, nofollow" }), ...extra });
+app.get("/", (c) => c.html(home, 200, pub(c, { "cache-control": "no-cache" })));
+const about = aboutPage(), contact = contactPage(), privacy = privacyPage(), terms = termsPage(), sitemap = sitemapXml();
+app.get("/about", (c) => c.html(about, 200, pub(c)));
+app.get("/contact", (c) => c.html(contact, 200, pub(c)));
+app.get("/privacy", (c) => c.html(privacy, 200, pub(c)));
+app.get("/terms", (c) => c.html(terms, 200, pub(c)));
+app.get("/robots.txt", (c) => c.text(robotsTxt(isPublicHost(hostOf(c))), 200, { "cache-control": "public, max-age=3600" }));
+app.get("/sitemap.xml", (c) => c.body(sitemap, 200, { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
 const textAsset = (body: string, type: string) => () => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=300, must-revalidate" } });
 app.get("/a/ui.css", textAsset(uiCss, "text/css; charset=utf-8"));
@@ -61,7 +77,7 @@ app.get("/a/ui.js", textAsset(uiJs, "text/javascript; charset=utf-8"));
 app.get("/a/scan.js", textAsset(scanJs, "text/javascript; charset=utf-8"));
 const bin = new Map<string, Uint8Array>();
 app.get("/a/:name", (c) => {
-  const n = c.req.param("name"); const a = assets[n] ?? emailAssets[n] ?? todayAssets[n]; if (!a) return c.notFound();
+  const n = c.req.param("name"); const a = assets[n] ?? emailAssets[n] ?? todayAssets[n] ?? shotAssets[n]; if (!a) return c.notFound();
   let b = bin.get(n); if (!b) { b = Uint8Array.from(atob(a[1]), (ch) => ch.charCodeAt(0)); bin.set(n, b); }
   return new Response(b, { headers: { "content-type": a[0], "cache-control": "public, max-age=86400" } });
 });

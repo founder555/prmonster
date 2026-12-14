@@ -24,6 +24,7 @@ import { MAX_FILE_BYTES, putUpload, safeName, sha256, sniffFile } from "../lib/f
 import { asksMain } from "../lib/send-html";
 import { appTodayPage } from "../pages/app1.gen";
 import { debugOk } from "./api";
+import { PUBLIC_ORIGIN } from "../lib/site";
 
 type Any = Record<string, any>;
 const PRIVATE = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
@@ -144,7 +145,7 @@ sendOps.post("/send-desk/dry-run", async (c) => {
   const rc = recipientOf(o); const realTo = rc.to;
   const toHash = await recipientHash(realTo ?? OPS_TO);
   // The exact email the desk would build, then the recipient swapped for the operator inbox. Nothing else changes.
-  const e = buildEmail(o, { name: String(s?.display_name ?? "Aloya CY"), replyTo: OPS_TO }, OPS_TO, await optOutUrl(c.env, o.id, toHash));
+  const e = buildEmail(o, { name: String(s?.display_name ?? "Sample workspace"), replyTo: OPS_TO }, OPS_TO, await optOutUrl(c.env, o.id, toHash));
   e.to = [OPS_TO]; e.subject = `[Dry run] ${e.subject}`; e.tags = [{ name: "kind", value: "send_desk_dry_run" }];
   const r = await resendMailer(c.env).send(e, `send-dry-run-${o.id}-${Date.now()}`);
   return c.json({ to: OPS_TO, would_go_to_domain: realTo ? realTo.split("@")[1] : null, recipient_reason: rc.reason ?? null, sample, live: sendLive(c.env), from: e.from, subject: e.subject, ...r }, r.ok ? 200 : 502, PRIVATE);
@@ -158,6 +159,6 @@ sendOps.post("/needs-you/dry-run", async (c) => {
     { kind: "manual_step" as const, title: "Sign in to Product Hunt so your team can finish the launch page", due_at: null },
   ];
   const n = needsYouNotifier(c.env);
-  const r = await n.notify(OPS_TO, { subjectName: "Aloya CY", asks, link: "https://prmonster.stauniverse.tech/app/needs-you", urgent: true, perDay: 1 }, `needs-you-dry-run-${Date.now()}`);
+  const r = await n.notify(OPS_TO, { subjectName: "Sample workspace", asks, link: `${PUBLIC_ORIGIN}/app/needs-you`, urgent: true, perDay: 1 }, `needs-you-dry-run-${Date.now()}`);
   return c.json({ to: OPS_TO, provider: n.provider, asks: asks.length, ...r }, r.ok ? 200 : 502, PRIVATE);
 });

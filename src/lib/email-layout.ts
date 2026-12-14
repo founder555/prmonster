@@ -14,7 +14,8 @@
  *
  * Every string passed in is HTML that is already escaped (use esc()). That lets the same layout render the Novu Liquid body.
  */
-export const EMAIL_ORIGIN = "https://prmonster.stauniverse.tech";
+import { PUBLIC_ORIGIN } from "./site";
+export const EMAIL_ORIGIN = PUBLIC_ORIGIN;
 export const EMAIL_MASTHEAD = "email-masthead-v2.png"; // 280x46 on newsprint, shown 140x23
 export const EMAIL_EDITOR = "email-monster-editor-v2.png"; // 48x48 on newsprint, shown 24x24
 export const assetUrl = (name: string, origin = EMAIL_ORIGIN) => `${origin}/a/${name}`;

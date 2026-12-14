@@ -21,6 +21,7 @@ import { localParts, DEFAULT_HOUR } from "./approval-notify";
 import { sendMail } from "./mail";
 import { NOVU_API, novuEnabled } from "./novu";
 import { shortPlace } from "./item-types";
+import { PUBLIC_ORIGIN } from "./site";
 
 type Any = Record<string, any>;
 export const ASK_KINDS = ["question", "proof", "manual_step", "deadline", "reply"] as const;
@@ -199,7 +200,7 @@ export async function runNeedsYou(db: AskDb & { rpc<T = any>(fn: string, a: Reco
     const ids = pick.asks.map((a) => a.id).filter(Boolean);
     const claimed = await db.update<Any>("asks", `id=in.(${ids.join(",")})&notified_at=is.null`, { notified_at: now.toISOString(), notice_id: notice, notice_urgent: pick.urgent });
     if (!claimed.length) continue;
-    const r = await notifier.notify(to, { subjectName: String(s.display_name ?? ""), asks: claimed as Ask[], link: "https://prmonster.stauniverse.tech/app/needs-you", dateline: dateline(now, tz), urgent: pick.urgent, perDay: caps.needs_you_per_day }, notice);
+    const r = await notifier.notify(to, { subjectName: String(s.display_name ?? ""), asks: claimed as Ask[], link: `${PUBLIC_ORIGIN}/app/needs-you`, dateline: dateline(now, tz), urgent: pick.urgent, perDay: caps.needs_you_per_day }, notice);
     if (!r.ok) await db.update("asks", `notice_id=eq.${notice}`, { notified_at: null, notice_id: null, notice_urgent: null });
     out.push({ sid, sent: r.ok, n: claimed.length, urgent: pick.urgent, provider: notifier.provider, error: r.error });
   }

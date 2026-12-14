@@ -28,6 +28,7 @@ import { capsFor, type PlanCaps } from "./plan-caps";
 import { sha256Hex } from "./crypto";
 import { localParts } from "./approval-notify";
 import { requestApproval } from "./approvals";
+import { PUBLIC_ORIGIN } from "./site";
 
 type Any = Record<string, any>;
 export interface SendDb {
@@ -40,7 +41,7 @@ export interface SendEnv { SUBMISSIONS_LIVE?: string; EMAIL_SEND_LIVE?: string; 
 
 export const SENDER_ADDRESS = "scan@stauniverse.tech";
 export const OPS_TO = "founder@stauniverse.tech";
-export const ORIGIN = "https://prmonster.stauniverse.tech";
+export const ORIGIN = PUBLIC_ORIGIN;
 /** Both switches, or nothing leaves the building. */
 export const sendLive = (env: SendEnv) => env.SUBMISSIONS_LIVE === "true" && env.EMAIL_SEND_LIVE === "true";
 

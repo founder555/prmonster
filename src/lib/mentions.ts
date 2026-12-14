@@ -18,6 +18,7 @@ import type { PageRead } from "../agents/firm/verify";
 import { BudgetDenied } from "./budget";
 import { isJunk, isNamedProfile, isOwn, isOwnHandle } from "./own-marks";
 import { PLATFORMS, type Platform, type SocialItem, type SocialSearch } from "./monid";
+import { PUBLIC_ORIGIN } from "./site";
 
 type Any = Record<string, any>;
 export interface MentionsDb {
@@ -64,7 +65,7 @@ export function pickCandidates(lists: Candidate[][], s: SubjectMark, known: Set<
 }
 
 async function getJson(f: MentionsDeps["fetch"], url: string): Promise<Any> {
-  try { const r = await f(url, { headers: { accept: "application/json", "user-agent": "PRmonster mentions sweep (+https://prmonster.stauniverse.tech)" } }); return r.ok ? await r.json() : {}; } catch { return {}; }
+  try { const r = await f(url, { headers: { accept: "application/json", "user-agent": `PRmonster mentions sweep (+${PUBLIC_ORIGIN})` } }); return r.ok ? await r.json() : {}; } catch { return {}; }
 }
 /** ISO week label (e.g. 2026-W50, Monday-based, UTC). The Exa operation key carries it, so the budget guard refuses a
  * second Exa search for one subject inside the same week (duplicate_operation_key), whatever reruns or retries happen. */

@@ -396,7 +396,7 @@ api.post("/waitlist", async (c) => {
   try { await db.insert("upgrade_intents", { user_id: u?.id ?? null, email, plan: b.plan, scan_id: scanId, source: scanId ? "brief" : "web" }); }
   catch (e) { if (!(e instanceof DbError && e.code === "23505")) throw e; }
   await audit(db, { actor: u ? `user:${u.id}` : "visitor", action: "upgrade.intent", entity: "plan", entity_id: undefined, detail: { plan: b.plan } });
-  return c.json({ ok: true, message: "You're on the list. We'll open your firm shortly." }, 200, PRIVATE);
+  return c.json({ ok: true, message: "You're on the list. We'll open your plan shortly." }, 200, PRIVATE);
 });
 api.post("/scans/:id/claim", async (c) => {
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);

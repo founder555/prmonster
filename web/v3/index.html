@@ -504,20 +504,20 @@ img { display: block; max-width: 100%; }
       '<section class="sec" aria-labelledby="ex-h"><h2 class="d sec__h" id="ex-h">Here\'s what a scan finds.</h2>' +
       '<p class="b sec__lead">An example: a real scan of aloya.cy, a small transit startup in Cyprus. Yours will be about you.</p><ol class="rows">' +
       EXAMPLE.map(function (x) { return '<li class="row"><p>' + esc(x[0]) + '</p><p>' + esc(x[2]) + '</p><p class="s m">' + esc(x[1]) + ' · <a class="lnk" href="' + x[3] + '" target="_blank" rel="noopener">source</a></p></li>'; }).join("") + "</ol></section>" +
-      '<section class="sec" aria-labelledby="team-h"><h2 class="d sec__h" id="team-h">Your PR team, working while you sleep.</h2><ul class="rows">' +
+      '<section class="sec" aria-labelledby="team-h"><h2 class="d sec__h" id="team-h">PR software that does the work.</h2><ul class="rows">' +
       [["Researcher", "Reads everything public about you and finds what's worth telling."], ["Writer", "Turns your own words into listings, applications, articles and bios. Never invents a fact."],
-       ["Placer", "Gets them to the right directories, programs, podcasts and editors, only once you approve."], ["Tracker", "Follows up, and keeps a linked record of every mention that goes live."]]
+       ["Drafter", "Prepares entries for the right directories, programs, podcasts and editors, for you to approve."], ["Tracker", "Keeps a linked record of every mention that goes live."]]
         .map(function (x) { return '<li class="row"><p>' + x[0] + "</p><p>" + x[1] + "</p></li>"; }).join("") + "</ul></section>" +
-      '<section class="sec" aria-labelledby="you-h"><h2 class="d sec__h" id="you-h">You approve. We do everything else.</h2><div class="split">' +
+      '<section class="sec" aria-labelledby="you-h"><h2 class="d sec__h" id="you-h">You approve. PRmonster does the groundwork.</h2><div class="split">' +
       '<div><p class="w">You</p><ul><li>Approve.</li></ul></div>' +
-      '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write everything in your words.</li><li>Place it, follow up, prove it.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
-      '<section class="sec" aria-labelledby="price-h"><h2 class="d sec__h" id="price-h">Start free. Keep your team for $25.</h2><div class="plans">' +
+      '<div><p class="w">We</p><ul><li>Find the places that feature people like you.</li><li>Write everything in your words.</li><li>Prepare each entry for your yes.</li><li>Track every mention, with the link.</li></ul></div></div></section>' +
+      '<section class="sec" aria-labelledby="price-h"><h2 class="d sec__h" id="price-h">Start free. Keep it running for $25.</h2><div class="plans">' +
       '<div class="plan"><p class="w">Free</p><p class="d">$0</p><p class="b">One scan and your press brief: your angles, where you fit, what\'s missing.</p></div>' +
-      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">Your team keeps going: listings, applications, articles, podcasts and stories drafted in your words for your approval, up to 3 a day, profile upgrades, every mention tracked.</p></div>' +
-      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, emails to journalists, and up to 5 workspaces.</p></div></div></section>' +
+      '<div class="plan is-pick"><p class="w k">Starter</p><p class="d">$25<span class="s"> / month</span></p><p class="b">PRmonster keeps going: listings, applications, articles, podcasts and stories drafted in your words for your approval, up to 3 a day, profile upgrades, every mention tracked.</p></div>' +
+      '<div class="plan"><p class="w">Pro</p><p class="d">$100<span class="s"> / month</span></p><p class="b">Everything in Starter, more of it, and faster: up to 5 a day and 80 a month, worked twice a day and first in line, rapid reaction, AI-citation tracking, journalist emails drafted for you, and up to 5 workspaces.</p></div></div></section>' +
       '<section class="sec" aria-labelledby="faq-h"><h2 class="d sec__h" id="faq-h">Questions.</h2><div class="faq">' +
-      [["Do you guarantee coverage?", "No. Nobody honest can. We do the work a PR firm would: research, listings, applications, articles, follow-ups. And we show you every step."],
-       ["What do I actually do?", "Approve. Your team asks only when it truly needs something from you, like a photo or a quote."],
+      [["Do you guarantee coverage?", "No. Nobody honest can. PRmonster does the groundwork: research, listings, applications and articles, drafted for your approval. And it shows you every step."],
+       ["What do I actually do?", "Approve. PRmonster asks only when it truly needs something from you, like a photo or a quote."],
        ["Where does the information come from?", "Public pages about you, and anything you give us. Every fact in your brief links to its source."],
        ["Is anything sent without me?", "Never. Nothing goes out in your name until you approve the exact words."],
        ["Can I cancel?", "Anytime. Your free brief stays yours either way."]]
@@ -577,7 +577,7 @@ img { display: block; max-width: 100%; }
   }
   function renderStarting(v, fl) {
     nav("");
-    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + (fl ? "Uploading " + esc(fl.name) + " (" + kb(fl.size) + ")." : "Your PR team is on it.") + '</p></div>' +
+    app.innerHTML = '<section class="scr"><div class="head"><h1 class="d">' + esc(v) + '</h1><p class="b head__sub">' + (fl ? "Uploading " + esc(fl.name) + " (" + kb(fl.size) + ")." : "PRmonster is on it.") + '</p></div>' +
       '<p class="s status"><span><span class="on">Researching</span><span class="dot">·</span>Shaping<span class="dot">·</span>Matching</span><span>0:00</span></p>' +
       '<div class="working"><span class="pulse"></span><p class="b">' + (fl ? "Reading " + esc(fl.name) + "." : "Opening your file.") + '</p></div></section>';
   }
@@ -713,7 +713,7 @@ img { display: block; max-width: 100%; }
     $("#steps").innerHTML = steps(d);
     if ($("#ppc3")) { $("#ppc3").textContent = d.stage === "matching" ? "matching places now" : d.stage === "done" ? "brief ready" : "matching places next"; if (d.stage === "matching") ppNow(2); }
     $("#h1").innerHTML = d.stage === "done" ? "Your brief is <b>ready</b><span class=\"k\">.</span>" : nd ? "We found <b>" + nd + (nd === 1 ? " place</b> that mentions " : " places</b> that mention ") + "<b>" + esc(subj) + '</b><span class="k">.</span>' : "Reading about <b>" + esc(subj) + '</b><span class="k">.</span>';
-    $("#sub").textContent = d.stage === "done" ? "Every line below links to where we found it." : long ? (d.stage === "matching" ? "Still going. Matching takes longest, we check each place really fits you." : "Still going. There's a lot to read about you, which is good news.") : (WORK[d.stage] || "Your PR team is on it.") + (d.stage === "matching" ? "" : " Next, we match you to places that feature people like you.");
+    $("#sub").textContent = d.stage === "done" ? "Every line below links to where we found it." : long ? (d.stage === "matching" ? "Still going. Matching takes longest, we check each place really fits you." : "Still going. There's a lot to read about you, which is good news.") : (WORK[d.stage] || "PRmonster is on it.") + (d.stage === "matching" ? "" : " Next, we match you to places that feature people like you.");
     $("#skel").hidden = d.stage === "done";
     var signed = !!(me && me.email) || d.viewer.signed_in;
     $("#grid").classList.toggle("solo", signed && !gateSent);
@@ -903,7 +903,7 @@ img { display: block; max-width: 100%; }
     var title = PM_NAMES.joinLead(h.subject || "", sent);
     document.title = h.subject + " · Press brief · PRmonster";
     var date = new Date(d.scan.completed_at || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-    var html = '<article class="scr"><p class="s meta"><span>Press brief · ' + esc(date) + "</span><span>Prepared by your PR team</span></p>" +
+    var html = '<article class="scr"><p class="s meta"><span>Press brief · ' + esc(date) + "</span><span>Prepared by PRmonster</span></p>" +
       '<div class="head"><h1 class="d">' + esc(title) + "</h1></div>" +
       (h.url ? '<p class="s byline">In your own words, from <a class="lnk" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.domain) + " ↗</a></p>" : "") +
       '<p class="b stand">' + esc(b.readiness) + "</p>";
@@ -1044,13 +1044,13 @@ img { display: block; max-width: 100%; }
 
   /* Scene 5: the upgrade sheet */
   function openUpgrade() {
-    openSheet('<div class="up"><button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">Let your PR team keep going.</h2><p class="b up__sub">You just approve. Everything else carries on without you.</p>' +
+    openSheet('<div class="up"><button class="sheet__x" aria-label="Close">×</button><h2 class="d" id="sheet-t">Let PRmonster keep going.</h2><p class="b up__sub">You just approve. Everything else carries on without you.</p>' +
       '<ol class="nums">' + ["Places checked for you, new ones as they open", "Listings, applications, articles and stories drafted for your approval", "Every mention tracked, with the link"].map(function (x, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="b">' + x + "</span></li>"; }).join("") + "</ol>" +
       '<form id="upf"><div class="plansel" role="radiogroup" aria-label="Plan">' +
       '<label class="opt"><input type="radio" name="plan" value="starter" checked><span class="radio" aria-hidden="true"></span><span class="b w">Starter</span><span class="s">Your team, working every day.</span><span class="b price">$25<span class="s m"> /mo</span></span></label>' +
-      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">Everything in Starter, more of it, and faster. Up to 5 a day, worked twice a day, rapid reaction, AI-citation tracking, journalists too.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
+      '<label class="opt"><input type="radio" name="plan" value="pro"><span class="radio" aria-hidden="true"></span><span class="b w">Pro</span><span class="s">Everything in Starter, more of it, and faster. Up to 5 a day, worked twice a day, rapid reaction, AI-citation tracking, journalist drafts too.</span><span class="b price">$100<span class="s m"> /mo</span></span></label></div>' +
       '<button class="btn full" type="submit" id="upb">Continue with Starter</button><p class="s m box__msg" role="status"></p></form>' +
-      '<p class="s up__honest">We never guarantee placements. We do the work a PR firm would, and show you every step.</p><p><button class="tlink" id="keepfree">Keep using Free</button></p></div>', "upgrade");
+      '<p class="s up__honest">We never guarantee placements. PRmonster does the work and shows you every step.</p><p><button class="tlink" id="keepfree">Keep using Free</button></p></div>', "upgrade");
     $("#keepfree").onclick = function () { closeSheet(); };
     Array.prototype.forEach.call(document.querySelectorAll("#upf input"), function (r) { r.onchange = function () { $("#upb").textContent = "Continue with " + (r.value === "pro" ? "Pro" : "Starter"); }; });
     $("#upf").onsubmit = function (e) {
