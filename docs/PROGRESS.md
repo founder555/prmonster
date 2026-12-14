@@ -4,6 +4,7 @@ Newest first. One entry per meaningful change, with its commit hash (and Worker 
 Dates: hand-written entries are EET (UTC+02:00); entries generated from git use the commit date.
 
 ## 2026-12-14 (hand-written, EET)
+- 18:0x LIVE Worker 1e54660e-d0ee-429e-8ebf-0549bb805c02 at 100% (code 2489637; rollback e6a61a0a, the version before this work). Same checks passed, the 3 /a/shot-*.webp 200. HANDOFF updated.
 - 17:5x LIVE Worker ec66a145-7278-49f4-a219-5d96b1be6ed6 at 100% (code 21b16b4; rollback e6a61a0a). Inngest PUT 200, health ok, /, /about, /privacy, /terms, /contact, /robots.txt, /sitemap.xml 200 and indexable; /account, /scan, /brief, /auth/callback, /app/paid noindex; /app/* 302; /api/pitches/queue 401. Then: About shows 3 real product screens (web/img/shots, tools/build-shots.py) from a free Press Scan of Samuel's own GitHub profile (scan 0eb26ad0, claimed by test account founder+gfs@stauniverse.tech).
 - 17:2x Public site for Google for Startups screening (C1-C9 of the audit): one base URL `PUBLIC_ORIGIN` in src/lib/site.ts (still prmonster.stauniverse.tech) replaces the 6 hard-coded URLs; hosts prmonster.app and www.prmonster.app served as themselves (no redirect); homepage indexable with canonical, robots.txt and sitemap.xml; new /about, /privacy, /terms, /contact (operator "PRmonster", contact hello@prmonster.app); footer links fixed; agency wording replaced with software wording; "emails to journalists" and "We place them" softened (sending is off); illustrative quote removed; test/public-site.test.ts. No flags, no migration.
 
