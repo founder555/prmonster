@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import app from "../src/index.ts";
-import { PUBLIC_ORIGIN, OPERATOR_NAME, CONTACT_EMAIL, PUBLIC_HOSTS, PUBLIC_PAGES, isPublicHost } from "../src/lib/site.ts";
+import { PUBLIC_ORIGIN, OPERATOR_NAME, CONTACT_EMAIL, PUBLIC_HOSTS, PUBLIC_PAGES, isPublicHost, requestOrigin } from "../src/lib/site.ts";
 import { EMAIL_ORIGIN } from "../src/lib/email-layout.ts";
 import { ORIGIN } from "../src/lib/send-desk.ts";
 import { PUBLIC_ORIGIN as NOTIFY_ORIGIN } from "../src/lib/notify.ts";
@@ -16,8 +16,15 @@ import { v3Page, v3BriefPage } from "../src/pages/v3.gen.ts";
 const env: any = {};
 const get = (url: string) => app.request(url, {}, env);
 
-// 1. One base URL. Default stays on the current address until prmonster.app serves this Worker.
-assert.equal(PUBLIC_ORIGIN, "https://prmonster.stauniverse.tech");
+// 1. One base URL: prmonster.app since 2026-12-15 (served through the edge Worker; the old host still answers as itself).
+assert.equal(PUBLIC_ORIGIN, "https://prmonster.app");
+// requestOrigin: a public host in X-Forwarded-Host wins (the edge), anything else is ignored, other hosts keep their own.
+const rq = (url: string, fwd?: string) => ({ req: { url, header: (n: string) => (n.toLowerCase() === "x-forwarded-host" ? fwd : undefined) } });
+assert.equal(requestOrigin(rq("https://prmonster.stauniverse.tech/api/auth/start", "prmonster.app")), "https://prmonster.app");
+assert.equal(requestOrigin(rq("https://prmonster.stauniverse.tech/api/auth/start", "WWW.prmonster.app:443, x")), "https://www.prmonster.app");
+assert.equal(requestOrigin(rq("https://prmonster.stauniverse.tech/api/auth/start", "evil.example")), "https://prmonster.stauniverse.tech");
+assert.equal(requestOrigin(rq("https://prmonster.stauniverse.tech/api/auth/start")), "https://prmonster.stauniverse.tech");
+assert.equal(requestOrigin(rq("https://prmonster.samueladu1970.workers.dev/x", "evil.example")), "https://prmonster.samueladu1970.workers.dev");
 assert.equal(EMAIL_ORIGIN, PUBLIC_ORIGIN); assert.equal(ORIGIN, PUBLIC_ORIGIN); assert.equal(NOTIFY_ORIGIN, PUBLIC_ORIGIN);
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
 for (const f of walk(new URL("../src", import.meta.url).pathname).filter((f) => f.endsWith(".ts") && !f.endsWith(".gen.ts") && !f.endsWith("/lib/site.ts")))

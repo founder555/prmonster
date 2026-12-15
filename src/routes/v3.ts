@@ -6,6 +6,7 @@
  *  - brief: shaped for the reader's tier on the server (anon: header only; free: angles, 2 destinations in full,
  *    the rest named but locked, gaps, first move, pitch preview).
  */
+import { requestOrigin } from "../lib/site";
 import { checkClaim, limitBody } from "../lib/workspaces";
 import { Hono } from "hono";
 import { displayInput } from "../lib/names";
@@ -206,7 +207,7 @@ v3.post("/scans/:id/notify", async (c) => {
   const r = await a.db.update<Any>("scans", `id=eq.${a.scan.id}&notify_sent_at=is.null`, { notify_email: e, notify_requested_at: new Date().toISOString() });
   if (!r.length) return c.json({ error: "already_sent" }, 409, PRIVATE);
   const st = a.scan.state; let sent = false;
-  if (st === "succeeded" || st === "partial") sent = (await sendReadyEmail(c.env, a.db, a.scan.id, new URL(c.req.url).origin)).sent;
+  if (st === "succeeded" || st === "partial") sent = (await sendReadyEmail(c.env, a.db, a.scan.id, requestOrigin(c))).sent;
   return c.json({ ok: true, email: maskEmail(e), sent }, 200, PRIVATE);
 });
 /** An expired link from the ready email: the nonce in its redirect proves it came from that email, so a fresh one goes to the same address. */
@@ -215,7 +216,7 @@ v3.post("/scans/:id/notify/resend", async (c) => {
   if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `notify-resend:${id}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
   const { n } = await c.req.json<{ n?: string }>().catch(() => ({ n: undefined }));
   if (!n || !/^[0-9a-f]{64}$/.test(n)) return c.json({ error: "not_found" }, 404, PRIVATE);
-  const r = await resendReadyEmail(c.env, new Db(c.env), id, n, new URL(c.req.url).origin);
+  const r = await resendReadyEmail(c.env, new Db(c.env), id, n, requestOrigin(c));
   return r.sent ? c.json({ ok: true }, 200, PRIVATE) : c.json({ error: r.reason }, r.reason === "not_found" ? 404 : 502, PRIVATE);
 });
 /** After the magic link from the ready email: the signed-in user whose email asked for it, holding the nonce, owns the scan. */

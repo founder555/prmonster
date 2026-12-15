@@ -3,6 +3,9 @@
 Newest first. One entry per meaningful change, with its commit hash (and Worker version when it went live). Rule from Sam (2026-11-28): every commit adds an entry here. Full context: [HANDOFF.md](HANDOFF.md).
 Dates: hand-written entries are EET (UTC+02:00); entries generated from git use the commit date.
 
+## 2026-12-15 (hand-written, EET)
+- 14:xx Public base URL is https://prmonster.app (Sam's yes 13:57): `PUBLIC_ORIGIN` flipped, so canonical, og:url, robots.txt Sitemap, sitemap.xml, emails and app links use prmonster.app. New `requestOrigin(c)` (src/lib/site.ts): sign-in callback, Stripe success/cancel/portal/change-plan return URLs, paid-page sign-in links and brief-ready mail use the public host named in X-Forwarded-Host (the prmonster.app edge Worker), else the request's own origin; non-public X-Forwarded-Host is ignored. /api/health answers `x-pm-origin`. Supabase Auth redirect allow-list gains https://prmonster.app/** (additive; Site URL unchanged). Old host still served as itself, no redirect. No flags, no migration, no emails.
+
 ## 2026-12-14 (hand-written, EET)
 - 18:0x LIVE Worker 1e54660e-d0ee-429e-8ebf-0549bb805c02 at 100% (code 2489637; rollback e6a61a0a, the version before this work). Same checks passed, the 3 /a/shot-*.webp 200. HANDOFF updated.
 - 17:5x LIVE Worker ec66a145-7278-49f4-a219-5d96b1be6ed6 at 100% (code 21b16b4; rollback e6a61a0a). Inngest PUT 200, health ok, /, /about, /privacy, /terms, /contact, /robots.txt, /sitemap.xml 200 and indexable; /account, /scan, /brief, /auth/callback, /app/paid noindex; /app/* 302; /api/pitches/queue 401. Then: About shows 3 real product screens (web/img/shots, tools/build-shots.py) from a free Press Scan of Samuel's own GitHub profile (scan 0eb26ad0, claimed by test account founder+gfs@stauniverse.tech).

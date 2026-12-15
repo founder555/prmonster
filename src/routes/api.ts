@@ -1,3 +1,4 @@
+import { requestOrigin } from "../lib/site";
 import { makeLlm } from "../lib/llm";
 import { digestNotifier } from "../lib/novu";
 import { digestItem, labelItems } from "../lib/approval-notify";
@@ -60,7 +61,8 @@ api.use("*", async (c, next) => { setRuntimeEnv(c.env); await next(); });
 api.get("/health", async (c) => {
   let db = false; try { db = await new Db(c.env).health(); } catch { db = false; }
   return c.json({ ok: db, service: "prmonster", db, durable_engine: inngestReady(c.env), llm: !!c.env.STAROUTER_API_KEY, research: !!c.env.EXA_API_KEY,
-    abuse_protection: { turnstile: !!c.env.TURNSTILE_SECRET_KEY, rate_limit: !!c.env.SCAN_LIMITER } }, db ? 200 : 503);
+    abuse_protection: { turnstile: !!c.env.TURNSTILE_SECRET_KEY, rate_limit: !!c.env.SCAN_LIMITER } }, db ? 200 : 503,
+    { "x-pm-origin": requestOrigin(c) }); // which origin return links get (prmonster.app behind the edge)
 });
 
 async function turnstileOk(c: C, token: string | undefined): Promise<boolean> {
@@ -333,7 +335,7 @@ api.post("/auth/start", async (c) => {
   if (c.env.SCAN_LIMITER) { const { success } = await c.env.SCAN_LIMITER.limit({ key: `auth:${ip}` }); if (!success) return c.json({ error: "rate_limited" }, 429, PRIVATE); }
   const { email } = await c.req.json<{ email?: string }>().catch(() => ({ email: undefined }));
   if (!validEmail(email)) return c.json({ error: "email_invalid" }, 400, PRIVATE);
-  const r = await startSignIn(c.env, email.trim().toLowerCase(), new URL(c.req.url).origin);
+  const r = await startSignIn(c.env, email.trim().toLowerCase(), requestOrigin(c));
   return r.ok ? c.json({ ok: true }, 200, PRIVATE) : c.json({ error: r.error }, r.error === "email_rate_limited" ? 429 : 502, PRIVATE);
 });
 api.post("/auth/session", async (c) => {

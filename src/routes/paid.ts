@@ -11,6 +11,7 @@
  *   - not paid (session open/expired)                -> back to the page they paid from (cancel_url goes there too)
  * The session id is Stripe's own unguessable id; nothing here reveals more than a masked email and a state.
  */
+import { requestOrigin } from "../lib/site";
 import { Hono, type Context } from "hono";
 import type Stripe from "stripe";
 import type { Env } from "../env";
@@ -93,7 +94,7 @@ export function makePaidApi(deps: PaidDeps = defaultPaidDeps) {
     // The account that paid signs in, whatever address Stripe's form was given.
     const email = await deps.userEmail(c.env, f.user_id);
     if (!email) return c.json({ error: "no_account" }, 409, PRIVATE);
-    const origin = new URL(c.req.url).origin;
+    const origin = requestOrigin(c);
     const link = await deps.mint(c.env, email, `${origin}/auth/callback?next=${encodeURIComponent(paidPath(sid))}`);
     if (!link) return c.json({ error: "link_failed" }, 502, PRIVATE);
     const sent = await deps.mail(c.env, { to: email, ...signInEmail(link, PAID_LINE), tag: "auth" });

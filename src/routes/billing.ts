@@ -2,6 +2,7 @@
  * /api/billing: Stripe Checkout (subscriptions), the Customer Portal, the webhook and the signed-in user's plan.
  * Off unless BILLING_ENABLED="true" and STRIPE_SECRET_KEY is set; then every route but /me and the operator setup answers 404 billing_off.
  */
+import { requestOrigin } from "../lib/site";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import { currentUser } from "../lib/auth";
@@ -38,7 +39,7 @@ billing.post("/checkout", async (c) => {
     if (r[0]) { returnPath = briefPath(r[0].id); scanId = r[0].id; }
   }
   // success_url = the app handoff (/app/paid?session_id=...), cancel_url = returnPath (the brief they paid from).
-  const r = await createCheckout(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(db), { user: u, plan: b.plan, origin: new URL(c.req.url).origin, returnPath, scanId });
+  const r = await createCheckout(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(db), { user: u, plan: b.plan, origin: requestOrigin(c), returnPath, scanId });
   if (!r.ok) return c.json({ error: r.error }, r.error === "already_subscribed" ? 409 : 503, PRIVATE);
   await audit(db, { actor: `user:${u.id}`, action: "billing.checkout", entity: "plan", detail: { plan: b.plan } });
   return c.json({ url: r.url }, 200, PRIVATE);
@@ -62,7 +63,7 @@ billing.post("/change-plan", async (c) => {
     const r = await db.select<{ id: string }>("scans", `id=eq.${b.scan_id}&owner_user_id=eq.${u.id}&select=id`);
     if (r[0]) { returnPath = briefPath(r[0].id); scanId = r[0].id; }
   }
-  const origin = new URL(c.req.url).origin;
+  const origin = requestOrigin(c);
   const r = await changePlan(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(db), { user: u, plan: b.plan, origin, returnPath, scanId, doneUrl: `${origin}/account?changed=${b.plan}` });
   if (!r.ok) return c.json({ error: r.error }, r.error === "same_plan" || r.error === "already_subscribed" ? 409 : r.error === "not_switchable" ? 422 : 503, PRIVATE);
   await audit(db, { actor: `user:${u.id}`, action: r.via === "portal" ? "billing.change_plan" : "billing.checkout", entity: "plan", detail: { plan: b.plan, via: r.via } });
@@ -72,7 +73,7 @@ billing.post("/change-plan", async (c) => {
 billing.post("/portal", async (c) => {
   if (!billingEnabled(c.env)) return c.json(OFF, 404, PRIVATE);
   const u = await currentUser(c); if (!u) return c.json({ error: "signed_out" }, 401, PRIVATE);
-  const url = await createPortal(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(new Db(c.env)), u.id, new URL(c.req.url).origin + "/account");
+  const url = await createPortal(stripeClient(c.env.STRIPE_SECRET_KEY!), new DbStore(new Db(c.env)), u.id, requestOrigin(c) + "/account");
   return url ? c.json({ url }, 200, PRIVATE) : c.json({ error: "no_customer" }, 404, PRIVATE);
 });
 

@@ -299,7 +299,7 @@ const NOW = new Date("2026-12-02T06:00:00Z");
     await runDigest(db, on, n, email, new Date("2026-12-02T08:00:00Z")); assert.equal(sent.length, 0, "10:00 local: no mail");
     await runDigest(db, on, n, email, at9); await runDigest(db, on, n, email, at9);
     assert.equal(sent.length, 1, "one digest a local day"); assert.equal(sent[0].key, `digest-${SID}-2026-12-02`);
-    assert.equal(sent[0].d.link, "https://prmonster.stauniverse.tech/app/review");
+    assert.equal(sent[0].d.link, "https://prmonster.app/app/review");
     // vision fix 1: every item in the payload has a type kicker and a "Type · Place" label (never "Pitch")
     assert.ok(sent[0].d.items.length && sent[0].d.items.every((i: any) => i.kicker && i.kicker !== "Pitch" && / \u00b7 /.test(i.label)), JSON.stringify(sent[0].d.items));
     await runDigest(db, { ...on, AUTODRAFT_SUBJECTS: "" }, n, email, new Date("2026-12-03T07:00:00Z")); assert.equal(sent.length, 1, "not allowlisted: no mail");
