@@ -16,10 +16,22 @@ import { accountPage, callbackPage, paidPage, uiCss, uiJs, scanJs } from "./page
 import { submissions } from "./routes/submissions";
 import { emailRoutes, needsYouUi, sendApp, sendOps } from "./routes/send";
 import { proofRoutes } from "./routes/proof";
-import { aboutPage, contactPage, privacyPage, termsPage, robotsTxt, sitemapXml } from "./pages/public";
+import { aboutPage, contactPage, privacyPage, termsPage, pricingPage, faqPage, refundsPage, securityPage, notFoundPage, robotsTxt, sitemapXml, securityTxt, webManifest, jsonLd } from "./pages/public";
 import { shotAssets } from "./pages/shots.gen";
-import { PUBLIC_ORIGIN, OPERATOR_NAME, isPublicHost } from "./lib/site";
+import { PUBLIC_ORIGIN, OPERATOR_NAME, FOOTER_LINE, PUBLIC_PAGES, OLD_HOST, PUBLIC_SECURITY_HEADERS, isPublicHost } from "./lib/site";
 const app = new Hono<{ Bindings: Env }>();
+// Old host -> prmonster.app (2026-12-15, Sam's yes 14:19 EET). Only the public marketing pages, only GET/HEAD, and only when
+// the request did NOT come through the prmonster.app edge (the edge forwards here with X-Forwarded-Host: prmonster.app, so a
+// redirect on that would loop). /api, /auth, /app, /account, /scan, /brief, /proof and Inngest are never redirected.
+const REDIRECT_PATHS = new Set<string>(PUBLIC_PAGES);
+app.use("*", async (c, next) => {
+  const u = new URL(c.req.url);
+  if (u.hostname === OLD_HOST && REDIRECT_PATHS.has(u.pathname) && (c.req.method === "GET" || c.req.method === "HEAD")) {
+    const fwd = String(c.req.header("x-forwarded-host") ?? "").split(",")[0].trim();
+    if (!isPublicHost(fwd)) return new Response(null, { status: 301, headers: { location: PUBLIC_ORIGIN + u.pathname + u.search, "cache-control": "public, max-age=3600" } });
+  }
+  await next();
+});
 app.use("*", async (c, next) => {
   await next();
   c.header("x-content-type-options", "nosniff");
@@ -59,15 +71,20 @@ app.route("/proof", proofRoutes); // public proof cards (PROOF_ENABLED + PROOF_S
 // Public pages (2026-12-14): indexable on the public hosts (src/lib/site.ts PUBLIC_HOSTS: prmonster.stauniverse.tech,
 // prmonster.app, www.prmonster.app). Any other host this Worker answers on (workers.dev, previews) serves them noindex.
 // No redirect between hosts yet: prmonster.app is served as itself once its DNS reaches this Worker.
-const home = homepage.replaceAll("{{PUBLIC_ORIGIN}}", PUBLIC_ORIGIN).replaceAll("{{OPERATOR_NAME}}", OPERATOR_NAME);
+const home = homepage.replaceAll("{{PUBLIC_ORIGIN}}", PUBLIC_ORIGIN).replaceAll("{{OPERATOR_NAME}}", OPERATOR_NAME)
+  .replace("{{FOOTER_LINE}}", FOOTER_LINE).replace("{{JSON_LD}}", jsonLd());
 const hostOf = (c: any) => new URL(c.req.url).hostname;
-const pub = (c: any, extra: Record<string, string> = {}) => ({ "cache-control": "public, max-age=300", ...(isPublicHost(hostOf(c)) ? {} : { "x-robots-tag": "noindex, nofollow" }), ...extra });
+const pub = (c: any, extra: Record<string, string> = {}) => ({ "cache-control": "public, max-age=300", ...PUBLIC_SECURITY_HEADERS, ...(isPublicHost(hostOf(c)) ? {} : { "x-robots-tag": "noindex, nofollow" }), ...extra });
 app.get("/", (c) => c.html(home, 200, pub(c, { "cache-control": "no-cache" })));
-const about = aboutPage(), contact = contactPage(), privacy = privacyPage(), terms = termsPage(), sitemap = sitemapXml();
-app.get("/about", (c) => c.html(about, 200, pub(c)));
-app.get("/contact", (c) => c.html(contact, 200, pub(c)));
-app.get("/privacy", (c) => c.html(privacy, 200, pub(c)));
-app.get("/terms", (c) => c.html(terms, 200, pub(c)));
+const pages: Record<string, string> = { "/about": aboutPage(), "/pricing": pricingPage(), "/faq": faqPage(), "/contact": contactPage(),
+  "/privacy": privacyPage(), "/terms": termsPage(), "/refunds": refundsPage(), "/security": securityPage() };
+const sitemap = sitemapXml(), notFound = notFoundPage(), secTxt = securityTxt(), manifest = webManifest();
+for (const [p, html] of Object.entries(pages)) app.get(p, (c) => c.html(html, 200, pub(c)));
+// Sign in lives at /account (the email-link form when signed out). Common addresses lead there.
+for (const p of ["/login", "/signin", "/sign-in"]) app.get(p, (c) => c.redirect("/account", 301));
+app.get("/.well-known/security.txt", (c) => c.text(secTxt, 200, { "cache-control": "public, max-age=86400" }));
+app.get("/security.txt", (c) => c.redirect("/.well-known/security.txt", 301));
+app.get("/site.webmanifest", (c) => c.body(manifest, 200, { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=86400" }));
 app.get("/robots.txt", (c) => c.text(robotsTxt(isPublicHost(hostOf(c))), 200, { "cache-control": "public, max-age=3600" }));
 app.get("/sitemap.xml", (c) => c.body(sitemap, 200, { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" }));
 // Shared design system + page scripts (served by the Worker; the static-assets binding is not used).
@@ -76,6 +93,7 @@ app.get("/a/ui.css", textAsset(uiCss, "text/css; charset=utf-8"));
 app.get("/a/ui.js", textAsset(uiJs, "text/javascript; charset=utf-8"));
 app.get("/a/scan.js", textAsset(scanJs, "text/javascript; charset=utf-8"));
 const bin = new Map<string, Uint8Array>();
+app.get("/favicon.ico", () => { const a = assets["favicon.ico"]; return new Response(Uint8Array.from(atob(a[1]), (ch) => ch.charCodeAt(0)), { headers: { "content-type": a[0], "cache-control": "public, max-age=86400" } }); });
 app.get("/a/:name", (c) => {
   const n = c.req.param("name"); const a = assets[n] ?? emailAssets[n] ?? todayAssets[n] ?? shotAssets[n]; if (!a) return c.notFound();
   let b = bin.get(n); if (!b) { b = Uint8Array.from(atob(a[1]), (ch) => ch.charCodeAt(0)); bin.set(n, b); }
@@ -95,5 +113,11 @@ app.get("/v3/brief/:id", moved((c) => "/brief/" + encodeURIComponent(c.req.param
 const priv = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" };
 app.get("/auth/callback", (c) => c.html(callbackPage, 200, priv));
 app.get("/account", (c) => c.html(accountPage, 200, priv));
+// Branded 404 (status stays 404). API and asset paths keep the plain text answer their callers expect.
+app.notFound((c) => {
+  const p = new URL(c.req.url).pathname;
+  if (p.startsWith("/api/") || p.startsWith("/a/")) return c.text("404 Not Found", 404);
+  return c.html(notFound, 404, { ...PUBLIC_SECURITY_HEADERS, "cache-control": "no-store", "x-robots-tag": "noindex" });
+});
 app.onError((err, c) => { console.error(err); return c.json({ error: "internal_error" }, 500); });
 export default app;
